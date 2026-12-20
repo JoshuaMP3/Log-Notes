@@ -15,7 +15,7 @@ Log Notes is a notebook-style tracker for the games, movies, books, manga and an
 
 `web/index.html` is the Log Notes page: Home, Library, Reviews, Goals, the title page, Log a title, the saving animation and the profile. It also holds the sign-up, log-in, check-your-email and reset-password screens. Everything is saved in Supabase; each person sees only their own notebook.
 
-- **Covers** come from the cover link stored with each title. Covers people upload go to the public `covers` storage bucket, in a folder named after their account.
+- **Covers** come from the cover link stored with each title (from Look up, or a link someone pastes). Picture uploads are turned off, so covers use no Supabase storage.
 - **Look up** calls the `lookup` Edge Function. If the title is already in the catalog, the entry links to it.
 - `config.js` holds the project URL and the *publishable* key. That key is meant to be public; the row-level security rules decide what each person can read or change.
 

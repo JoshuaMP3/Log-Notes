@@ -751,7 +751,7 @@ async function saveMember(fields){
   await saved();
 }
 
-/* ---------- covers: a link from TMDB, IGDB, AniList or Open Library, or one you upload ---------- */
+/* ---------- covers: a link from TMDB, IGDB, AniList or Open Library, or one you paste ---------- */
 const titleOf = e => S.titles.get(e["Title ID"]) || {"Title":"(missing title)", "Media Type":"", _missing:true};
 const artSrc = t => /^https:\/\//.test(t["Cover URL"] || "") ? t["Cover URL"] : "";
 const pending = new Set();
@@ -1631,7 +1631,6 @@ function picDialog(e){
   <div class="db">
    <p class="empty-note" style="margin:0">The new cover shows right away, for everyone who has this title.</p>
    <label class="f">A picture link<input id="c-url" type="url" placeholder="https://…jpg" value="${esc(t["Cover URL"])}"></label>
-   <label class="f">Or upload from your computer<input id="c-file" type="file" accept="image/png,image/jpeg,image/webp,image/gif"></label>
   </div>
   <div class="df"><button class="btn ghost" value="cancel">Cancel</button><button type="button" class="btn" id="savePic" data-title="${esc(t["Title ID"])}">Save cover</button></div></form>`);
 }
@@ -1639,17 +1638,8 @@ async function savePic(btn){
   const t = S.titles.get(btn.dataset.title); if (!t) return;
   btn.disabled = true; btn.textContent = "Saving…";
   try {
-    const file = dlg.querySelector("#c-file").files[0];
-    let url = v("c-url");
-    if (file) {
-      if (file.size > 5 * 1024 * 1024) throw {code:"tool_error", message:"That picture is over 5 MB. Try a smaller one."};
-      const ext = (file.name.split(".").pop() || "jpg").toLowerCase().replace(/[^a-z0-9]/g, "");
-      const path = `${S.uid}/${t["Title ID"]}-${Date.now()}.${ext}`;
-      const up = await SB.storage.from("covers").upload(path, file, {contentType: file.type, upsert: true});
-      if (up.error) throw up.error;
-      url = SB.storage.from("covers").getPublicUrl(path).data.publicUrl;
-    }
-    if (!/^https:\/\//.test(url)) throw {code:"tool_error", message:"Enter a picture link that starts with https://, or choose a file."};
+    const url = v("c-url");
+    if (!/^https:\/\//.test(url)) throw {code:"tool_error", message:"Enter a picture link that starts with https://."};
     await updateRow("Titles", t["Title ID"], {"Cover URL": url});
     closeDlg(); paintPic(S.titles.get(t["Title ID"]) || t); toast("Cover updated.");
   } catch (err) { toast(errText(err)); btn.disabled = false; btn.textContent = "Save cover"; }
