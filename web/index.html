@@ -1263,8 +1263,9 @@ function pullCard(btn){
   setTimeout(done, 1300);
   const keep = () => { if (dlg.open) rect = dlg.getBoundingClientRect(); };
   dlg.addEventListener("click", keep, true); dlg.addEventListener("keydown", keep, true);
-  dlg.addEventListener("close", () => { done(); dlg.removeEventListener("click", keep, true); dlg.removeEventListener("keydown", keep, true); tuckCard(btn, rect); }, {once:true});
+  dlg.addEventListener("close", () => { done(); dlg.removeEventListener("click", keep, true); dlg.removeEventListener("keydown", keep, true); setTimeout(() => { if ($("post").hidden) tuckCard(btn, rect); }, 30); }, {once:true});
 }
+/* After a save the typewriter note takes the stage, so the card only tucks back on Cancel or Esc. */
 function tuckCard(btn, r){
   if (reduce || btn.hidden || !r.width) return;
   const g = document.createElement("div");
