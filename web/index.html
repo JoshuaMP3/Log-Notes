@@ -138,6 +138,11 @@ h1,h2,h3{margin:0;color:var(--ink)}
 .auth-note p{font-size:17px;line-height:1.5;color:#33404E;margin:12px 0 0}
 .auth-note .row{display:flex;gap:12px;flex-wrap:wrap;margin-top:28px}
 .auth-note .go{width:auto;padding:0 20px;min-height:48px;font-size:16px}
+.guest-or{display:flex;align-items:center;gap:12px;color:var(--muted);font-size:14px;margin:22px 0 12px}
+.guest-or::before,.guest-or::after{content:"";flex:1;height:1px;background:var(--line)}
+.ghostbtn.guestbtn{width:100%;justify-content:center;margin-bottom:10px}
+.guestbar{display:flex;align-items:center;justify-content:space-between;gap:10px 20px;flex-wrap:wrap;background:var(--wtint);border:1.5px solid var(--warn);border-radius:12px;padding:12px 16px;margin:0 0 18px;font-size:15px;line-height:1.45}
+.guestbar .btn{min-height:40px;padding:0 16px}
 .ghostbtn{display:flex;align-items:center;font:600 16px var(--sans);color:var(--ink);border:1.5px solid var(--line);background:var(--white);border-radius:10px;min-height:48px;padding:0 18px}
 @media (max-width:700px){
  .auth{padding:16px 0 32px}
@@ -165,6 +170,7 @@ h1,h2,h3{margin:0;color:var(--ink)}
  </div>
 </div>
 <div class="wrap" id="app" hidden>
+<div class="guestbar" id="guestBar" role="status" hidden></div>
 <header class="top">
  <div class="brand">
   <button class="logo" id="t-logo" aria-label="Log Notes home"><svg width="26" height="30" viewBox="0 0 26 30" aria-hidden="true"><rect x="3" y="1.5" width="21" height="27" rx="3" fill="#F1F6FD" stroke="#091726" stroke-width="2"/><path d="M8 1.5v27" stroke="#7964AE" stroke-width="2"/><path d="M12 9h8M12 14h8M12 19h5" stroke="#77A3D8" stroke-width="2" stroke-linecap="round"/></svg>Log Notes</button>
@@ -1506,6 +1512,7 @@ async function saveAdd(){
     Object.assign(entry, {"Finished": fin, "Rating": rating, "Recommended": rec, "Review": review,
       "Review Date": rating != null || rec || review ? (fin || today()) : "", ...(status === "Finished" && total ? {"Progress": total} : {})});
   }
+  if (!ex && S.guest) return toast("Guests can log titles already in the catalog. Pick one from the suggestions, or keep your notebook (add an email) to add new titles.");
   closeDlg();
   const save = (async () => {
     if (!ex) {
@@ -1715,6 +1722,7 @@ async function joinDialog(){
   <div class="db">
    <label class="f">Username<input id="j-name" maxlength="40" value="${esc(name)}" autocomplete="username"></label>
    ${name ? `<p class="empty-note" style="margin:0">“${esc(name)}” was already taken when you signed up. Try another, or add an initial.</p>` : ""}
+   ${S.guest ? `<p class="empty-note" style="margin:0">Guest notebooks are private, so only you can see this one.</p>` : ""}
   </div>
   <div class="df"><button class="btn ghost" value="cancel">Later</button><button type="button" class="btn" id="saveJoin">Start my notebook</button></div></form>`);
 }
@@ -1722,11 +1730,47 @@ async function saveJoin(btn){
   const name = v("j-name").replace(/\s+/g, " ").trim();
   if (!name) return toast("Give your notebook a name.");
   btn.disabled = true; btn.textContent = "Starting…";
-  const pub = !(S.session && S.session.user.user_metadata && S.session.user.user_metadata.is_public === false);
+  const pub = !S.guest && !(S.session && S.session.user.user_metadata && S.session.user.user_metadata.is_public === false);
   const {error} = await SB.from("profiles").insert({user_id: S.uid, username: name, is_public: pub});
   if (error) { btn.disabled = false; btn.textContent = "Start my notebook"; return toast(error.code === "23505" ? `“${name}” is taken. Try another name, or add an initial.` : errText(error)); }
   await refresh();
   closeDlg(); toast("Your notebook is ready. Log your first title!"); S.view = "home"; render();
+}
+/* ----- guests: a notebook without an email, kept by adding one ----- */
+function paintGuestBar(){
+  const bar = $("guestBar"); if (!bar) return;
+  bar.hidden = !(S.guest || S.needsPass);
+  bar.innerHTML = S.guest
+    ? `<span><b>You’re trying Log Notes as a guest.</b> Your notebook lives in this browser and is deleted 30 days after you started.</span><button class="btn act" id="keepBtn">Keep my notebook</button>`
+    : S.needsPass ? `<span><b>Last step:</b> set a password so you can log in to your notebook on any device.</span><button class="btn act" id="setPassBtn">Set a password</button>` : "";
+}
+function keepDialog(){
+  openDlg(`<form method="dialog">${dlgHead("Keep your notebook", "Add your email. We’ll send a link to confirm it, then you’ll set a password.")}
+  <div class="db"><label class="f">Email<input id="k-email" type="email" autocomplete="email" placeholder="you@example.com"></label>
+   <p class="empty-note" style="margin:0">Everything you’ve logged stays. Your notebook stays private until you choose otherwise.</p></div>
+  <div class="df"><button class="btn ghost" value="cancel">Not now</button><button type="button" class="btn" id="saveKeep">Send the link</button></div></form>`);
+}
+async function saveKeep(btn){
+  const email = v("k-email").trim();
+  if (!/^\S+@\S+\.\S+$/.test(email)) return toast("That email doesn’t look right.");
+  btn.disabled = true; btn.textContent = "Sending…";
+  const {error} = await SB.auth.updateUser({email, data: {needs_password: true}}, {emailRedirectTo: here()});
+  if (error) { btn.disabled = false; btn.textContent = "Send the link"; return toast(/already|exists|registered/i.test(error.message || "") ? "That email already has a Log Notes account. A guest notebook can’t be added to it." : authErr(error)); }
+  closeDlg(); toast("Check your email and open the link to keep your notebook.");
+}
+function passDialog(){
+  openDlg(`<form method="dialog">${dlgHead("Set a password", "You’ll use it with your email to log in on any device.")}
+  <div class="db"><label class="f">New password<input id="np-pass" type="password" autocomplete="new-password" minlength="8"></label>
+   <p class="empty-note" style="margin:0">At least 8 characters.</p></div>
+  <div class="df"><button class="btn ghost" value="cancel">Later</button><button type="button" class="btn" id="savePass">Save password</button></div></form>`);
+}
+async function savePass(btn){
+  const pass = v("np-pass");
+  if (pass.length < 8) return toast("Pick a longer password: at least 8 characters.");
+  btn.disabled = true; btn.textContent = "Saving…";
+  const {error} = await SB.auth.updateUser({password: pass, data: {needs_password: false}});
+  if (error) { btn.disabled = false; btn.textContent = "Save password"; return toast(authErr(error)); }
+  S.needsPass = false; paintGuestBar(); closeDlg(); toast("Password saved. Your notebook is yours to keep.");
 }
 /* ----- goals ----- */
 function goalDialog(){
@@ -1803,6 +1847,10 @@ document.addEventListener("click", ev => {
   if (t.id === "dPrev") return stepEntry(-1);
   if (t.id === "dNext") return stepEntry(1);
   if (t.id === "addBtn") { addDialog(); pullCard(t); return; }
+  if (t.id === "keepBtn") return keepDialog();
+  if (t.id === "saveKeep") return saveKeep(t);
+  if (t.id === "setPassBtn") return passDialog();
+  if (t.id === "savePass") return savePass(t);
   if (t.id === "writeBtn") return reviewDialog(null);
   if (t.id === "lookupBtn") return lookup();
   if (t.id === "saveAdd") return saveAdd();
@@ -1878,7 +1926,10 @@ function showAuth(view, msg = "", kind = "bad"){
     ${authMsg(A.msg, A.kind)}
     <button class="go" type="submit">Create my log</button>
     <p class="auth-small">We’ll email you a link to confirm your address.</p>
-   </form></div></section>${AUTH_SIDE}</main>`;
+   </form>
+   <div class="guest-or"><span>or</span></div>
+   <button type="button" class="ghostbtn guestbtn" id="guestBtn">Try it as a guest</button>
+   <p class="auth-small">No email needed. A guest notebook stays in this browser and is deleted after 30 days, unless you add an email to keep it.</p></div></section>${AUTH_SIDE}</main>`;
   else if (view === "login") body.innerHTML = `<main class="auth-sheet"><section class="auth-form"><div class="margin"></div><div class="auth-body">
    <p class="auth-kick">${esc(new Date().toLocaleDateString(undefined, {month:"short", day:"numeric", year:"numeric"}))}</p><h1>Welcome back</h1>
    <p class="lede">Pick up where you left off.</p>
@@ -1887,7 +1938,10 @@ function showAuth(view, msg = "", kind = "bad"){
     <div class="af"><div style="display:flex;justify-content:space-between;align-items:baseline;gap:12px"><label for="li-pass">Password</label><button type="button" class="auth-link" style="font-size:14px" data-auth="forgot">Forgot password?</button></div>${passBox("li-pass", "current-password")}</div>
     ${authMsg(A.msg, A.kind)}
     <button class="go" type="submit">Log in</button>
-   </form></div></section>
+   </form>
+   <div class="guest-or"><span>or</span></div>
+   <button type="button" class="ghostbtn guestbtn" id="guestBtn">Try it as a guest</button>
+   <p class="auth-small">No email needed. A guest notebook stays in this browser and is deleted after 30 days, unless you add an email to keep it.</p></div></section>
    <aside class="auth-side"><p style="font:15px var(--type);color:var(--muted)">Left on your desk</p>
     <p>Your library, reviews and goals are saved to your account, so they follow you to any device.</p>
     <ul class="auth-chips" aria-hidden="true"><li class="m-Game">Games</li><li class="m-Movie">Movies</li><li class="m-Book">Books</li><li class="m-Manga">Manga</li><li class="m-Anime">Anime</li></ul></aside></main>`;
@@ -1953,7 +2007,16 @@ document.addEventListener("click", async ev => {
     if (error) showAuth("check", authErr(error)); else { b.textContent = "Sent again"; }
     return;
   }
-  if (ev.target.closest("#logoutBtn")) { await SB.auth.signOut(); location.hash = ""; location.reload(); }
+  if (ev.target.id === "guestBtn") {
+    const b = ev.target; b.disabled = true; b.textContent = "Starting…";
+    const {error} = await SB.auth.signInAnonymously();
+    if (error) return showAuth(A.view, /anonymous/i.test(error.message || "") ? "Guest mode isn’t switched on yet. Sign up or log in for now." : authErr(error));
+    return;
+  }
+  if (ev.target.closest("#logoutBtn")) {
+    if (S.guest && !confirm("You’re using a guest notebook. If you log out, you can’t get back into it. Log out anyway?")) return;
+    await SB.auth.signOut(); location.hash = ""; location.reload();
+  }
 });
 document.addEventListener("submit", async ev => {
   const f = ev.target; if (!f.id || !/^f(Signup|Login|Forgot|Reset)$/.test(f.id)) return;
@@ -2002,6 +2065,9 @@ async function openNotebook(session){
   if (A.recovering) return;
   const firstTime = S.uid !== session.user.id;
   S.session = session; S.uid = session.user.id; S.canWrite = true; S.sample = true;
+  S.guest = !!session.user.is_anonymous;
+  S.needsPass = !S.guest && !!(session.user.user_metadata && session.user.user_metadata.needs_password);
+  paintGuestBar();
   hideAuth();
   if (!firstTime) return;
   render(); $("syncLine").textContent = "Loading…";
