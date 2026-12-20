@@ -19,12 +19,13 @@ Log Notes is a notebook-style tracker for the games, movies, books, manga and an
 - **Look up** calls the `lookup` Edge Function. If the title is already in the catalog, the entry links to it.
 - `config.js` holds the project URL and the *publishable* key. That key is meant to be public; the row-level security rules decide what each person can read or change.
 
-### Putting it online (Cloudflare Pages)
+### Putting it online (GitHub Pages)
 
-1. In Cloudflare, go to **Workers & Pages → Create → Pages → Connect to Git** and pick this repository.
-2. Production branch: the branch to publish. Build command: leave empty. Build output directory: `web`.
-3. After the first deploy, copy the site address (for example `https://log-notes.pages.dev`).
-4. In Supabase, go to **Authentication → URL Configuration**. Set **Site URL** to that address and add it under **Redirect URLs**. The confirmation and password-reset emails send people back there.
+The workflow in `.github/workflows/pages.yml` publishes the `web` folder every time it changes on `main`.
+
+1. Once: in the repository's **Settings → Pages**, set **Source** to **GitHub Actions**.
+2. The site is at **https://joshuamp3.github.io/Log-Notes/**. Each publish shows under the **Actions** tab.
+3. In Supabase, go to **Authentication → URL Configuration**. Set **Site URL** to that address and add it under **Redirect URLs**. The confirmation and password-reset emails send people back there.
 
 To try it on your own computer, serve the `web` folder (for example `python3 -m http.server -d web 8000`) and add `http://localhost:8000` to the Redirect URLs.
 
