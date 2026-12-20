@@ -11,7 +11,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Familjen+Grotesk:wght@400;500;600;700&family=Courier+Prime:ital,wght@0,400;0,700;1,400&display=swap" rel="stylesheet">
 <style>
 :root{color-scheme:light;--paper:#F1F6FD;--desk:#E8EDF5;--tab:#DCE3ED;--white:#FFFFFF;--ink:#091726;--muted:#5B6775;--line:#CFD5DE;
---primary:#77A3D8;--ptext:#4973A5;--secondary:#A1CCDB;--accent:#7964AE;--atint:#E9E4F4;--good:#47935F;--gtint:#D6EADB;--warn:#D1A255;--wtint:#F3E3C3;--bad:#C25E55;
+--primary:#77A3D8;--ptext:#4973A5;--secondary:#A1CCDB;--accent:#7964AE;--atint:#E9E4F4;--good:#47935F;--gtint:#D6EADB;--warn:#D1A255;--wtint:#F3E3C3;--bad:#C25E55;--action:#2F5FA7;
 --sans:"Familjen Grotesk",system-ui,sans-serif;--type:"Courier Prime",ui-monospace,Menlo,monospace;--r:14px}
 *{box-sizing:border-box;min-width:0}
 html{background:var(--desk)}
@@ -385,8 +385,8 @@ h1,h2,h3{margin:0;color:var(--ink)}
 /* forms */
 dialog{border:0;padding:0;background:var(--paper);color:var(--ink);width:min(720px,calc(100vw - 24px));max-height:calc(100vh - 30px);border-radius:16px;box-shadow:0 20px 50px -20px rgba(9,23,38,.55)}
 dialog::backdrop{background:rgba(70,84,104,.55)}
-/* "Log It" button: highlighter yellow with a stamp shadow; the pencil wiggles on hover */
-.btn.logit{background:#D1A255;color:var(--ink);border:2px solid var(--ink);box-shadow:3px 3px 0 var(--ink);min-height:48px;padding:0 20px;gap:10px;font-weight:700;font-size:16px;transition:transform .12s,box-shadow .12s}
+/* "Log It" button: action blue with a stamp shadow; the pencil wiggles on hover */
+.btn.logit{background:var(--action);color:#FFFFFF;border:2px solid var(--ink);box-shadow:3px 3px 0 var(--ink);min-height:48px;padding:0 20px;gap:10px;font-weight:700;font-size:16px;transition:transform .12s,box-shadow .12s}
 .btn.logit:hover{transform:translate(-1px,-1px);box-shadow:4px 4px 0 var(--ink)}
 .btn.logit:active{transform:translate(3px,3px);box-shadow:0 0 0 var(--ink)}
 .btn.logit:hover .pencil{animation:wiggle 1.1s ease-in-out infinite;transform-origin:20% 80%}
@@ -438,6 +438,8 @@ details summary{cursor:pointer}
 .df{display:flex;justify-content:flex-end;gap:10px;flex-wrap:wrap;padding:16px 28px;border-top:1px solid var(--line)}
 .df .btn{border-color:var(--ink)}
 .df .btn:not(.ghost){background:var(--ink);color:var(--paper)}
+/* Action blue: only for "do something" buttons (save buttons, Log It, Write a review, New goal) */
+.df .btn[type=button]:not(.ghost),.btn.act{background:var(--action);color:#FFFFFF;border-color:var(--ink)}
 .df .btn.ghost{border-color:transparent}
 .hist{width:100%;border-collapse:collapse;font-family:var(--type)}
 .hist td,.hist th{border-bottom:1px solid var(--line);padding:10px 8px;text-align:left;vertical-align:top}
@@ -984,7 +986,7 @@ function renderReviews(){
   const waiting = mine().filter(e => (e["Status"] === "Finished" || e["Status"] === "Dropped") && !e["Recommended"] && !e["Review"] && e["Rating"] == null);
   $("v-reviews").innerHTML = `<div class="pad"><div class="rv-grid"><div>
    <div class="headrow"><div><h1 class="h1">Reviews</h1><p class="lede">${all.length ? `${plural(all.length, "review")}${recd ? `, ${rec === recd ? (recd === 1 ? "recommended" : "all recommended") : rec + " of " + recd + " recommended"}` : ""}. Newest first.` : "No reviews yet."}</p></div>
-    ${canEdit() ? `<button class="btn" id="writeBtn">Write a review</button>` : ""}</div>
+    ${canEdit() ? `<button class="btn act" id="writeBtn">Write a review</button>` : ""}</div>
    ${waiting.length && canEdit() ? `<div class="waiting"><b>Waiting for a review:</b>${waiting.slice(0, 6).map(e => `<button data-review="${esc(e["Entry ID"])}">${esc(titleOf(e)["Title"])}</button>`).join("")}</div>` : ""}
    <div style="margin-top:26px">${all.length ? all.map(reviewHTML).join("") : `<p class="empty">${canEdit() ? "Finish something, or use Write a review, and it shows up here." : "Nothing reviewed here yet."}</p>`}</div></div>
    <aside style="display:flex;flex-direction:column;gap:30px;padding-top:6px">
@@ -1051,7 +1053,7 @@ function renderGoals(){
   $("v-goals").innerHTML = `<div class="pad"><div class="rv-grid" style="grid-template-columns:minmax(0,1fr) 300px"><div>
    <div class="headrow"><div><h1 class="h1">Goals for ${esc(S.goalYear)}</h1><p class="lede">${shown.length ? `${plural(shown.length, "goal")}, ${onPace} on pace or done.` : "No goals for this year yet."}${S.goalYear === yrNow ? ` ${plural(days, "day")} left in the year.` : ""}</p></div>
     <div class="ctl">${years.length > 1 ? `<div class="seg2" role="group" aria-label="Year">${years.map(y => `<button data-year="${esc(y)}" aria-pressed="${y === S.goalYear}">${esc(y)}</button>`).join("")}</div>` : ""}
-     ${canEdit() ? `<button class="btn ink" id="newGoal">New goal</button>` : ""}</div></div>
+     ${canEdit() ? `<button class="btn act" id="newGoal">New goal</button>` : ""}</div></div>
    ${shown.length ? `<div class="goal-grid">${shown.map(goalCard).join("")}</div>` : `<p class="empty" style="margin-top:26px">${canEdit() ? "Set a goal for the year: a number to finish, a list to get through, or genres to try." : "Nothing to show here."}</p>`}
    </div>
    <aside style="display:flex;flex-direction:column;gap:22px">
