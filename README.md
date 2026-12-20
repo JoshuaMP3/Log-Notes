@@ -1,13 +1,32 @@
 # Log-Notes
 
-Log Notes is a notebook-style tracker for the games, movies, books, manga and anime you play, watch and read. You log titles, score and review them, and set yearly goals. It is moving from a Google Sheet backend to Supabase so anyone can sign up and keep their own notebook.
+Log Notes is a notebook-style tracker for the games, movies, books, manga and anime you play, watch and read. You log titles, score and review them, and set yearly goals. It runs on Supabase, so anyone can sign up and keep their own notebook.
 
 ## What's here
 
 | Path | What it is |
 |---|---|
 | `supabase/migrations/` | The database, in the order it was built: tables, access rules, the catalog refresh setup and its schedule. |
+| `web/` | The website: one page (`index.html`) plus the Supabase library and its settings (`config.js`). No build step. |
 | `supabase/functions/refresh-catalog/` | The daily job that stocks the shared catalog with movies (TMDB) and games (IGDB). |
+| `supabase/functions/lookup/` | The **Look up** button: finds one title on TMDB, IGDB, AniList or Open Library. |
+
+## The website
+
+`web/index.html` is the Log Notes page: Home, Library, Reviews, Goals, the title page, Log a title, the saving animation and the profile. It also holds the sign-up, log-in, check-your-email and reset-password screens. Everything is saved in Supabase; each person sees only their own notebook.
+
+- **Covers** come from the cover link stored with each title. Covers people upload go to the public `covers` storage bucket, in a folder named after their account.
+- **Look up** calls the `lookup` Edge Function. If the title is already in the catalog, the entry links to it.
+- `config.js` holds the project URL and the *publishable* key. That key is meant to be public; the row-level security rules decide what each person can read or change.
+
+### Putting it online (Cloudflare Pages)
+
+1. In Cloudflare, go to **Workers & Pages → Create → Pages → Connect to Git** and pick this repository.
+2. Production branch: the branch to publish. Build command: leave empty. Build output directory: `web`.
+3. After the first deploy, copy the site address (for example `https://log-notes.pages.dev`).
+4. In Supabase, go to **Authentication → URL Configuration**. Set **Site URL** to that address and add it under **Redirect URLs**. The confirmation and password-reset emails send people back there.
+
+To try it on your own computer, serve the `web` folder (for example `python3 -m http.server -d web 8000`) and add `http://localhost:8000` to the Redirect URLs.
 
 ## The database
 
