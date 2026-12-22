@@ -118,7 +118,7 @@ h1,h2,h3{margin:0;color:var(--ink)}
 .vis-row{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
 .vis-row label{display:flex;gap:10px;align-items:flex-start;padding:14px;border-radius:10px;border:1.5px solid var(--line);background:var(--white);cursor:pointer}
 .vis-row label:has(input:checked){border:2px solid var(--accent);background:#EFEBF7}
-.vis-row input{margin:3px 0 0;width:18px;height:18px;accent-color:var(--accent)}
+.vis-row input{flex:none;margin:3px 0 0;width:18px;height:18px;accent-color:var(--accent)}
 .vis-row b{display:block;font-weight:600;font-size:16px}
 .vis-row span span{font-size:14px;color:var(--muted);line-height:1.4}
 .go{display:flex;align-items:center;justify-content:center;width:100%;font:600 17px var(--sans);background:var(--ink);color:var(--paper);border:0;border-radius:10px;min-height:52px}
@@ -531,6 +531,8 @@ details summary{cursor:pointer}
 .plate-tx .ruled{margin-top:10px;font:400 17px/40px var(--type);color:var(--muted);background-image:repeating-linear-gradient(to bottom,transparent 0,transparent 39px,var(--line) 39px,var(--line) 40px)}
 .plate-tx .bio{color:var(--ink);white-space:pre-line}
 .plate-act{display:flex;flex-direction:column;gap:10px;flex:none}
+.db .vis legend{font-size:14px;font-weight:600}
+.vis-now{margin:0;text-align:center;font-size:15px;color:var(--muted)}
 .mcounts{display:flex;flex-wrap:wrap;gap:10px;margin-top:22px}
 .mcounts div{display:flex;align-items:baseline;gap:10px;background:var(--paper);border:1px solid var(--line);border-top-width:6px;border-radius:8px;padding:10px 16px;min-width:120px}
 .mcounts div.zero{border-style:dashed;border-top-style:solid;color:var(--muted)}

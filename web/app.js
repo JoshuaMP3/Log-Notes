@@ -215,8 +215,10 @@ async function saveMember(fields){
   if (!DB.prof) throw {code:"tool_error", message:"Start your log to save this."};
   const row = {};
   if ("Bio" in fields) row.bio = fields["Bio"] || null;
-  const {error} = await SB.from("profiles").update(row).eq("id", DB.prof.id);
+  if ("Public" in fields) row.is_public = !!fields["Public"];
+  const {data, error} = await SB.from("profiles").update(row).eq("id", DB.prof.id).select("id");
   if (error) throw error;
+  if (!data || !data.length) throw {code:"tool_error", message:"That couldn't be saved. Try reloading the page."};
   await saved();
 }
 
@@ -639,7 +641,7 @@ function renderProfile(){
    <div class="plate-tx"><p style="margin:0;font-size:15px;color:var(--muted)">This log belongs to</p>
     <h1 class="h1" style="font-size:52px;margin:2px 0 0">${esc(who || "Nobody yet")}</h1>
     <div class="ruled"><div>${esc(sinceTxt)}</div>${prof["Bio"] ? `<div class="bio">${esc(prof["Bio"])}</div>` : me ? `<div style="font-style:italic">Add a line about what you play, watch and read.</div>` : ""}</div></div>
-   ${me ? `<div class="plate-act"><button class="btn ink" id="editProf">Edit profile</button><button class="btn" id="logoutBtn">Log out</button></div>` : !S.me && S.canWrite !== false && S.uid ? `<div class="plate-act"><button class="btn ink" id="joinBtn">Start your log</button></div>` : ""}
+   ${me ? `<div class="plate-act"><p class="vis-now">${DB.prof.is_public ? "Public log" : "Private log"}</p><button class="btn ink" id="editProf">Edit profile</button><button class="btn" id="logoutBtn">Log out</button></div>` : !S.me && S.canWrite !== false && S.uid ? `<div class="plate-act"><button class="btn ink" id="joinBtn">Start your log</button></div>` : ""}
   </div></section>
   <section class="mcounts" aria-label="Titles by medium">${counts.map(([k, l, n]) => `<div class="${n ? "" : "zero"}" style="border-top-color:${mcol(k)}"><b>${n}</b><span>${esc(l)}</span></div>`).join("")}</section>
   <div class="pcols">
@@ -1231,16 +1233,23 @@ async function savePic(btn){
 /* ----- profile ----- */
 function profileDialog(){
   const p = (S.profiles || []).find(x => x["Member"] === S.me) || {};
-  openDlg(`<form method="dialog">${dlgHead("Edit profile", "A line or two about what you play, watch and read.")}
-  <div class="db"><label class="f">About you<textarea id="p-bio" maxlength="240" style="min-height:110px;font-family:var(--type)">${esc(p["Bio"] || "")}</textarea></label></div>
+  const pub = !!(DB.prof && DB.prof.is_public);
+  openDlg(`<form method="dialog">${dlgHead("Edit profile", "Your intro, and who can see your log.")}
+  <div class="db"><label class="f">About you<textarea id="p-bio" maxlength="240" style="min-height:110px;font-family:var(--type)">${esc(p["Bio"] || "")}</textarea></label>
+   ${S.guest ? `<p class="empty-note" style="margin:0">Guest logs are always private. To make yours public, add an email to keep it first.</p>`
+    : `<fieldset class="vis"><legend>Who can see your log?</legend><div class="vis-row">
+     <label><input type="radio" name="p-vis" value="public"${pub ? " checked" : ""}><span><b>Public</b><span>Anyone can see your library, reviews and notes. Goals and target prices stay private.</span></span></label>
+     <label><input type="radio" name="p-vis" value="private"${pub ? "" : " checked"}><span><b>Private</b><span>Only you can see it.</span></span></label></div></fieldset>`}</div>
   <div class="df"><button class="btn ghost" value="cancel">Cancel</button><button type="button" class="btn" id="saveProf">Save profile</button></div></form>`);
 }
 async function saveProfile(btn){
   const bio = v("p-bio").replace(/\s+\n/g, "\n").trim(), now = new Date().toISOString();
+  const vis = dlg.querySelector("input[name=p-vis]:checked"), was = !!(DB.prof && DB.prof.is_public);
   btn.disabled = true; btn.textContent = "Saving…";
   try {
-    await saveMember({"Bio": bio, "Updated": now});
-    closeDlg(); toast("Profile saved.");
+    await saveMember({"Bio": bio, "Updated": now, ...(vis ? {"Public": vis.value === "public"} : {})});
+    const is = !!(DB.prof && DB.prof.is_public);
+    closeDlg(); toast(is === was ? "Profile saved." : is ? "Profile saved. Your log is now public." : "Profile saved. Your log is now private.");
   } catch (err) { toast(errText(err)); btn.disabled = false; btn.textContent = "Save profile"; }
 }
 
@@ -1460,8 +1469,8 @@ function showAuth(view, msg = "", kind = "bad"){
     <div class="af"><label for="su-email">Email</label><div class="box"><input id="su-email" type="email" autocomplete="email" placeholder="you@example.com" value="${esc(A.email)}" required></div></div>
     <div class="af"><label for="su-pass">Password</label>${passBox("su-pass", "new-password")}<span class="hint">At least 8 characters.</span></div>
     <fieldset class="af vis"><legend>Who can see your log?</legend><div class="vis-row">
-     <label><input type="radio" name="vis" value="public" checked><span><b>Public</b><span>Anyone can see your library and reviews.</span></span></label>
-     <label><input type="radio" name="vis" value="private"><span><b>Private</b><span>Only you. You can change this later.</span></span></label></div></fieldset>
+     <label><input type="radio" name="vis" value="public" checked><span><b>Public</b><span>Anyone can see your library, reviews and notes. Goals and target prices stay private.</span></span></label>
+     <label><input type="radio" name="vis" value="private"><span><b>Private</b><span>Only you can see it. You can change this later.</span></span></label></div></fieldset>
     ${authMsg(A.msg, A.kind)}
     <button class="go" type="submit">Create my log</button>
     <p class="auth-small">We’ll email you a link to confirm your address.</p>
