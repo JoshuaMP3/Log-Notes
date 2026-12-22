@@ -13,12 +13,13 @@ Log Notes is a notebook-style tracker for the games, movies, books, manga and an
 
 ## The website
 
-`web/index.html` is the Log Notes page: Home, Library, Reviews, Goals, the title page, Log a title, the saving animation and the profile. It also holds the sign-up, log-in, check-your-email and reset-password screens. Everything is saved in Supabase; each person sees only their own notebook.
+`web/index.html` is the Log Notes page: Home, Library, Reviews, Goals, the title page, Log a title, the saving animation and the profile. It also holds the sign-up, log-in, check-your-email and reset-password screens. Everything is saved in Supabase; each person sees only their own notebook, plus public logs someone shares with them.
 
 - **Covers** come from the cover link stored with each title (from Look up, or a link someone pastes). Picture uploads are turned off, so covers use no Supabase storage.
 - **Look up** calls the `lookup` Edge Function. If the title is already in the catalog, the entry links to it.
 - **The yearly recap** opens on December 31, with a note on Home until the end of January. `recap.js` draws the card as one picture, so the saved or shared copy matches the page. Covers from sites that don't allow copying show on the page, but the saved picture uses the title instead.
 - **Downloading a log** is in the Settings tab on the profile. `download.js` makes a spreadsheet or a full backup in the browser. The backup's `version` number says what shape it has; raise it if that changes.
+- **Sharing a log**: `?log=name` shows someone's public log, read only and without logging in. It comes from the `shared_log()` database function, which leaves out goals, target prices, stores and copies, and includes notes only if the person allows it. A private log and a name nobody uses give the same answer. To show something new on that page, add it to the function.
 - `web/phone.css`: the phone layout (screens up to 700px wide). Pieces marked `ph-only` in `app.js` show only there.
 - `config.js` holds the project URL and the *publishable* key. That key is meant to be public; the row-level security rules decide what each person can read or change.
 
@@ -42,7 +43,7 @@ To try it on your own computer, serve the `web` folder (for example `python3 -m 
 - **settings**: the option lists the site uses (statuses, formats, tags, stores, status labels per medium).
 - **catalog_sync_runs**: a log of each catalog refresh.
 
-Row-level security is on for every table. Anyone can read the catalog and public notebooks; people can only change their own.
+Row-level security is on for every table. Anyone can read the catalog. People can read and change only their own notebook; a public one is opened through `shared_log()`.
 
 ## The daily jobs
 

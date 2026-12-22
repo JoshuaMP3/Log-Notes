@@ -181,6 +181,16 @@ h1,h2,h3{margin:0;color:var(--ink)}
   <p class="foot">Movie details and posters from <a href="https://www.themoviedb.org" target="_blank" rel="noopener">TMDB</a>. This product uses the TMDB API but is not endorsed or certified by TMDB.</p>
  </div>
 </div>
+<div class="shared" id="shared" hidden>
+ <header class="shared-top">
+  <a class="logo" href="./" aria-label="Log Notes home"><svg class="lnmark" width="46" height="46" aria-hidden="true"><use href="#lnmark"/></svg></a>
+  <p id="sharedWho"></p>
+  <a class="btn act" href="./#signup">Start your own log</a>
+ </header>
+ <main class="sheet" id="sharedBody"><p class="muted">Opening the log…</p></main>
+ <section class="shared-ask"><p id="sharedAsk">Keep your own log of what you play, watch and read.</p><a class="btn act" href="./#signup">Start your own log</a></section>
+ <p class="foot">Movie details and posters from <a href="https://www.themoviedb.org" target="_blank" rel="noopener">TMDB</a>. This product uses the TMDB API but is not endorsed or certified by TMDB. Game data from IGDB, anime and manga from AniList, books from Open Library.</p>
+</div>
 <div class="wrap" id="app" hidden>
 <div class="guestbar" id="guestBar" role="status" hidden></div>
 <header class="top">
@@ -551,14 +561,38 @@ details summary{cursor:pointer}
 .plate-tx .bio{color:var(--ink);white-space:pre-line}
 .plate-act{display:flex;flex-direction:column;gap:10px;flex:none}
 .db .vis legend{font-size:14px;font-weight:600}
-.vis-now{margin:0;text-align:center;font-size:15px;color:var(--muted)}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 .ptabs{display:flex;gap:8px;margin-top:22px}
 .ptabs button{flex:0 1 180px;min-height:46px;border:1.5px solid var(--line);border-radius:10px;background:var(--white);color:var(--ink);font:600 16px var(--sans)}
 .ptabs button[aria-pressed=true]{background:var(--ink);border-color:var(--ink);color:var(--paper)}
 .pcard{max-width:560px;box-sizing:border-box;margin-top:22px;border:1px solid var(--line);border-radius:14px;background:var(--white);padding:20px}
 .pcard h2{margin:0;font-size:19px;font-weight:600}
 .pcard p{margin:6px 0 16px;font-size:15px;color:var(--muted)}
-@media (max-width:700px){.ptabs button{flex:1 1 0}.pcard .btn{width:100%;min-height:48px}}
+.share-h{display:flex;justify-content:space-between;align-items:center;gap:12px}
+.pcard .share-link{margin:0;padding:12px 14px;border-radius:10px;background:var(--desk);color:var(--ink);font:15px/1.5 var(--type);overflow-wrap:anywhere}
+.share-b{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:14px 0 10px}
+.share-b .btn{text-decoration:none;padding:0 8px;border-color:var(--line)}.share-b .btn.act{border-color:var(--action)}
+.lnk.under{min-height:44px;font-size:15px;color:var(--ink);text-decoration:underline;text-decoration-color:var(--accent);text-decoration-thickness:2px;text-underline-offset:4px}
+@media (max-width:700px){.ptabs button{flex:1 1 0}.pcard .btn{width:100%;min-height:48px}.vis-row.stack{grid-template-columns:minmax(0,1fr)}}
+/* someone's public log */
+.shared{max-width:1240px;margin:0 auto;padding:24px 28px 48px}
+.shared-top{display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin-bottom:18px}
+.shared-top p{margin:0;flex:1 1 200px;color:var(--muted)}
+.shared-top .btn{text-decoration:none}
+.shared .sheet{padding:40px 44px 48px}
+.shared h2{font-size:26px;letter-spacing:-.02em;margin:48px 0 14px}
+.shared-ask{display:none}
+.sbio{margin:14px 0 0;font:17px/1.6 var(--type);max-width:62ch;overflow-wrap:anywhere}
+.schips{display:flex;flex-wrap:wrap;gap:8px;margin-top:26px}
+.schips .chip{min-height:44px}
+.sshelf{list-style:none;margin:26px 0 0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:30px 24px}
+.sshelf .t{display:block;font-weight:600;line-height:1.25;margin:10px 0 6px;overflow-wrap:anywhere}
+.srow{display:grid;grid-template-columns:96px minmax(0,1fr);gap:22px;padding:24px 0;border-top:1px solid var(--line)}
+.srow:last-child{border-bottom:1px solid var(--line)}
+.srow h3{font-size:21px;line-height:1.2;overflow-wrap:anywhere}
+.srow .txt{margin:8px 0 0;font:17px/1.6 var(--type);max-width:62ch;white-space:pre-wrap;overflow-wrap:anywhere}
+.smeta{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin:12px 0 0}
+@media (max-width:700px){.shared{padding:16px 20px 40px}.shared .sheet{padding:8px 0 0}.shared-top .btn{display:none}.shared-ask{display:grid;gap:12px;margin:32px 0 0;padding:20px;border-radius:14px;background:var(--atint)}.shared-ask p{margin:0;font-size:17px;font-weight:600}.shared-ask .btn{min-height:48px;text-decoration:none;border-color:var(--action)}.shared h2{font-size:22px;margin-top:36px}.sshelf{grid-template-columns:repeat(3,minmax(0,1fr));gap:20px 12px}.sshelf .t{font-size:15px}.sshelf .muted{font-size:14px}.srow{grid-template-columns:64px minmax(0,1fr);gap:16px}.srow .txt{font-size:16px}}
 .mcounts{display:flex;flex-wrap:wrap;gap:10px;margin-top:22px}
 .mcounts div{display:flex;align-items:baseline;gap:10px;background:var(--paper);border:1px solid var(--line);border-top-width:6px;border-radius:8px;padding:10px 16px;min-width:120px}
 .mcounts div.zero{border-style:dashed;border-top-style:solid;color:var(--muted)}
@@ -628,6 +662,6 @@ details summary{cursor:pointer}
 <script src="config.js"></script>
 <script src="recap.js?v=1"></script>
 <script src="download.js?v=1"></script>
-<script src="app.js?v=8"></script>
+<script src="app.js?v=9"></script>
 </body>
 </html>

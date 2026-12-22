@@ -220,6 +220,7 @@ async function saveMember(fields){
   const row = {};
   if ("Bio" in fields) row.bio = fields["Bio"] || null;
   if ("Public" in fields) row.is_public = !!fields["Public"];
+  if ("Notes Public" in fields) row.notes_public = !!fields["Notes Public"];
   const {data, error} = await SB.from("profiles").update(row).eq("id", DB.prof.id).select("id");
   if (error) throw error;
   if (!data || !data.length) throw {code:"tool_error", message:"That couldn't be saved. Try reloading the page."};
@@ -824,11 +825,10 @@ function goalBrief(g){
   const pct = t ? Math.min(100, n / t * 100) : 0;
   return {title, n, t, pct, note, color: pct >= 100 || /^on pace/i.test(g["Pace"] || "") ? "var(--good)" : "var(--primary)"};
 }
+const sinceText = (prof, all) => { const d = [prof["Since"], ...all.map(e => dateOnly(e["Added"]))].filter(Boolean).sort()[0]; return d ? "Keeping notes since " + new Date(d + "T12:00").toLocaleDateString(undefined, {month:"long", year:"numeric"}) + "." : "No notes yet."; };
 function renderProfile(){
   const who = S.viewing, all = mineAll(), me = who === S.me && canEdit();
   const prof = (S.profiles || []).find(p => p["Member"] === who) || {};
-  const since = [prof["Since"], ...all.map(e => dateOnly(e["Added"]))].filter(Boolean).sort()[0];
-  const sinceTxt = since ? "Keeping notes since " + new Date(since + "T12:00").toLocaleDateString(undefined, {month:"long", year:"numeric"}) + "." : "No notes yet.";
   const counts = MEDIA.filter(([k]) => k !== "All").map(([k, l]) => [k, l, all.filter(e => titleOf(e)["Media Type"] === k).length]);
   const scoreOf = e => { const x = newestScore(e); return x ? x.score : null; };
   const tops = TOP_GROUPS.map(([name, kinds, col]) => {
@@ -848,11 +848,11 @@ function renderProfile(){
    <div class="mono" aria-hidden="true">${esc((who || "?").charAt(0).toUpperCase())}</div>
    <div class="plate-tx"><p style="margin:0;font-size:15px;color:var(--muted)">This log belongs to</p>
     <h1 class="h1" style="font-size:52px;margin:2px 0 0">${esc(who || "Nobody yet")}</h1>
-    <div class="ruled"><div>${esc(sinceTxt)}</div>${prof["Bio"] ? `<div class="bio">${esc(prof["Bio"])}</div>` : me ? `<div style="font-style:italic">Add a line about what you play, watch and read.</div>` : ""}</div></div>
-   ${me ? `<div class="plate-act"><p class="vis-now">${DB.prof.is_public ? "Public log" : "Private log"}</p><button class="btn ink" id="editProf">Edit profile</button><button class="btn" id="logoutBtn">Log out</button></div>` : !S.me && S.canWrite !== false && S.uid ? `<div class="plate-act"><button class="btn ink" id="joinBtn">Start your log</button></div>` : ""}
+    <div class="ruled"><div>${esc(sinceText(prof, all))}</div>${prof["Bio"] ? `<div class="bio">${esc(prof["Bio"])}</div>` : me ? `<div style="font-style:italic">Add a line about what you play, watch and read.</div>` : ""}</div></div>
+   ${me ? `<div class="plate-act"><button class="btn ink" id="editProf">Edit profile</button><button class="btn" id="logoutBtn">Log out</button></div>` : !S.me && S.canWrite !== false && S.uid ? `<div class="plate-act"><button class="btn ink" id="joinBtn">Start your log</button></div>` : ""}
   </div></section>
   ${me ? `<div class="ptabs" role="group" aria-label="Profile and settings">${[["", "Profile"], ["settings", "Settings"]].map(([k, l]) => `<button data-ptab="${k}" aria-pressed="${(S.ptab || "") === k}">${l}</button>`).join("")}</div>` : ""}
-  ${me && S.ptab === "settings" ? settingsHTML() : `<section class="mcounts" aria-label="Titles by medium">${counts.map(([k, l, n]) => `<div class="${n ? "" : "zero"}" style="border-top-color:${mcol(k)}"><b>${n}</b><span>${esc(l)}</span></div>`).join("")}</section>
+  ${me && S.ptab === "settings" ? settingsHTML() : `${me ? shareHTML() : ""}<section class="mcounts" aria-label="Titles by medium">${counts.map(([k, l, n]) => `<div class="${n ? "" : "zero"}" style="border-top-color:${mcol(k)}"><b>${n}</b><span>${esc(l)}</span></div>`).join("")}</section>
   <div class="pcols">
    <div class="pmain">
     <div class="phd"><h2>Top rated</h2></div>
@@ -879,6 +879,21 @@ function renderProfile(){
     ${false ? `<section class="others"><h2>Also keeping notes here</h2>${others.map(m => `<button data-prof="${esc(m)}"><span class="av" aria-hidden="true">${esc(m.charAt(0).toUpperCase())}</span><span><b>${esc(m)}</b><small>Open ${m === S.me ? "your" : "their"} notebook</small></span></button>`).join("")}</section>` : ""}
    </aside>
   </div>`}</div>`;
+}
+const shareLink = () => here() + "?log=" + encodeURIComponent(S.me);
+function shareHTML(){
+  const pub = DB.prof.is_public, link = shareLink();
+  return `<section class="pcard share" aria-labelledby="shareHead"><div class="share-h"><h2 id="shareHead">Share your log</h2><span class="stamp">${pub ? "Public" : "Private"}</span></div>
+   ${S.guest ? `<p>Guest logs are always private. To share yours, add an email to keep it first.</p>`
+    : pub ? `<p>Anyone with this link can see your library, scores${DB.prof.notes_public ? ", reviews and notes" : " and reviews"}.</p>
+   <p class="share-link" id="shareLink">${esc(link.replace(/^https?:\/\//, ""))}</p>
+   <div class="share-b"><button class="btn act" id="copyLink">Copy link</button><a class="btn" href="${esc(link)}">See the page</a></div>`
+    : `<p>Only you can see your log. Make it public to get a link for friends.</p>`}
+   ${S.guest ? "" : `<button class="lnk under" id="whoSees">Change who can see it</button>`}</section>`;
+}
+async function copyLink(){
+  try { await navigator.clipboard.writeText(shareLink()); toast("Link copied."); }
+  catch (e) { getSelection().selectAllChildren($("shareLink")); toast("The link couldn’t be copied for you. It’s selected, so you can copy it yourself."); }
 }
 const settingsHTML = () => `<section class="pcard"><h2>Your data</h2><p>Keep a copy of your log.</p><button class="btn" id="getData">Download</button></section>`;
 
@@ -1472,25 +1487,48 @@ async function savePic(btn){
   } catch (err) { toast(errText(err)); btn.disabled = false; btn.textContent = "Save cover"; }
 }
 /* ----- profile ----- */
+/* Who can see the log, and the notes in it. Edit profile and the Share box both use this. */
+const visRadio = (name, val, on, title, text = "") => `<label><input type="radio" name="${name}" value="${val}"${on ? " checked" : ""}><span><b>${title}</b>${text ? `<span>${text}</span>` : ""}</span></label>`;
+function visHTML(titled){
+  const pub = DB.prof.is_public, notes = DB.prof.notes_public;
+  return `<fieldset class="vis"><legend${titled ? ' class="sr"' : ""}>Who can see your log?</legend><div class="vis-row stack">
+     ${visRadio("p-vis", "public", pub, "Public", "Anyone can see your library, scores and reviews. Goals and target prices stay private.")}
+     ${visRadio("p-vis", "private", !pub, "Private", "Only you can see it. Links you’ve already shared stop working.")}</div></fieldset>
+   <fieldset class="vis" id="visNotes"${pub ? "" : " hidden"}><legend>Who can see your notes?</legend><div class="vis-row">
+     ${visRadio("p-notes", "me", !notes, "Only you")}
+     ${visRadio("p-notes", "anyone", notes, "Anyone")}</div><p class="empty-note" style="margin:10px 0 0">This covers the notes on all your titles.</p></fieldset>`;
+}
+const visVals = () => { const on = n => (dlg.querySelector(`input[name=${n}]:checked`) || {}).value; return on("p-vis") ? {"Public": on("p-vis") === "public", "Notes Public": on("p-notes") === "anyone"} : {}; };
+/* What changed, in words, once it's saved. */
+function visSaid(was){
+  const now = DB.prof;
+  if (now.is_public !== was.is_public) return !now.is_public ? "Your log is now private." : now.notes_public ? "Your log is now public, including your notes." : "Your log is now public.";
+  if (now.is_public && now.notes_public !== was.notes_public) return now.notes_public ? "Anyone can now see your notes." : "Only you can see your notes now.";
+  return "";
+}
+function visDialog(){
+  openDlg(`<form method="dialog">${dlgHead("Who can see your log?")}
+  <div class="db">${visHTML(true)}</div>
+  <div class="df"><button type="button" class="btn" id="saveVis">Done</button></div></form>`);
+}
+async function saveVis(btn){
+  const was = DB.prof; btn.disabled = true; btn.textContent = "Saving…";
+  try { await saveMember(visVals()); closeDlg(); const said = visSaid(was); if (said) toast(said); }
+  catch (err) { toast(errText(err)); btn.disabled = false; btn.textContent = "Done"; }
+}
 function profileDialog(){
   const p = (S.profiles || []).find(x => x["Member"] === S.me) || {};
-  const pub = !!(DB.prof && DB.prof.is_public);
   openDlg(`<form method="dialog">${dlgHead("Edit profile", "Your intro, and who can see your log.")}
   <div class="db"><label class="f">About you<textarea id="p-bio" maxlength="240" style="min-height:110px;font-family:var(--type)">${esc(p["Bio"] || "")}</textarea></label>
-   ${S.guest ? `<p class="empty-note" style="margin:0">Guest logs are always private. To make yours public, add an email to keep it first.</p>`
-    : `<fieldset class="vis"><legend>Who can see your log?</legend><div class="vis-row">
-     <label><input type="radio" name="p-vis" value="public"${pub ? " checked" : ""}><span><b>Public</b><span>Anyone can see your library, reviews and notes. Goals and target prices stay private.</span></span></label>
-     <label><input type="radio" name="p-vis" value="private"${pub ? "" : " checked"}><span><b>Private</b><span>Only you can see it.</span></span></label></div></fieldset>`}</div>
+   ${S.guest ? `<p class="empty-note" style="margin:0">Guest logs are always private. To make yours public, add an email to keep it first.</p>` : visHTML()}</div>
   <div class="df"><button class="btn ghost" value="cancel">Cancel</button><button type="button" class="btn" id="saveProf">Save profile</button></div></form>`);
 }
 async function saveProfile(btn){
-  const bio = v("p-bio").replace(/\s+\n/g, "\n").trim(), now = new Date().toISOString();
-  const vis = dlg.querySelector("input[name=p-vis]:checked"), was = !!(DB.prof && DB.prof.is_public);
+  const bio = v("p-bio").replace(/\s+\n/g, "\n").trim(), was = DB.prof;
   btn.disabled = true; btn.textContent = "Saving…";
   try {
-    await saveMember({"Bio": bio, "Updated": now, ...(vis ? {"Public": vis.value === "public"} : {})});
-    const is = !!(DB.prof && DB.prof.is_public);
-    closeDlg(); toast(is === was ? "Profile saved." : is ? "Profile saved. Your log is now public." : "Profile saved. Your log is now private.");
+    await saveMember({"Bio": bio, ...visVals()});
+    closeDlg(); toast(("Profile saved. " + visSaid(was)).trim());
   } catch (err) { toast(errText(err)); btn.disabled = false; btn.textContent = "Save profile"; }
 }
 
@@ -1686,6 +1724,9 @@ document.addEventListener("click", ev => {
   if (t.id === "pBtn") { if (!S.me) return joinDialog(); return setView("profile"); }
   if (t.id === "editProf") return profileDialog();
   if (t.id === "saveProf") return saveProfile(t);
+  if (t.id === "whoSees") return visDialog();
+  if (t.id === "saveVis") return saveVis(t);
+  if (t.id === "copyLink") return copyLink();
   if (d.ptab !== undefined) { S.ptab = d.ptab; route(); renderProfile(); $("v-profile").querySelector(`[data-ptab="${d.ptab}"]`).focus({preventScroll: true}); return; }
   if (t.id === "getData") return downloadDialog();
   if (t.id === "saveData") return saveData(t);
@@ -1703,7 +1744,7 @@ document.addEventListener("click", ev => {
     if (sg.dataset.seg === "status" && dlg.querySelector("#doneExtra")) { const x = dlg.querySelector("#doneExtra"); x.hidden = !(d.v === "Finished" || d.v === "Dropped"); dlg.querySelector("#finWrap").hidden = d.v !== "Finished"; }
   }
 });
-document.addEventListener("change", ev => { if (ev.target.id === "sortSel" || ev.target.id === "phSort") { S.sort = ev.target.value; renderLibrary(); } if (ev.target.id === "phStatus") { S.filter = ev.target.value; S.userFilter = true; renderLibrary(); } if (ev.target.id === "g-type") goalTypeFields(); });
+document.addEventListener("change", ev => { if (ev.target.id === "sortSel" || ev.target.id === "phSort") { S.sort = ev.target.value; renderLibrary(); } if (ev.target.id === "phStatus") { S.filter = ev.target.value; S.userFilter = true; renderLibrary(); } if (ev.target.id === "g-type") goalTypeFields(); if (ev.target.name === "p-vis") $("visNotes").hidden = ev.target.value !== "public"; });
 dlg.addEventListener("submit", ev => { if (!ev.submitter || ev.submitter.value !== "cancel") ev.preventDefault(); });
 dlg.addEventListener("keydown", ev => { if (ev.key === "Enter" && ev.target.id === "a-title") { ev.preventDefault(); if (S.sample) lookup(); } });
 phone.addEventListener("change", () => { if (S.loaded) render(); });
@@ -1754,7 +1795,7 @@ function showAuth(view, msg = "", kind = "bad"){
     <div class="af"><label for="su-email">Email</label><div class="box"><input id="su-email" type="email" autocomplete="email" placeholder="you@example.com" value="${esc(A.email)}" required></div></div>
     <div class="af"><label for="su-pass">Password</label>${passBox("su-pass", "new-password")}<span class="hint">At least 8 characters.</span></div>
     <fieldset class="af vis"><legend>Who can see your log?</legend><div class="vis-row">
-     <label><input type="radio" name="vis" value="public" checked><span><b>Public</b><span>Anyone can see your library, reviews and notes. Goals and target prices stay private.</span></span></label>
+     <label><input type="radio" name="vis" value="public" checked><span><b>Public</b><span>Anyone can see your library, scores and reviews. Goals and target prices stay private.</span></span></label>
      <label><input type="radio" name="vis" value="private"><span><b>Private</b><span>Only you can see it. You can change this later.</span></span></label></div></fieldset>
     ${authMsg(A.msg, A.kind)}
     <button class="go" type="submit">Create my log</button>
@@ -1827,8 +1868,8 @@ document.addEventListener("input", ev => {
   if (!name) { ok.textContent = ""; return; }
   if (!/^[A-Za-z0-9_]{1,40}$/.test(name)) { ok.className = "ok no"; ok.textContent = "Letters, numbers, _"; return; }
   uT = setTimeout(async () => {
-    const {data} = await SB.from("profiles").select("id").eq("username", name).limit(1);
-    if ($("su-user") && $("su-user").value.trim() === name) { ok.className = "ok " + (data && data.length ? "no" : "yes"); ok.textContent = data && data.length ? "Taken" : "Available"; }
+    const {data: taken} = await SB.rpc("name_in_use", {name});
+    if ($("su-user") && $("su-user").value.trim() === name) { ok.className = "ok " + (taken ? "no" : "yes"); ok.textContent = taken ? "Taken" : "Available"; }
   }, 300);
 });
 document.addEventListener("click", async ev => {
@@ -1917,16 +1958,67 @@ async function openNotebook(session){
     S.loaded = true; liveLine(); render(); afterLoad();
   } catch (e) { $("syncLine").textContent = "Can't reach the library"; toast("The library didn't load: " + errText(e)); }
 }
+/* ---------- a shared log ---------- */
+/* ?log=name shows someone's public log in place of the app. It's read only, needs no log-in, and has only what shared_log() in the database gives back. */
+const SHARED = new URLSearchParams(location.search).get("log");
+const SHARED_ORDER = ["In Progress", "Caught Up", "Finished", "On Hold", "Dropped", "Planned", "Coming Soon", "Wishlist"];
+async function openShared(){
+  const bots = document.createElement("meta"); bots.name = "robots"; bots.content = "noindex"; document.head.append(bots);
+  $("auth").hidden = true; $("shared").hidden = false; S.media = "All";
+  SB.auth.getSession().then(({data}) => { if (data.session) { $("sharedAsk").hidden = true; document.querySelectorAll("#shared [href='./#signup']").forEach(a => { a.textContent = "Go to your log"; a.href = "./"; }); } }).catch(() => {});
+  try {
+    const [set, log] = await Promise.all([SB.from("settings").select("key,value"), SB.rpc("shared_log", {name: SHARED})]);
+    if (set.error || log.error) throw set.error || log.error;
+    S.set = buildSet(Object.fromEntries(set.data.map(r => [r.key, r.value])));
+    if (!log.data) return sharedSay("This log isn’t available", "The link may have a typo, or the log may be private.");
+    const {username, bio, since, entries} = log.data;
+    S.viewing = username; S.sharedBio = bio || ""; S.sharedSince = since || "";
+    S.titles = new Map(entries.map(e => [e.title_id, fromRow(T_MAP, e.titles)]));
+    S.entries = entries.map(e => ({...fromRow(E_MAP, e), "Member": username}));
+    S.replays = entries.flatMap(e => e.replays.map(r => fromRow(R_MAP, r)));
+    document.title = username + "’s log on Log Notes";
+    $("sharedWho").textContent = `You’re reading ${username}’s public log`;
+    renderShared();
+  } catch (e) { sharedSay("The log didn’t load", "Check your connection, then try again.", true); }
+}
+function sharedSay(head, text, retry){
+  $("sharedBody").innerHTML = `<h1 class="h1">${head}</h1><p class="lede">${text}</p>${retry ? `<button class="btn" id="sharedRetry" style="margin-top:18px">Try again</button>` : ""}`;
+}
+function sharedMeta(e, t){
+  const ns = newestScore(e), st = e["Status"], p = progressText(e, t);
+  if (ns) return stamp(ns.score);
+  return `<span class="muted">${esc((st === "In Progress" || st === "On Hold") && p !== "—" ? p : label(st, t["Media Type"]))}</span>`;
+}
+function renderShared(){
+  const all = mineAll().sort((a, b) => SHARED_ORDER.indexOf(a["Status"]) - SHARED_ORDER.indexOf(b["Status"]) || b["Added"].localeCompare(a["Added"]));
+  const kindOf = e => titleOf(e)["Media Type"], kinds = MEDIA.filter(([k]) => k !== "All" && all.some(e => kindOf(e) === k));
+  const shown = all.filter(e => S.media === "All" || kindOf(e) === S.media), count = mediaCount(all);
+  const notes = shown.filter(e => e["Notes"]), reviews = shown.filter(e => e["Review"] || e["Recommended"]).sort((a, b) => b["Review Date"].localeCompare(a["Review Date"]));
+  const row = (e, text, extra) => { const t = titleOf(e); return `<article class="srow">${coverBox(t)}<div><h3>${esc(t["Title"])}</h3>${text ? `<p class="txt">${esc(text)}</p>` : ""}${extra}</div></article>`; };
+  $("sharedBody").innerHTML = `<h1 class="h1">${esc(S.viewing)}’s log</h1>
+   <p class="lede">${esc(sinceText({"Since": S.sharedSince}, all))}${all.length ? " " + esc(count[0].toUpperCase() + count.slice(1)) + "." : ""}</p>${S.sharedBio ? `<p class="sbio">${esc(S.sharedBio)}</p>` : ""}
+   ${kinds.length > 1 ? `<div class="schips" role="group" aria-label="Show one medium">${[["All", "All"], ...kinds].map(([k, l]) => `<button class="chip" data-shared="${esc(k)}" aria-pressed="${S.media === k}">${esc(l)}<span class="n">${k === "All" ? all.length : all.filter(e => kindOf(e) === k).length}</span></button>`).join("")}</div>` : ""}
+   ${shown.length ? `<ul class="sshelf" aria-label="Library">${shown.map(e => { const t = titleOf(e); return `<li>${coverBox(t)}<span class="t">${esc(t["Title"])}</span>${sharedMeta(e, t)}</li>`; }).join("")}</ul>` : `<p class="empty">Nothing logged yet.</p>`}
+   ${notes.length ? `<h2>Notes</h2>${notes.map(e => row(e, e["Notes"], "")).join("")}` : ""}
+   ${reviews.length ? `<h2>Reviews</h2>${reviews.map(e => { const ns = newestScore(e); return row(e, e["Review"], `<p class="smeta">${ns ? stamp(ns.score) : ""}${e["Recommended"] ? `<span class="badge ${e["Recommended"] === "Recommended" ? "b-good" : "b-plain"}">${e["Recommended"] === "Recommended" ? "Recommended" : "Not recommended"}</span>` : ""}</p>`); }).join("")}` : ""}`;
+}
+$("sharedBody").addEventListener("click", ev => {
+  const chip = ev.target.closest("[data-shared]");
+  if (chip) { S.media = chip.dataset.shared; renderShared(); $("sharedBody").querySelector(`[data-shared="${S.media}"]`).focus(); }
+  if (ev.target.id === "sharedRetry") location.reload();
+});
+
 const h0 = location.hash.slice(1);
 if (viewIn(h0)) { S.view = viewIn(h0).v; setPart(viewIn(h0).y); }
 if (h0.startsWith("t/")) S.pendingOpen = h0.slice(2);
 if (history.state && VIEWS.includes(history.state.v) && (S.pendingOpen || history.state.v === S.view)) { S.view = history.state.v; if (history.state.y) setPart(history.state.y); }   // after a reload
 if (/type=recovery/.test(location.hash)) A.recovering = true;
-SB.auth.onAuthStateChange((event, session) => {
+if (SHARED !== null) openShared();
+else SB.auth.onAuthStateChange((event, session) => {
   if (event === "PASSWORD_RECOVERY") { A.recovering = true; return setTimeout(() => showAuth("reset"), 0); }
   if (event === "SIGNED_OUT") { S.uid = ""; return setTimeout(() => showAuth("login"), 0); }
   if (session && (event === "SIGNED_IN" || event === "INITIAL_SESSION")) setTimeout(() => openNotebook(session), 0);
-  else if (event === "INITIAL_SESSION" && !session) setTimeout(() => showAuth(A.recovering ? "reset" : "login"), 0);
+  else if (event === "INITIAL_SESSION" && !session) setTimeout(() => showAuth(A.recovering ? "reset" : h0 === "signup" ? "signup" : "login"), 0);
 });
 document.addEventListener("visibilitychange", () => { if (!document.hidden && S.loaded && !document.querySelector("dialog[open]")) refresh().then(() => render()).catch(() => {}); });
 }
