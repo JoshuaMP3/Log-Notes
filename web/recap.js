@@ -113,10 +113,15 @@ window.LNRecap = (() => {
     await Promise.all(d.top.map(async t => { t.pic = t.pic || await cover(t.src); }));
     if (mine === run) draw(cv, d);
   }
+  /* A busy browser can leave toBlob waiting for a quiet moment that doesn't come, so after 1.5 seconds make the picture directly. */
+  const picture = cv => new Promise((ok, no) => {
+    const tm = setTimeout(() => { try { const raw = atob(cv.toDataURL("image/png").split(",")[1]); ok(new Blob([Uint8Array.from(raw, ch => ch.charCodeAt(0))], {type: "image/png"})); } catch (e) { no(e); } }, 1500);
+    cv.toBlob(b => { clearTimeout(tm); b ? ok(b) : no(new Error("The picture couldn’t be made")); }, "image/png");
+  });
   /* Returns "shared", "saved" or "cancelled". On a phone this opens the share sheet, which has Save Image. */
   async function save(d){
     const cv = document.createElement("canvas"); draw(cv, d, true);
-    const blob = await new Promise((ok, no) => cv.toBlob(b => b ? ok(b) : no(new Error("The picture couldn’t be made")), "image/png"));
+    const blob = await picture(cv);
     const file = new File([blob], `log-notes-${d.year}.png`, {type: "image/png"});
     if (canShare(file)) { try { await navigator.share({files: [file]}); return "shared"; } catch (e) { if (e.name === "AbortError") return "cancelled"; } }
     const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = file.name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 30000); return "saved";
