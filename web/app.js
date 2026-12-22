@@ -38,10 +38,10 @@ const mediaName = m => (MEDIA.find(x => x[0] === m) || ["", m])[1];
 
 let tT; function toast(m){ const t = $("toast"); t.textContent = m; t.hidden = false; clearTimeout(tT); tT = setTimeout(() => t.hidden = true, 6500); }
 function errText(e){
-  if (!e) return "Something went wrong.";
+  if (!e) return "Something went wrong. Please try again.";
   const m = String(e.message || e.error_description || "");
   if (e.code === "tool_error") return m.slice(0, 200);
-  if (e.code === "42501" || /row-level security|permission denied/i.test(m)) return "You can't change that one: it belongs to someone else or to the shared catalog.";
+  if (e.code === "42501" || /row-level security|permission denied/i.test(m)) return "You can't change this. It belongs to someone else or to the shared catalog.";
   if (e.code === "23505") return "That's already saved.";
   if (e.code === "23514") return "One of the values isn't allowed here.";
   if (/Failed to fetch|NetworkError|Load failed|fetch failed/i.test(m)) return "Couldn't reach Log Notes. Check your connection and try again.";
@@ -124,7 +124,7 @@ function rebuild(){
   cancelAnimationFrame(rq); rq = requestAnimationFrame(() => render());
 }
 const one = x => Array.isArray(x) ? x[0] : x;
-/* Reads this person's whole notebook again. */
+/* Reads this person's whole log again. */
 async function refresh(){
   const {data: prof, error: pe} = await SB.from("profiles").select("*").eq("user_id", S.uid).maybeSingle();
   if (pe) throw pe;
@@ -181,10 +181,10 @@ async function setPrivate(entryId, price){
   if (error) throw error;
 }
 async function appendRow(tab, fields){
-  if (!S.uid) throw {code:"tool_error", message:"Log in first."};
+  if (!S.uid) throw {code:"tool_error", message:"Log in to save changes."};
   const [table, map] = MAPS[tab], row = toRow(map, fields);
   if (tab === "Titles") row.created_by = S.uid;
-  else if (tab === "Library" || tab === "Goals") { if (!DB.prof) throw {code:"tool_error", message:"Start your notebook first."}; row.profile_id = DB.prof.id; }
+  else if (tab === "Library" || tab === "Goals") { if (!DB.prof) throw {code:"tool_error", message:"Start your log to save this."}; row.profile_id = DB.prof.id; }
   if (tab === "Goals" && !row.visibility) row.visibility = "Private";
   const {error} = await SB.from(table).insert(row);
   if (error) throw error;
@@ -193,7 +193,7 @@ async function appendRow(tab, fields){
   else await saved();
 }
 async function updateRow(tab, id, fields){
-  if (!S.uid) throw {code:"tool_error", message:"Log in first."};
+  if (!S.uid) throw {code:"tool_error", message:"Log in to save changes."};
   const [table, map] = MAPS[tab], row = toRow(map, fields);
   if (tab === "Library" && "Target Price" in fields) await setPrivate(id, fields["Target Price"]);
   if (Object.keys(row).length) {
@@ -205,7 +205,7 @@ async function updateRow(tab, id, fields){
   await saved();
 }
 async function saveMember(fields){
-  if (!DB.prof) throw {code:"tool_error", message:"Start your notebook first."};
+  if (!DB.prof) throw {code:"tool_error", message:"Start your log to save this."};
   const row = {};
   if ("Bio" in fields) row.bio = fields["Bio"] || null;
   const {error} = await SB.from("profiles").update(row).eq("id", DB.prof.id);
@@ -294,7 +294,7 @@ const finishedIn = (e, yr) => e["Status"] === "Finished" && String(e["Finished"]
 function renderHeader(){
   const mem = S.set ? S.set.members : [];
   const pb = $("pBtn"); pb.querySelector("span").textContent = (S.me || "?").trim().charAt(0).toUpperCase() || "?";
-  pb.setAttribute("aria-label", S.me ? "Your profile" : S.canWrite === false ? "About this page" : "Start your notebook"); pb.title = pb.getAttribute("aria-label");
+  pb.setAttribute("aria-label", S.me ? "Your profile" : S.canWrite === false ? "About this page" : "Start your log"); pb.title = pb.getAttribute("aria-label");
   if (S.view === "profile" && S.me) pb.setAttribute("aria-current", "page"); else pb.removeAttribute("aria-current");
   $("addBtn").hidden = !canEdit();
   $("libCount").textContent = mineAll().length || "";
@@ -335,8 +335,8 @@ function renderHome(){
   rows = rows.slice(0, 10);
   const goal = (S.goals || []).find(g => g["Member"] === S.viewing && String(g["Year"]) === yr && g["Goal Type"] === "Finish Count" && (S.media === "All" || g["Media Type"] === S.media || !g["Media Type"] || g["Media Type"] === "All"));
   const target = goal ? num(goal["Target"]) : null;
-  const summary = !all.length ? (S.loaded ? (canEdit() ? "Nothing logged yet. Press Log It to start the notebook." : "Nothing logged here yet.") : "Reading the notebook…")
-    : `${desk.length ? mediaCount(desk)[0].toUpperCase() + mediaCount(desk).slice(1) + " on the desk" : "Nothing on the desk right now"}, ${plural(doneMonth, "title")} finished this month${soon.length ? `, and ${esc(titleOf(soon[0])["Title"])} coming ${titleOf(soon[0])["Release Date"] && titleOf(soon[0])["Release Date"] !== "TBA" ? shortDate(titleOf(soon[0])["Release Date"]) : "soon"}` : ""}.`;
+  const summary = !all.length ? (S.loaded ? (canEdit() ? "Nothing logged yet. Click Log It to add your first game, movie, book, manga or anime." : "Nothing logged here yet.") : "Reading your log…")
+    : `${desk.length ? mediaCount(desk)[0].toUpperCase() + mediaCount(desk).slice(1) + " on the desk" : "Nothing coming soon"}, ${plural(doneMonth, "title")} finished this month${soon.length ? `, and ${esc(titleOf(soon[0])["Title"])} coming ${titleOf(soon[0])["Release Date"] && titleOf(soon[0])["Release Date"] !== "TBA" ? shortDate(titleOf(soon[0])["Release Date"]) : "soon"}` : ""}.`;
   $("v-home").innerHTML = `<div class="home">
   <div class="home-main"><div class="margin" aria-hidden="true"></div><div class="home-in">
    <h1 class="h1" style="font-size:44px">${esc(S.viewing ? S.viewing + "’s log" : "Log Notes")}</h1>
@@ -387,7 +387,7 @@ function renderLibrary(){
   const counts = k => all.filter(e => inGroup(e, k)).length;
   const chips = [["All",[],"All"]].concat(GROUPS).map(g => `<button class="chip" data-filter="${esc(g[0])}" aria-pressed="${S.filter === g[0]}">${esc(g[0] === "All" ? "All" : groupLabel(g, S.media))}<span class="n">${counts(g[0])}</span></button>`).join("");
   let body;
-  if (!rows.length) body = `<p class="empty">${S.loaded ? (S.q ? "No titles match that search." : all.length ? "Nothing with this status." : "Nothing logged yet.") : "Reading the notebook…"}</p>`;
+  if (!rows.length) body = `<p class="empty">${S.loaded ? (S.q ? "No titles match that search." : all.length ? "No titles with this status yet." : "Nothing logged yet.") : "Reading your log…"}</p>`;
   else if (S.mode === "grid") body = `<div class="shelf">${rows.map(e => { const t = titleOf(e), pct = (e["Status"] === "In Progress" || e["Status"] === "On Hold") ? progressPct(e, t) : null;
     return `<button class="pc" data-open="${esc(e["Entry ID"])}">${coverBox(t, `<span class="strip" style="background:${mcol(t["Media Type"])}"></span>`)}<span class="t">${esc(t["Title"])}</span><span class="by">${esc([t["Creator"], t["Year"]].filter(Boolean).join(", "))}</span>${hl(pct, mcol(t["Media Type"]))}<span class="st"><span>${esc(label(e["Status"], t["Media Type"]))}</span>${shelfMeta(e, t)}</span></button>`; }).join("")}</div>`;
   else body = `<div class="scroll"><table class="ix"><thead><tr><th style="width:56px"><span hidden>Cover</span></th><th>Title</th><th>Status</th><th>Progress</th><th>Score</th><th>Length</th></tr></thead><tbody>${rows.map(e => { const t = titleOf(e), ns = newestScore(e);
@@ -627,10 +627,10 @@ function renderProfile(){
   $("v-profile").innerHTML = `<div class="prof">
   <section class="plate" aria-label="Nameplate"><div class="plate-in">
    <div class="mono" aria-hidden="true">${esc((who || "?").charAt(0).toUpperCase())}</div>
-   <div class="plate-tx"><p style="margin:0;font-size:15px;color:var(--muted)">This notebook belongs to</p>
+   <div class="plate-tx"><p style="margin:0;font-size:15px;color:var(--muted)">This log belongs to</p>
     <h1 class="h1" style="font-size:52px;margin:2px 0 0">${esc(who || "Nobody yet")}</h1>
     <div class="ruled"><div>${esc(sinceTxt)}</div>${prof["Bio"] ? `<div class="bio">${esc(prof["Bio"])}</div>` : me ? `<div style="font-style:italic">Add a line about what you play, watch and read.</div>` : ""}</div></div>
-   ${me ? `<div class="plate-act"><button class="btn ink" id="editProf">Edit profile</button><button class="btn" id="logoutBtn">Log out</button></div>` : !S.me && S.canWrite !== false && S.uid ? `<div class="plate-act"><button class="btn ink" id="joinBtn">Start your notebook</button></div>` : ""}
+   ${me ? `<div class="plate-act"><button class="btn ink" id="editProf">Edit profile</button><button class="btn" id="logoutBtn">Log out</button></div>` : !S.me && S.canWrite !== false && S.uid ? `<div class="plate-act"><button class="btn ink" id="joinBtn">Start your log</button></div>` : ""}
   </div></section>
   <section class="mcounts" aria-label="Titles by medium">${counts.map(([k, l, n]) => `<div class="${n ? "" : "zero"}" style="border-top-color:${mcol(k)}"><b>${n}</b><span>${esc(l)}</span></div>`).join("")}</section>
   <div class="pcols">
@@ -665,10 +665,10 @@ function renderProfile(){
 function welcomeHTML(){
   const covers = [...S.titles.values()].filter(t => artSrc(t)).slice(0, 3);
   const act = !S.loaded ? `<p class="muted" style="margin:24px 0 0">Opening Log Notes…</p>`
-    : S.canWrite === false || !S.uid ? `<p style="margin:24px 0 0;max-width:52ch;color:var(--muted)">This page is view-only for you. To keep your own notebook here, ask the person who shared it to invite you as an Editor.</p>`
-    : `<button class="btn ink" id="joinBtn" style="margin-top:28px">Start your notebook</button>`;
+    : S.canWrite === false || !S.uid ? `<p style="margin:24px 0 0;max-width:52ch;color:var(--muted)">This page is view-only for you. To keep your own log here, ask the person who shared it to invite you as an Editor.</p>`
+    : `<button class="btn ink" id="joinBtn" style="margin-top:28px">Start your log</button>`;
   return `<div class="welcome"><div>
-   <h1 class="h1" style="font-size:52px">Your own notebook for everything you play, watch and read.</h1>
+   <h1 class="h1" style="font-size:52px">Your own log for everything you play, watch and read.</h1>
    <div class="ruled"><div>Log games, movies, books, manga and anime.</div><div>Score them, review them, set goals.</div><div>It’s yours: nobody else’s notes mix in.</div></div>
    ${act}</div>
    <div class="stack" aria-hidden="true">${covers.map((t, i) => `<span style="left:${[10, 90, 40][i]}px;top:${[0, 40, 110][i]}px;transform:rotate(${[-6, 5, -2][i]}deg);background:var(--desk) url('${esc(artSrc(t))}') center/cover"></span>`).join("")}</div></div>`;
@@ -809,7 +809,7 @@ function addDialog(prefill){
   if (!S.set) return toast("The library is still loading.");
   found = null; S.lk = null;
   const media = prefill && prefill.media || (S.media === "All" ? "Video Game" : S.media);
-  openDlg(`<form method="dialog">${dlgHead("Log a title", "Adds to " + esc(S.me) + "'s library")}
+  openDlg(`<form method="dialog">${dlgHead("Add a title to your log", "Adds to " + esc(S.me) + "'s library")}
   <div class="db">
    <div><p class="lab">Medium</p>${seg("media", MEDIA.slice(1), media)}</div>
    <div class="lpick">
@@ -841,7 +841,7 @@ function addDialog(prefill){
     <label class="f">Picture link (optional)<input id="a-img" type="url" placeholder="https://…jpg"></label>
    </div></details>
   </div>
-  <div class="df"><button class="btn ghost" value="cancel">Cancel</button><button type="button" class="btn" id="saveAdd">Log it</button></div></form>`);
+  <div class="df"><button class="btn ghost" value="cancel">Cancel</button><button type="button" class="btn" id="saveAdd">Log It</button></div></form>`);
   const inp = dlg.querySelector("#a-title");
   inp.addEventListener("input", () => {
     if (found && inp.value !== found["Title"]) { found = null; dlg.querySelector("#found").innerHTML = ""; }
@@ -948,7 +948,7 @@ async function saveAdd(){
     Object.assign(entry, {"Finished": fin, "Rating": rating, "Recommended": rec, "Review": review,
       "Review Date": rating != null || rec || review ? (fin || today()) : "", ...(status === "Finished" && total ? {"Progress": total} : {})});
   }
-  if (!ex && S.guest) return toast("Guests can log titles already in the catalog. Pick one from the suggestions, or keep your notebook (add an email) to add new titles.");
+  if (!ex && S.guest) return toast("Guests can log titles already in the catalog. Pick one from the suggestions, or keep your log (add an email) to add new titles.");
   closeDlg();
   const save = (async () => {
     if (!ex) {
@@ -1017,7 +1017,7 @@ function afterFinish(e){ if (e["Rating"] == null && !e["Review"]) reviewDialog(e
 let laterHandler = null;
 function reviewDialog(e, thenNext){
   const pick = !e, opts = mine().slice().sort((a, b) => titleOf(a)["Title"].localeCompare(titleOf(b)["Title"]));
-  if (pick && !opts.length) return toast("Log a title first.");
+  if (pick && !opts.length) return toast("Add a title first, then try again.");
   e = e || opts[0];
   openDlg(`<form method="dialog">${dlgHead(pick ? "Write a review" : "Review: " + esc(titleOf(e)["Title"]), thenNext ? "Finished! How was it?" : "Score it, recommend it, say a few words")}
   <div class="db">
@@ -1154,36 +1154,36 @@ async function saveProfile(btn){
 async function joinDialog(){
   if (!S.uid || S.me) return;
   const name = (S.session && S.session.user.user_metadata && S.session.user.user_metadata.username) || "";
-  openDlg(`<form method="dialog">${dlgHead("Start your notebook", "Pick the name your notebook goes by. Your library, reviews, goals and profile live under it.")}
+  openDlg(`<form method="dialog">${dlgHead("Start your log", "Pick the name your log goes by. Your library, reviews, goals and profile live under it.")}
   <div class="db">
    <label class="f">Username<input id="j-name" maxlength="40" value="${esc(name)}" autocomplete="username"></label>
    ${name ? `<p class="empty-note" style="margin:0">“${esc(name)}” was already taken when you signed up. Try another, or add an initial.</p>` : ""}
-   ${S.guest ? `<p class="empty-note" style="margin:0">Guest notebooks are private, so only you can see this one.</p>` : ""}
+   ${S.guest ? `<p class="empty-note" style="margin:0">Guest logs are private, so only you can see this one.</p>` : ""}
   </div>
-  <div class="df"><button class="btn ghost" value="cancel">Later</button><button type="button" class="btn" id="saveJoin">Start my notebook</button></div></form>`);
+  <div class="df"><button class="btn ghost" value="cancel">Later</button><button type="button" class="btn" id="saveJoin">Start my log</button></div></form>`);
 }
 async function saveJoin(btn){
   const name = v("j-name").replace(/\s+/g, " ").trim();
-  if (!name) return toast("Give your notebook a name.");
+  if (!name) return toast("Give your log a name.");
   btn.disabled = true; btn.textContent = "Starting…";
   const pub = !S.guest && !(S.session && S.session.user.user_metadata && S.session.user.user_metadata.is_public === false);
   const {error} = await SB.from("profiles").insert({user_id: S.uid, username: name, is_public: pub});
-  if (error) { btn.disabled = false; btn.textContent = "Start my notebook"; return toast(error.code === "23505" ? `“${name}” is taken. Try another name, or add an initial.` : errText(error)); }
+  if (error) { btn.disabled = false; btn.textContent = "Start my log"; return toast(error.code === "23505" ? `“${name}” is taken. Try another name, or add an initial.` : errText(error)); }
   await refresh();
-  closeDlg(); toast("Your notebook is ready. Log your first title!"); S.view = "home"; render();
+  closeDlg(); toast("Your log is ready. Log your first title!"); S.view = "home"; render();
 }
 /* ----- guests: a notebook without an email, kept by adding one ----- */
 function paintGuestBar(){
   const bar = $("guestBar"); if (!bar) return;
   bar.hidden = !(S.guest || S.needsPass);
   bar.innerHTML = S.guest
-    ? `<span><b>You’re trying Log Notes as a guest.</b> Your notebook lives in this browser and is deleted 30 days after you started.</span><button class="btn act" id="keepBtn">Keep my notebook</button>`
-    : S.needsPass ? `<span><b>Last step:</b> set a password so you can log in to your notebook on any device.</span><button class="btn act" id="setPassBtn">Set a password</button>` : "";
+    ? `<span><b>You’re trying Log Notes as a guest.</b> Your log lives in this browser and is deleted 30 days after you started.</span><button class="btn act" id="keepBtn">Keep my log</button>`
+    : S.needsPass ? `<span><b>Last step:</b> set a password so you can log in to your log on any device.</span><button class="btn act" id="setPassBtn">Set a password</button>` : "";
 }
 function keepDialog(){
-  openDlg(`<form method="dialog">${dlgHead("Keep your notebook", "Add your email. We’ll send a link to confirm it, then you’ll set a password.")}
+  openDlg(`<form method="dialog">${dlgHead("Keep your log", "Add your email. We’ll send a link to confirm it, then you’ll set a password.")}
   <div class="db"><label class="f">Email<input id="k-email" type="email" autocomplete="email" placeholder="you@example.com"></label>
-   <p class="empty-note" style="margin:0">Everything you’ve logged stays. Your notebook stays private until you choose otherwise.</p></div>
+   <p class="empty-note" style="margin:0">Everything you’ve logged stays. Your log stays private until you choose otherwise.</p></div>
   <div class="df"><button class="btn ghost" value="cancel">Not now</button><button type="button" class="btn" id="saveKeep">Send the link</button></div></form>`);
 }
 async function saveKeep(btn){
@@ -1191,8 +1191,8 @@ async function saveKeep(btn){
   if (!/^\S+@\S+\.\S+$/.test(email)) return toast("That email doesn’t look right.");
   btn.disabled = true; btn.textContent = "Sending…";
   const {error} = await SB.auth.updateUser({email, data: {needs_password: true}}, {emailRedirectTo: here()});
-  if (error) { btn.disabled = false; btn.textContent = "Send the link"; return toast(/already|exists|registered/i.test(error.message || "") ? "That email already has a Log Notes account. A guest notebook can’t be added to it." : authErr(error)); }
-  closeDlg(); toast("Check your email and open the link to keep your notebook.");
+  if (error) { btn.disabled = false; btn.textContent = "Send the link"; return toast(/already|exists|registered/i.test(error.message || "") ? "That email already has a Log Notes account. A guest log can’t be added to it." : authErr(error)); }
+  closeDlg(); toast("Check your email and open the link to keep your log.");
 }
 function passDialog(){
   openDlg(`<form method="dialog">${dlgHead("Set a password", "You’ll use it with your email to log in on any device.")}
@@ -1206,7 +1206,7 @@ async function savePass(btn){
   btn.disabled = true; btn.textContent = "Saving…";
   const {error} = await SB.auth.updateUser({password: pass, data: {needs_password: false}});
   if (error) { btn.disabled = false; btn.textContent = "Save password"; return toast(authErr(error)); }
-  S.needsPass = false; paintGuestBar(); closeDlg(); toast("Password saved. Your notebook is yours to keep.");
+  S.needsPass = false; paintGuestBar(); closeDlg(); toast("Password saved. Your log is yours to keep.");
 }
 /* ----- goals ----- */
 function goalDialog(){
@@ -1349,7 +1349,7 @@ function showAuth(view, msg = "", kind = "bad"){
     : view === "login" || view === "forgot" ? `New here? <button class="auth-link" data-auth="signup">Start your log</button>` : "";
   if (view === "signup") body.innerHTML = `<main class="auth-sheet"><section class="auth-form"><div class="margin"></div><div class="auth-body">
    <p class="auth-kick">Page 1</p><h1>Start your log</h1>
-   <p class="lede">One notebook for the games, movies, books, manga and anime you play, watch and read.</p>
+   <p class="lede">One log for the games, movies, books, manga and anime you play, watch and read.</p>
    <form class="auth-fields" id="fSignup" novalidate>
     <div class="af"><label for="su-user">Username</label>
      <div class="box"><span class="at" aria-hidden="true">@</span><input id="su-user" autocomplete="username" maxlength="40" value="${esc(A.user)}" required><span class="ok" id="su-ok" aria-live="polite"></span></div>
@@ -1365,7 +1365,7 @@ function showAuth(view, msg = "", kind = "bad"){
    </form>
    <div class="guest-or"><span>or</span></div>
    <button type="button" class="ghostbtn guestbtn" id="guestBtn">Try it as a guest</button>
-   <p class="auth-small">No email needed. A guest notebook stays in this browser and is deleted after 30 days, unless you add an email to keep it.</p></div></section>${AUTH_SIDE}</main>`;
+   <p class="auth-small">No email needed. A guest log stays in this browser and is deleted after 30 days, unless you add an email to keep it.</p></div></section>${AUTH_SIDE}</main>`;
   else if (view === "login") body.innerHTML = `<main class="auth-sheet"><section class="auth-form"><div class="margin"></div><div class="auth-body">
    <p class="auth-kick">${esc(new Date().toLocaleDateString(undefined, {month:"short", day:"numeric", year:"numeric"}))}</p><h1>Welcome back</h1>
    <p class="lede">Pick up where you left off.</p>
@@ -1377,7 +1377,7 @@ function showAuth(view, msg = "", kind = "bad"){
    </form>
    <div class="guest-or"><span>or</span></div>
    <button type="button" class="ghostbtn guestbtn" id="guestBtn">Try it as a guest</button>
-   <p class="auth-small">No email needed. A guest notebook stays in this browser and is deleted after 30 days, unless you add an email to keep it.</p></div></section>
+   <p class="auth-small">No email needed. A guest log stays in this browser and is deleted after 30 days, unless you add an email to keep it.</p></div></section>
    <aside class="auth-side"><p style="font:15px var(--type);color:var(--muted)">Left on your desk</p>
     <p>Your library, reviews and goals are saved to your account, so they follow you to any device.</p>
     <ul class="auth-chips" aria-hidden="true"><li class="m-Game">Games</li><li class="m-Movie">Movies</li><li class="m-Book">Books</li><li class="m-Manga">Manga</li><li class="m-Anime">Anime</li></ul></aside></main>`;
@@ -1418,7 +1418,7 @@ function authErr(e){
   if (/password/i.test(m) && /least|short|weak/i.test(m)) return "Pick a longer password: at least 8 characters.";
   if (/rate limit|too many/i.test(m)) return "Too many tries. Wait a minute, then try again.";
   if (/Failed to fetch|NetworkError|Load failed/i.test(m)) return "Couldn’t reach Log Notes. Check your connection.";
-  return m || "Something went wrong. Try again.";
+  return m || "Something went wrong. Please try again.";
 }
 const busy = (f, on, txt) => { const b = f.querySelector(".go"); if (!b) return; if (on) { b.dataset.t = b.textContent; b.textContent = txt; } else b.textContent = b.dataset.t || b.textContent; b.disabled = on; };
 
@@ -1450,7 +1450,7 @@ document.addEventListener("click", async ev => {
     return;
   }
   if (ev.target.closest("#logoutBtn")) {
-    if (S.guest && !confirm("You’re using a guest notebook. If you log out, you can’t get back into it. Log out anyway?")) return;
+    if (S.guest && !confirm("You’re using a guest log. If you log out, you can’t get back into it. Log out anyway?")) return;
     await SB.auth.signOut(); location.hash = ""; location.reload();
   }
 });
