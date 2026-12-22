@@ -171,6 +171,8 @@ function liveLine(){
 async function afterLoad(){
   if (!S.me) joinDialog();
   if (S.pendingOpen && byId(S.pendingOpen)) openEntry(S.pendingOpen);
+  else if (spot.t && !S.cur) route(true);   // the title in the address isn't in this log
+  S.pendingOpen = "";
 }
 const load = async () => render();
 
@@ -225,18 +227,29 @@ async function saveMember(fields){
 /* ---------- covers: a link from TMDB, IGDB, AniList or Open Library, or one you paste ---------- */
 const titleOf = e => S.titles.get(e["Title ID"]) || {"Title":"(missing title)", "Media Type":"", _missing:true};
 const artSrc = t => /^https:\/\//.test(t["Cover URL"] || "") ? t["Cover URL"] : "";
+/* The stored link is a large picture. Sites that offer smaller copies get them listed here, and the browser takes the
+   smallest one that looks sharp at the width it's shown. If a copy won't load, the stored link is used (see the end of this file). */
+function artSet(url){
+  let m;
+  if ((m = url.match(/^(https:\/\/image\.tmdb\.org\/t\/p\/)w(500|780)(\/.+)$/))) return [92, 154, 185, 342, 500, 780].filter(w => w <= Number(m[2])).map(w => `${m[1]}w${w}${m[3]} ${w}w`).join(", ");
+  if ((m = url.match(/^(https:\/\/images\.igdb\.com\/igdb\/image\/upload\/)t_cover_big_2x(\/.+)$/))) return [["small", 90], ["small_2x", 180], ["big", 264], ["big_2x", 528]].map(([k, w]) => `${m[1]}t_cover_${k}${m[2]} ${w}w`).join(", ");
+  return "";
+}
+/* wide: about how many pixels across the cover is on the page */
+const artAttrs = (t, wide) => { const s = artSrc(t), set = artSet(s); return `${set ? `srcset="${esc(set)}" sizes="${wide === 190 ? "(max-width: 760px) 128px, " : ""}${wide}px" ` : ""}src="${esc(s)}"`; };
+const thumbHTML = t => artSrc(t) ? `<img ${artAttrs(t, 48)} alt="" loading="lazy" decoding="async">` : "";
 const pending = new Set();
 function fetchArt(){}
 function artQueue(){}
-function picHTML(t){
+function picHTML(t, wide = 190){   // wide covers are the one big picture on a title's page, so they load right away
   const s = artSrc(t);
   const why = "No cover yet";
-  return s ? `<img src="${esc(s)}" alt="Cover of ${esc(t["Title"])}" decoding="async" data-hide-broken>` : `<span class="ph ${pending.has(t["Title ID"]) ? "load" : ""}">${esc(t["Title"])}${why ? `<small>${esc(why)}</small>` : ""}</span>`;
+  return s ? `<img ${artAttrs(t, wide)} alt="Cover of ${esc(t["Title"])}"${wide > 190 ? "" : ' loading="lazy"'} decoding="async" data-hide-broken>` : `<span class="ph ${pending.has(t["Title ID"]) ? "load" : ""}">${esc(t["Title"])}${why ? `<small>${esc(why)}</small>` : ""}</span>`;
 }
 function paintPic(t){
   const id = CSS.escape(t["Title ID"]), s = artSrc(t);
   document.querySelectorAll(`[data-pic-of="${id}"]`).forEach(el => el.innerHTML = picHTML(t));
-  document.querySelectorAll(`[data-thumb-of="${id}"]`).forEach(el => { el.innerHTML = s ? `<img src="${esc(s)}" alt="">` : ""; });
+  document.querySelectorAll(`[data-thumb-of="${id}"]`).forEach(el => { el.innerHTML = thumbHTML(t); });
   document.querySelectorAll(`[data-bg-of="${id}"]`).forEach(el => { el.style.backgroundImage = s ? `url("${s}")` : ""; });
 }
 
@@ -294,7 +307,7 @@ function mediaCount(list){
 }
 const dateOnly = s => /^\d{4}-\d\d-\d\d/.test(s || "") ? String(s).slice(0, 10) : "";
 const shortDate = s => { const d = dateOnly(s); if (!d) return ""; const [y, m, dd] = d.split("-").map(Number); return new Date(y, m - 1, dd).toLocaleDateString(undefined, {month:"short", day:"numeric"}); };
-const coverBox = (t, extra = "") => `<span class="pp">${extra}<span class="pic" data-pic-of="${esc(t["Title ID"])}">${picHTML(t)}</span></span>`;
+const coverBox = (t, extra = "", wide) => `<span class="pp">${extra}<span class="pic" data-pic-of="${esc(t["Title ID"])}">${picHTML(t, wide)}</span></span>`;
 const hl = (pct, color) => pct == null ? "" : `<span class="hl" aria-hidden="true"><i style="width:${pct}%;background:${color || "var(--primary)"}"></i></span>`;
 const setCtx = arr => { S.ctx = arr.map(e => e["Entry ID"]); };
 const byId = id => S.entries.find(e => e["Entry ID"] === id);
@@ -369,7 +382,7 @@ function renderHome(){
   </div></div>
   <aside class="home-side">
    <div><h2 class="sec">Up next</h2>
-    ${next.length ? `<div class="ph-only ph-next" data-row-key="next">${next.slice(0, 3).map(e => `<button class="pc" data-open="${esc(e["Entry ID"])}" aria-label="Open ${esc(titleOf(e)["Title"])}">${coverBox(titleOf(e))}</button>`).join("")}</div>` : ""}${next.length ? `<ol class="queue">${next.slice(0, 5).map((e, i) => { const t = titleOf(e); return `<li><span class="no">${i + 1}</span><button data-open="${esc(e["Entry ID"])}" data-row-key="next" aria-label="${esc(t["Title"])}"><span class="th" data-thumb-of="${esc(t["Title ID"])}">${artSrc(t) ? `<img src="${esc(artSrc(t))}" alt="">` : ""}</span><span><b>${esc(t["Title"])}</b><small>${esc([mediaName(t["Media Type"]).replace(/s$/, ""), lengthText(t) !== "—" ? lengthText(t) : ""].filter(Boolean).join(", "))}</small></span></button></li>`; }).join("")}</ol>${next.length > 5 ? `<button class="lnk" data-see="Planned">All ${next.length} in the queue</button>` : ""}` : `<p class="empty">Your queue is empty.</p>`}
+    ${next.length ? `<div class="ph-only ph-next" data-row-key="next">${next.slice(0, 3).map(e => `<button class="pc" data-open="${esc(e["Entry ID"])}" aria-label="Open ${esc(titleOf(e)["Title"])}">${coverBox(titleOf(e))}</button>`).join("")}</div>` : ""}${next.length ? `<ol class="queue">${next.slice(0, 5).map((e, i) => { const t = titleOf(e); return `<li><span class="no">${i + 1}</span><button data-open="${esc(e["Entry ID"])}" data-row-key="next" aria-label="${esc(t["Title"])}"><span class="th" data-thumb-of="${esc(t["Title ID"])}">${thumbHTML(t)}</span><span><b>${esc(t["Title"])}</b><small>${esc([mediaName(t["Media Type"]).replace(/s$/, ""), lengthText(t) !== "—" ? lengthText(t) : ""].filter(Boolean).join(", "))}</small></span></button></li>`; }).join("")}</ol>${next.length > 5 ? `<button class="lnk" data-see="Planned">All ${next.length} in the queue</button>` : ""}` : `<p class="empty">Your queue is empty.</p>`}
    </div>
    <div class="yearcard"><h2 style="font-size:18px">This year</h2>
     ${target ? `<p class="muted" style="margin:4px 0 12px;font-size:15px">Goal: finish ${target} in ${yr}.</p>
@@ -411,7 +424,7 @@ function renderLibrary(){
   else if (S.mode === "grid" || phone.matches) body = `<div class="shelf">${rows.map(e => { const t = titleOf(e), pct = (e["Status"] === "In Progress" || e["Status"] === "On Hold") ? progressPct(e, t) : null;
     return `<button class="pc" data-open="${esc(e["Entry ID"])}">${coverBox(t, `<span class="strip" style="background:${mcol(t["Media Type"])}"></span>`)}<span class="t">${esc(t["Title"])}</span><span class="by">${esc([t["Creator"], t["Year"]].filter(Boolean).join(", "))}</span>${hl(pct, mcol(t["Media Type"]))}<span class="st${pct == null ? "" : " going"}"><span>${esc(label(e["Status"], t["Media Type"]))}</span>${shelfMeta(e, t)}</span></button>`; }).join("")}</div>`;
   else body = `<div class="scroll"><table class="ix"><thead><tr><th style="width:56px"><span hidden>Cover</span></th><th>Title</th><th>Status</th><th>Progress</th><th>Score</th><th>Length</th></tr></thead><tbody>${rows.map(e => { const t = titleOf(e), ns = newestScore(e);
-    return `<tr data-row="${esc(e["Entry ID"])}" tabindex="0"><td><div class="th" data-thumb-of="${esc(t["Title ID"])}">${artSrc(t) ? `<img src="${esc(artSrc(t))}" alt="">` : ""}</div></td><td><div class="tt">${esc(t["Title"])}</div><div class="sub">${esc([mediaName(t["Media Type"]).replace(/s$/, ""), t["Creator"], t["Year"]].filter(Boolean).join(", "))}</div></td><td>${esc(label(e["Status"], t["Media Type"]))}${e["Status"] === "Finished" && e["Finished"] ? " " + esc(/^\d{4}$/.test(e["Finished"]) ? e["Finished"] : shortDate(e["Finished"])) : ""}</td><td>${esc(progressText(e, t))}</td><td>${ns ? stamp(ns.score) : '<span class="muted">none yet</span>'}</td><td>${esc(lengthText(t))}</td></tr>`; }).join("")}</tbody></table></div>`;
+    return `<tr data-row="${esc(e["Entry ID"])}" tabindex="0"><td><div class="th" data-thumb-of="${esc(t["Title ID"])}">${thumbHTML(t)}</div></td><td><div class="tt">${esc(t["Title"])}</div><div class="sub">${esc([mediaName(t["Media Type"]).replace(/s$/, ""), t["Creator"], t["Year"]].filter(Boolean).join(", "))}</div></td><td>${esc(label(e["Status"], t["Media Type"]))}${e["Status"] === "Finished" && e["Finished"] ? " " + esc(/^\d{4}$/.test(e["Finished"]) ? e["Finished"] : shortDate(e["Finished"])) : ""}</td><td>${esc(progressText(e, t))}</td><td>${ns ? stamp(ns.score) : '<span class="muted">none yet</span>'}</td><td>${esc(lengthText(t))}</td></tr>`; }).join("")}</tbody></table></div>`;
   $("v-library").innerHTML = `<div class="pad">
    <div class="headrow"><div><h1 class="h1">Library</h1><p class="lede">${all.length ? `${plural(all.length, "title")}: ${mediaCount(all)}.` : "Nothing here yet."}</p></div>
     <div class="ctl"><label><span hidden>Search the library</span><input id="lq" type="search" placeholder="Search titles, creators, tags" value="${esc(S.q)}"></label>
@@ -618,8 +631,8 @@ function detailHTML(e){
   <div class="dtop"><div class="dback"><button class="logo" data-tab="home" aria-label="Log Notes home" title="Log Notes home">${LN(46)}</button><button class="btn plain" id="dClose">Back to ${esc(S.view === "home" ? "home" : S.view)}</button></div>
    ${n > 1 && i >= 0 ? `<div class="dnav"><button class="sq" id="dPrev" ${i <= 0 ? "disabled" : ""} aria-label="Previous title"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M10 3 5 8l5 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button><span class="type">${i + 1} of ${n}</span><button class="sq" id="dNext" ${i >= n - 1 ? "disabled" : ""} aria-label="Next title"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="m6 3 5 5-5 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button></div>` : ""}</div>
   <div class="dsheet dstep ${S.dir < 0 ? "back" : ""}">
-   <div class="ph-only ph-head">${coverBox(t)}<div><p>${esc([t["Creator"], t["Year"]].filter(Boolean).join(", "))}</p><h1>${esc(t["Title"])}</h1>${ns ? `<span class="ph-score" aria-label="${esc(ns.score)} out of 10">${esc(ns.score)}/10</span>` : `<p>Not scored yet</p>`}</div></div>
-   <div class="dposter">${coverBox(t, `<span class="strip" style="background:${mcol(media)}"></span>`)}
+   <div class="ph-only ph-head">${coverBox(t, "", 191)}<div><p>${esc([t["Creator"], t["Year"]].filter(Boolean).join(", "))}</p><h1>${esc(t["Title"])}</h1>${ns ? `<span class="ph-score" aria-label="${esc(ns.score)} out of 10">${esc(ns.score)}/10</span>` : `<p>Not scored yet</p>`}</div></div>
+   <div class="dposter">${coverBox(t, `<span class="strip" style="background:${mcol(media)}"></span>`, 300)}
     <div class="tagrow" style="margin-top:14px"><span style="background:${mcol(media)};color:${media === "Movie" ? "#fff" : "#091726"};font-weight:600">${esc(mediaName(media).replace(/s$/, ""))}</span>${tags}</div>
     ${own ? `<button class="lnk" data-pic="${esc(e["Entry ID"])}" style="margin-top:10px">Change cover</button>` : ""}</div>
    <div class="dmain">
@@ -646,8 +659,57 @@ function detailHTML(e){
    </aside>
   </div></div>`;
 }
+/* ---------- the browser's Back and Forward ----------
+   Every view, title page and window gets its own step in the browser's history, so Back undoes the last move.
+   Here: v is the view, t the open title, y the recap year, i the step's number, b the step a title was opened from,
+   d a step made for a window, and s how far down the page was. */
+let spot = {i: 0, v: "home", t: null, y: ""};
+const VIEWS = ["home","library","reviews","goals","profile","recap"];
+const pageURL = () => "#" + (spot.t ? "t/" + spot.t : spot.v);
+const putState = (how, url) => { try { history[how](spot, "", url); } catch {} };
+const leaving = () => { try { history.replaceState({...spot, s: scrollY}, ""); } catch {} };
+/* Records where the page is now. swap: replace this step instead of adding one. */
+function route(swap){
+  const to = {v: S.view, t: S.cur || null, y: S.view === "recap" ? S.recapYear || "" : ""}, was = spot;
+  if (to.v === was.v && to.t === was.t && to.y === was.y) return;
+  const left = was.d && !dlg.open;   // the step of a window that has closed is free to reuse
+  if (to.t) to.b = was.t ? was.b : left ? was.i - 1 : was.i;
+  if (!swap && !left) leaving();
+  spot = {...to, i: swap || left ? was.i : was.i + 1};
+  putState(swap || left ? "replaceState" : "pushState", pageURL());
+}
+function routeDlg(){
+  if (spot.d || $("app").hidden) return;
+  leaving(); spot = {...spot, i: spot.i + 1, d: 1}; putState("pushState", pageURL());
+}
+/* The first step, once someone's log opens. fresh: a different person's log replaced the one that was open. */
+function routeStart(fresh){
+  const st = history.state;
+  spot = !fresh && st && st.i != null ? {...st} : {i: fresh ? spot.i : 0, v: S.view, t: fresh ? null : S.pendingOpen || null, y: ""};
+  try { history.scrollRestoration = "manual"; } catch {}
+  putState("replaceState", pageURL());
+}
+window.addEventListener("popstate", ev => {
+  const st = ev.state && ev.state.i != null ? ev.state : null;
+  if ($("app").hidden) { if (st) spot = {...st}; return; }
+  const was = spot, open = dlg.open;
+  if (st) spot = {...st};
+  else {   // an address typed or pasted while the page was open
+    const h = location.hash.slice(1);
+    spot = {i: was.i + 1, v: VIEWS.includes(h) ? h : S.view, t: h.startsWith("t/") ? h.slice(2) : null, y: ""}; putState("replaceState", pageURL());
+  }
+  if (open) closeDlg();
+  else if (was.d && spot.i === was.i - 1) return history.back();   // that window was already closed, so keep going
+  const moved = S.view !== spot.v || (spot.v === "recap" && spot.y !== (S.recapYear || ""));
+  S.view = spot.v; if (spot.v === "recap") S.recapYear = spot.y;
+  if (!spot.t || !byId(spot.t)) { if (spot.t && !S.loaded) S.pendingOpen = spot.t; hideEntry(); }
+  if (moved) { render(); window.scrollTo(0, spot.s || 0); }
+  if (spot.t && S.cur !== spot.t) showEntry(spot.t);
+});
+
 let lastFocus = null;
-function openEntry(id, dir = 0){
+function openEntry(id, dir = 0){ if (!byId(id)) return; showEntry(id, dir); route(dir !== 0); }
+function showEntry(id, dir = 0){
   const e = byId(id); if (!e) return;
   if (!S.ctx.includes(id)) S.ctx = [id];
   const d = $("detail");
@@ -655,13 +717,18 @@ function openEntry(id, dir = 0){
   S.cur = id; S.dir = dir;
   d.innerHTML = detailHTML(e); d.hidden = false; d.scrollTop = 0;
   document.body.style.overflow = "hidden";
-  try { history.replaceState(null, "", "#t/" + id); } catch {}
   $("dClose").focus({preventScroll:true});
 }
+/* Closing a title goes back to the step it was opened from, so Back afterwards doesn't open it again. */
 function closeEntry(){
+  if ($("detail").hidden) return;
+  hideEntry();
+  if (spot.t && spot.b != null) return history.go(spot.b - spot.i);
+  route(true);
+}
+function hideEntry(){
   const d = $("detail"); if (d.hidden) return;
   d.hidden = true; d.innerHTML = ""; S.cur = null; document.body.style.overflow = "";
-  try { history.replaceState(null, "", "#" + S.view); } catch {}
   if (lastFocus && document.contains(lastFocus)) lastFocus.focus({preventScroll:true});
 }
 function stepEntry(k){ const i = S.ctx.indexOf(S.cur) + k; if (i >= 0 && i < S.ctx.length) openEntry(S.ctx[i], k); }
@@ -769,7 +836,7 @@ function render(){
 }
 /* ---------- forms ---------- */
 const dlg = $("dlg");
-const openDlg = h => { ["role", "aria-labelledby", "aria-describedby"].forEach(a => dlg.removeAttribute(a)); dlg.innerHTML = h; if (!dlg.open) { dlg.classList.remove("pulled"); dlg.showModal(); } };
+const openDlg = h => { ["role", "aria-labelledby", "aria-describedby"].forEach(a => dlg.removeAttribute(a)); dlg.innerHTML = h; if (!dlg.open) { dlg.classList.remove("pulled"); dlg.showModal(); routeDlg(); } };
 /* On a phone the less-used fields of a long form start folded away. Elsewhere they are always open. */
 const more = (what, inner) => `<details class="more" ${phone.matches ? "" : "open"}><summary>${esc(what)}</summary><div class="more-in">${inner}</div></details>`;
 const closeDlg = () => { if (dlg.open) dlg.close(); };
@@ -874,7 +941,7 @@ function showSugg(fromSearch){
   const hits = catalogMatches(inp.value, segVal("media"));
   if (!fromSearch) searchCatalog(inp.value);
   box.hidden = !hits.length; inp.setAttribute("aria-expanded", hits.length > 0);
-  box.innerHTML = hits.map(t => `<button type="button" role="option" class="sg" data-pick="${esc(t["Title ID"])}"><span class="th" data-thumb-of="${esc(t["Title ID"])}">${artSrc(t) ? `<img src="${esc(artSrc(t))}" alt="">` : ""}</span>
+  box.innerHTML = hits.map(t => `<button type="button" role="option" class="sg" data-pick="${esc(t["Title ID"])}"><span class="th" data-thumb-of="${esc(t["Title ID"])}">${thumbHTML(t)}</span>
     <span><b>${esc(t["Title"])}</b><small>${esc([t["Year"], mediaName(t["Media Type"]), t["Creator"]].filter(Boolean).join(" · "))}</small></span></button>`).join("");
   hits.slice(0, 4).forEach(t => fetchArt(t));
 }
@@ -1060,7 +1127,7 @@ async function saveAdd(){
   const [res] = await Promise.allSettled([save, postAnimation({t: ex, title, media, kind, status, score: entry["Rating"] ?? null})]);
   if (res.status === "rejected") return toast("Couldn't save: " + errText(res.reason));
   toast(`“${title}” is in your library.`);
-  S.filter = (GROUPS.find(g => g[1].includes(status)) || GROUPS[0])[0]; S.view = "library"; S.userFilter = true;
+  S.filter = (GROUPS.find(g => g[1].includes(status)) || GROUPS[0])[0]; S.view = "library"; route(); S.userFilter = true;
   await load();
 }
 
@@ -1359,7 +1426,7 @@ async function saveJoin(btn){
   const {error} = await SB.from("profiles").insert({user_id: S.uid, username: name, is_public: pub});
   if (error) { btn.disabled = false; btn.textContent = "Start my log"; return toast(error.code === "23505" ? `“${name}” is taken. Try another name, or add an initial.` : errText(error)); }
   await refresh();
-  closeDlg(); toast("Your log is ready. Log your first title!"); S.view = "home"; render();
+  closeDlg(); toast("Your log is ready. Log your first title!"); S.view = "home"; route(); render();
 }
 /* ----- guests: a notebook without an email, kept by adding one ----- */
 function paintGuestBar(){
@@ -1437,12 +1504,12 @@ async function saveGoal(b){
   b.disabled = true; b.textContent = "Saving…";
   try {
     await appendRow("Goals", row);
-    S.goalYear = year; closeDlg(); S.view = "goals"; render();
+    S.goalYear = year; closeDlg(); S.view = "goals"; route(); render();
     toast("Goal saved.");
   } catch (e) { toast(errText(e)); b.disabled = false; b.textContent = "Save goal"; }
 }
 /* ---------- events ---------- */
-function setView(v){ S.view = v; closeEntry(); try { history.replaceState(null, "", "#" + v); } catch {} render(); window.scrollTo({top:0, behavior: reduce ? "auto" : "smooth"}); }
+function setView(v){ S.view = v; hideEntry(); route(); render(); window.scrollTo({top:0, behavior: reduce ? "auto" : "smooth"}); }
 document.addEventListener("click", ev => {
   const row = ev.target.closest("tr[data-row]"); if (row) return openEntry(row.dataset.row);
   const t = ev.target.closest("button,[data-open]"); if (!t) return;
@@ -1461,7 +1528,7 @@ document.addEventListener("click", ev => {
   if (d.see) { S.filter = (GROUPS.find(g => g[1].includes(d.see)) || ["All"])[0]; return setView("library"); }
   if (d.tab) return setView(d.tab);
   if (d.year) { S.goalYear = d.year; renderGoals(); return; }
-  if (d.recap) { S.recapYear = d.recap; return S.view === "recap" ? renderRecap() : setView("recap"); }
+  if (d.recap) { S.recapYear = d.recap; if (S.view !== "recap") return setView("recap"); route(); return renderRecap(); }
   if (t.id === "saveCard") return saveCard(t);
   if (t.id === "newGoal") return goalDialog();
   if (t.id === "saveGoal") return saveGoal(t);
@@ -1706,13 +1773,14 @@ async function openNotebook(session){
   const firstTime = S.uid !== session.user.id;
   if (A.switching && !firstTime) return;   // a guest is on the log-in page; coming back to the tab shouldn't close it
   A.switching = false;
-  if (firstTime && S.uid) { DB.prof = null; DB.ent = []; DB.rep = []; DB.goa = []; S.loaded = false; S.view = "home"; closeEntry(); rebuild(); }   // someone else's log was open here
+  if (firstTime && S.uid) { DB.prof = null; DB.ent = []; DB.rep = []; DB.goa = []; S.loaded = false; S.view = "home"; S.pendingOpen = ""; hideEntry(); routeStart(true); rebuild(); }   // someone else's log was open here
   S.session = session; S.uid = session.user.id; S.canWrite = true; S.sample = true;
   S.guest = !!session.user.is_anonymous;
   S.needsPass = !S.guest && !!(session.user.user_metadata && session.user.user_metadata.needs_password);
   paintGuestBar();
   hideAuth();
   if (!firstTime) return;
+  if (!S.routed) { S.routed = true; routeStart(); }
   render(); $("syncLine").textContent = "Loading…";
   try {
     if (!S.set) { const {data, error} = await SB.from("settings").select("key,value"); if (error) throw error; S.set = buildSet(Object.fromEntries(data.map(r => [r.key, r.value]))); }
@@ -1721,8 +1789,9 @@ async function openNotebook(session){
   } catch (e) { $("syncLine").textContent = "Can't reach the library"; toast("The library didn't load: " + errText(e)); }
 }
 const h0 = location.hash.slice(1);
-if (["home","library","reviews","goals","profile","recap"].includes(h0)) S.view = h0;
+if (VIEWS.includes(h0)) S.view = h0;
 if (h0.startsWith("t/")) S.pendingOpen = h0.slice(2);
+if (history.state && VIEWS.includes(history.state.v) && (S.pendingOpen || history.state.v === h0)) { S.view = history.state.v; if (history.state.y) S.recapYear = history.state.y; }   // after a reload
 if (/type=recovery/.test(location.hash)) A.recovering = true;
 SB.auth.onAuthStateChange((event, session) => {
   if (event === "PASSWORD_RECOVERY") { A.recovering = true; return setTimeout(() => showAuth("reset"), 0); }
@@ -1733,4 +1802,6 @@ SB.auth.onAuthStateChange((event, session) => {
 document.addEventListener("visibilitychange", () => { if (!document.hidden && S.loaded && !document.querySelector("dialog[open]")) refresh().then(() => render()).catch(() => {}); });
 }
 /* A cover that fails to load is hidden (done here, because the security policy blocks inline onerror handlers). */
-document.addEventListener("error", e => { const el = e.target; if (el instanceof HTMLImageElement && el.hasAttribute("data-hide-broken")) el.style.visibility = "hidden"; }, true);
+document.addEventListener("error", e => { const el = e.target; if (!(el instanceof HTMLImageElement)) return;
+  if (el.hasAttribute("srcset")) return el.removeAttribute("srcset");   // the smaller copy failed: try the stored link
+  if (el.hasAttribute("data-hide-broken")) el.style.visibility = "hidden"; }, true);
