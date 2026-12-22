@@ -99,8 +99,8 @@ window.LNRecap = (() => {
     });
 
     c.textAlign = "left"; c.fillStyle = MUTED; c.font = `400 32px ${TYPE}`;
-    if (d.avg) c.fillText(`Average score ${d.avg}`, X, 1786);
-    if (d.hours) c.fillText(`About ${d.hours} game hours`, X, d.avg ? 1846 : 1786);
+    if (d.avg) c.fillText(`Average score: ${d.avg}`, X, 1786);
+    if (d.hours) c.fillText(`About ${d.hours} hours of games`, X, d.avg ? 1846 : 1786);
     logo(c, R - 92, 1752, 100); c.textAlign = "right"; c.fillStyle = INK; c.font = `700 36px ${SANS}`; c.fillText("Log Notes", R - 108, 1816);
   }
 

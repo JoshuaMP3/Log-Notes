@@ -507,7 +507,7 @@ function renderGoals(){
    </div>
    <aside style="display:flex;flex-direction:column;gap:22px">
     <div class="wrapped"><h2>Your ${esc(S.goalYear)} recap</h2>
-     <p>${recapOpen(S.goalYear) ? "How the year went:" : "It opens December 31. So far:"}</p>
+     <p>${recapOpen(S.goalYear) ? "How the year went:" : "It opens December 31. Here’s your year so far."}</p>
      <dl class="kv type" style="font-size:15px"><dt>Finished</dt><dd style="font-weight:700">${done.length}</dd>
       <dt>Game hours, about</dt><dd style="font-weight:700">${Math.round(hours)}</dd>
       <dt>Highest score</dt><dd style="font-weight:700">${top ? top + "/10" : "none yet"}</dd></dl>
@@ -557,7 +557,7 @@ function renderRecap(){
    <figure class="rc-card"><canvas id="rcCard" width="1080" height="1920" role="img" aria-label="${esc(`Recap card. ${d.who}’s ${yr}: ${plural(d.count, "title")} finished. ${said}. ${d.top[0].score != null ? `Top score: ${d.top[0].title}, ${d.top[0].score} out of 10.` : ""}`)}"></canvas></figure>
    <div class="rc-side">
     <div class="rc-intro">${back}<h1 class="h1" style="margin-top:14px">Your ${esc(yr)} recap</h1><p class="lede">You finished ${esc(mediaCount(d.done))}.</p>
-     <div class="rc-act">${canEdit() ? `<button class="btn act" id="saveCard">${LNRecap.canShare() ? "Share the card" : "Save the card as a picture"}</button>` : ""}
+     <div class="rc-act">${canEdit() ? `<button class="btn act" id="saveCard">${LNRecap.canShare() ? "Share the card" : "Save card as picture"}</button>` : ""}
       ${years.length > 1 ? `<div class="seg2" role="group" aria-label="Year">${years.map(y => `<button data-recap="${esc(y)}" aria-pressed="${y === yr}">${esc(y)}</button>`).join("")}</div>` : ""}</div></div>
     ${d.byDate.length ? `<section><h2>Month by month</h2><p class="rc-by">${busy.length === 1 ? `${esc(names[busy[0]])} was your busiest month, with ${most}.` : busy.length < 4 ? `${esc(busy.map(i => names[i]).join(", ").replace(/, ([^,]*)$/, " and $1"))} were your busiest months, with ${most} each.` : "Spread evenly through the year."}${undated ? ` ${undated === 1 ? "One title has" : undated + " titles have"} only a year, so ${undated === 1 ? "it isn’t" : "they aren’t"} shown here.` : ""}</p>
      <ol class="rc-months">${months.map((m, i) => `<li class="${busy.length < 4 && busy.includes(i) ? "busy" : ""}" aria-label="${esc(names[i])}: ${m.length}">${m.map(e => `<i style="--h:${h}px;background:${mcol(titleOf(e)["Media Type"])}"></i>`).join("")}<span aria-hidden="true">${esc(names[i].slice(0, 1))}</span></li>`).join("")}</ol>
