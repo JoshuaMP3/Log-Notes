@@ -1526,7 +1526,7 @@ async function saveSettings(btn){
 }
 function profileDialog(){
   const p = (S.profiles || []).find(x => x["Member"] === S.me) || {};
-  openDlg(`<form method="dialog">${dlgHead("Edit profile", "The intro under your name.")}
+  openDlg(`<form method="dialog">${dlgHead("Edit profile", "This shows under your name.")}
   <div class="db"><label class="f">About you<textarea id="p-bio" maxlength="240" style="min-height:110px;font-family:var(--type)">${esc(p["Bio"] || "")}</textarea></label></div>
   <div class="df"><button class="btn ghost" value="cancel">Cancel</button><button type="button" class="btn" id="saveProf">Save profile</button></div></form>`);
 }
