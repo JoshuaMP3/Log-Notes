@@ -204,6 +204,13 @@ async function updateRow(tab, id, fields){
   if (tab === "Titles") { const t = DB.tit.get(id); if (t) Object.assign(t, fields); }
   await saved();
 }
+async function deleteRow(tab, id){
+  if (!S.uid) throw {code:"tool_error", message:"Log in to save changes."};
+  const {data, error} = await SB.from(MAPS[tab][0]).delete().eq("id", id).select("id");
+  if (error) throw error;
+  if (!data || !data.length) throw {code:"tool_error", message:"That couldn't be deleted. Try reloading the page."};
+  await saved();
+}
 async function saveMember(fields){
   if (!DB.prof) throw {code:"tool_error", message:"Start your log to save this."};
   const row = {};
@@ -413,7 +420,7 @@ function reviewHTML(e){
     ${e["Recommended"] === "Recommended" ? `<span class="badge b-good">Recommended</span>` : e["Recommended"] ? `<span class="badge b-plain">Not recommended</span>` : ""}
     ${e["Review Date"] ? `<span class="type muted" style="font-size:13px">${esc(/^\d{4}$/.test(e["Review Date"]) ? e["Review Date"] : fmtDate(e["Review Date"]))}</span>` : ""}
     ${runs.length || (ns && ns.from !== "Original") ? `<button class="lnk" data-hist="${esc(e["Entry ID"])}">Score history</button>` : ""}
-    ${canEdit() ? `<button class="lnk" data-review="${esc(e["Entry ID"])}">Edit review</button>` : ""}</div></article>`;
+    ${canEdit() ? `<button class="lnk" data-review="${esc(e["Entry ID"])}">Edit review</button><button class="lnk del" data-delreview="${esc(e["Entry ID"])}" aria-label="Delete review of ${esc(t["Title"])}">${TRASH}Delete review</button>` : ""}</div></article>`;
 }
 function renderReviews(){
   const all = mine().filter(e => e["Recommended"] || e["Review"] || e["Rating"] != null || runsOf(e).some(r => r["Updated Rating"] != null))
@@ -478,7 +485,8 @@ function goalCard(g){
      <p class="muted" style="margin:0;font-size:15px;line-height:1.5">${s.target && got.length >= s.target ? "Goal met." : `${got.length}${s.target ? " of " + s.target : ""} so far.`} Dashed ones are in your library but not finished yet this year.</p>`;
   } else { title = title || type || "Goal"; body = `<p class="muted" style="margin:0">${esc(g["Progress"] || "")}</p>`; }
   return `<article class="goal"><div class="gh"><div><h2>${esc(title)}</h2><p class="sub">${esc(sub)}</p></div>
-   <div class="right">${pace ? `<span class="badge ${paceClass(pace)}">${esc(pace)}</span>` : ""}</div></div>${body}</article>`;
+   <div class="right">${pace ? `<span class="badge ${paceClass(pace)}">${esc(pace)}</span>` : ""}</div></div>${body}
+   ${canEdit() ? `<div class="gfoot"><button class="lnk del" data-delgoal="${esc(g["Goal ID"])}" data-name="${esc(title)}" aria-label="Delete goal: ${esc(title)}">${TRASH}Delete goal</button></div>` : ""}</article>`;
 }
 function renderGoals(){
   const yrNow = thisYear(), goals = (S.goals || []).filter(g => g["Member"] === S.viewing);
@@ -491,7 +499,7 @@ function renderGoals(){
   const top = done.map(newestScore).filter(Boolean).reduce((a, s) => Math.max(a, s.score), 0);
   const days = Math.max(0, Math.ceil((new Date(Number(S.goalYear) + 1, 0, 1) - new Date()) / 864e5));
   const past = goals.filter(g => String(g["Year"]) < S.goalYear);
-  $("v-goals").innerHTML = `<div class="pad"><div class="rv-grid" style="grid-template-columns:minmax(0,1fr) 300px"><div>
+  $("v-goals").innerHTML = `<div class="pad"><div class="rv-grid goals"><div>
    <div class="headrow"><div><h1 class="h1">Goals for ${esc(S.goalYear)}</h1><p class="lede">${shown.length ? `${plural(shown.length, "goal")}, ${onPace} on pace or done.` : "No goals for this year yet."}${S.goalYear === yrNow ? ` ${plural(days, "day")} left in the year.` : ""}</p></div>
     <div class="ctl">${years.length > 1 ? `<div class="seg2" role="group" aria-label="Year">${years.map(y => `<button data-year="${esc(y)}" aria-pressed="${y === S.goalYear}">${esc(y)}</button>`).join("")}</div>` : ""}
      ${canEdit() ? `<button class="btn act" id="newGoal">New goal</button>` : ""}</div></div>
@@ -529,7 +537,7 @@ function detailHTML(e){
   const i = S.ctx.indexOf(e["Entry ID"]), n = S.ctx.length;
   const by = {"Movie":"Directed by ","Video Game":"","Book":"By ","Manga":"By ","Anime":""}[media] ?? "";
   return `<div class="wrap" style="padding-right:28px">
-  <div class="dtop"><button class="btn plain" id="dClose">Back to ${esc(S.view === "home" ? "home" : S.view)}</button>
+  <div class="dtop"><div class="dback"><button class="logo" data-tab="home" aria-label="Log Notes home" title="Log Notes home">${LN(46)}</button><button class="btn plain" id="dClose">Back to ${esc(S.view === "home" ? "home" : S.view)}</button></div>
    ${n > 1 && i >= 0 ? `<div class="dnav"><button class="sq" id="dPrev" ${i <= 0 ? "disabled" : ""} aria-label="Previous title"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M10 3 5 8l5 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button><span class="type">${i + 1} of ${n}</span><button class="sq" id="dNext" ${i >= n - 1 ? "disabled" : ""} aria-label="Next title"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="m6 3 5 5-5 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button></div>` : ""}</div>
   <div class="dsheet dstep ${S.dir < 0 ? "back" : ""}">
    <div class="dposter">${coverBox(t, `<span class="strip" style="background:${mcol(media)}"></span>`)}
@@ -553,7 +561,8 @@ function detailHTML(e){
      ${runs.length || (ns && ns.from !== "Original") ? `<button class="lnk" data-hist="${esc(e["Entry ID"])}" style="margin-top:8px">Score history${runs.length ? ", " + plural(runs.length, "replay") : ""}</button>` : ""}</div>
     ${own ? `<button class="btn ink" data-edit="${esc(e["Entry ID"])}">Update progress</button>
      <button class="btn" data-review="${esc(e["Entry ID"])}">${e["Rating"] != null || e["Review"] ? "Edit review" : "Write a review"}</button>
-     ${e["Status"] === "Finished" ? `<button class="btn" data-replay="${esc(e["Entry ID"])}">${runs.some(r => r["Status"] === "In Progress") ? "Update replay" : "Start a replay"}</button>` : ""}` : `<p class="ro">You’re looking at ${esc(S.viewing)}’s library.</p>`}
+     ${e["Status"] === "Finished" ? `<button class="btn" data-replay="${esc(e["Entry ID"])}">${runs.some(r => r["Status"] === "In Progress") ? "Update replay" : "Start a replay"}</button>` : ""}
+     <div class="delrow"><button class="btn del" data-delentry="${esc(e["Entry ID"])}">${TRASH}Remove from library</button></div>` : `<p class="ro">You’re looking at ${esc(S.viewing)}’s library.</p>`}
     ${t["Length Source"] && media === "Video Game" && /IGDB/.test(t["Length Source"]) ? `<p class="muted" style="margin:6px 0 0;font-size:13px;line-height:1.5">Play times come from ${esc(t["Length Source"])}.</p>` : ""}
    </aside>
   </div></div>`;
@@ -681,7 +690,7 @@ function render(){
 }
 /* ---------- forms ---------- */
 const dlg = $("dlg");
-const openDlg = h => { dlg.innerHTML = h; if (!dlg.open) dlg.showModal(); };
+const openDlg = h => { ["role", "aria-labelledby", "aria-describedby"].forEach(a => dlg.removeAttribute(a)); dlg.innerHTML = h; if (!dlg.open) dlg.showModal(); };
 const closeDlg = () => { if (dlg.open) dlg.close(); };
 /* The logging window pulls out of the Log It button like an index card, and tucks back in when it closes. */
 const cardVars = (el, b, r) => { el.style.setProperty("--dx", (b.left + b.width / 2 - (r.left + r.width / 2)) + "px"); el.style.setProperty("--dy", (b.top + b.height / 2 - r.top) + "px"); };
@@ -710,7 +719,8 @@ function tuckCard(btn, r){
   document.body.append(g);
   const bye = () => g.remove(); g.addEventListener("animationend", bye); setTimeout(bye, 800);
 }
-const seg = (name, opts, sel, multi) => `<div class="seg" data-seg="${name}" ${multi ? "data-multi" : ""}>${opts.map(o => { const [v, l] = Array.isArray(o) ? o : [o, o]; return `<button type="button" data-v="${esc(v)}" aria-pressed="${multi ? sel.includes(v) : sel === v}">${esc(l)}</button>`; }).join("")}</div>`;
+/* multi: pick several. clear: pressing the picked one again unpicks it. */
+const seg = (name, opts, sel, multi, clear) => `<div class="seg" data-seg="${name}" ${multi ? "data-multi" : ""} ${clear ? "data-clear" : ""}>${opts.map(o => { const [v, l] = Array.isArray(o) ? o : [o, o]; return `<button type="button" data-v="${esc(v)}" aria-pressed="${multi ? sel.includes(v) : sel === v}">${esc(l)}</button>`; }).join("")}</div>`;
 /* "When did you finish?" Today, a date, just the year, or not sure (left blank). */
 function whenMode(value, fallback){ const s = String(value || ""); return /^\d{4}-\d\d-\d\d/.test(s) ? "date" : /^\d{4}$/.test(s) ? "year" : s ? "date" : fallback; }
 function whenField(p, value, fallback, label){
@@ -738,6 +748,8 @@ function showWhen(p){
 const segVal = (name, multi) => { const b = [...dlg.querySelectorAll(`[data-seg="${name}"] [aria-pressed=true]`)].map(x => x.dataset.v); return multi ? b : (b[0] || ""); };
 const v = id => { const el = dlg.querySelector("#" + id); return el ? el.value.trim() : ""; };
 const opt = (arr, sel, blank = "—") => `<option value="">${esc(blank)}</option>` + arr.map(a => `<option ${a === sel ? "selected" : ""}>${esc(a)}</option>`).join("");
+const TRASH = `<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 4.5h11M6 4.5V2.8h4v1.7M4 4.5l.6 8.7h6.8l.6-8.7M6.7 7v3.8M9.3 7v3.8"/></svg>`;
+const LN = size => `<svg class="lnmark" width="${size}" height="${size}" aria-hidden="true"><use href="#lnmark"/></svg>`;
 const dlgHead = (h, p) => `<div class="dh"><h3>${h}</h3>${p ? `<p>${p}</p>` : ""}<button class="x" value="cancel" aria-label="Close">×</button></div>`;
 /* Tags offered for a medium: the ones marked "All" on the Settings tab plus the ones marked for that medium. */
 const tagsFor = media => (S.set.tags || []).filter(tg => { const f = (S.set.tagFor || {})[tg] || ["All"]; return f.includes("All") || f.includes(media); });
@@ -809,7 +821,7 @@ function addDialog(prefill){
   if (!S.set) return toast("The library is still loading.");
   found = null; S.lk = null;
   const media = prefill && prefill.media || (S.media === "All" ? "Video Game" : S.media);
-  openDlg(`<form method="dialog">${dlgHead("Add a title to your log", "Adds to " + esc(S.me) + "'s library")}
+  openDlg(`<form method="dialog"><div class="dh dh-logo">${LN(52)}<div><h3>Add a title to your log</h3><p>Adds to ${esc(S.me)}'s library</p></div><button class="x" value="cancel" aria-label="Close">×</button></div>
   <div class="db">
    <div><p class="lab">Medium</p>${seg("media", MEDIA.slice(1), media)}</div>
    <div class="lpick">
@@ -893,18 +905,21 @@ async function postAnimation(o){
   const media = o.media || "Video Game", t = o.t || {"Title ID": "", "Title": o.title, "Media Type": media};
   const d = new Date().toLocaleDateString(undefined, {month:"short", day:"numeric"});
   const a = `${d}, ${o.kind}`, b = o.title;
-  const stampTxt = o.score != null ? `${o.score}/10` : o.kind === "finished" ? "Finished" : o.kind === "reviewed" ? (o.rec || "Reviewed") : "";
-  const ink = o.score != null ? "var(--accent)" : "var(--good)", tint = o.score != null ? "var(--atint)" : "var(--gtint)";
-  const cTxt = stampTxt ? "" : label(o.status || "Planned", media);
+  const GOOD = ["var(--good)", "var(--gtint)"], VIOLET = ["var(--accent)", "var(--atint)"];
+  const stamps = [];   // finishing and rating at once lands both on the same note
+  if (o.kind === "finished") stamps.push(["Finished", ...GOOD]);
+  if (o.score != null) stamps.push([`${o.score}/10`, ...VIOLET]);
+  else if (o.kind === "reviewed") stamps.push([o.rec || "Reviewed", ...GOOD]);
+  const cTxt = stamps.length ? "" : label(o.status || "Planned", media);
   $("noteImg").innerHTML = `<span class="pp">${o.t ? `<span class="pic">${picHTML(t)}</span>` : `<span class="ph">${esc(b)}</span>`}</span>`;
   tape.style.background = TAPE[media] || "rgba(207,213,222,.9)";
-  done.textContent = o.kind === "reviewed" ? "Review saved" : o.kind === "finished" ? "Marked finished" : "Saved to your library";
-  const stampEl = () => `<span class="note-st" style="color:${ink};border-color:${ink};background:${tint}">${esc(stampTxt)}</span>`;
+  done.textContent = o.kind === "reviewed" ? "Review saved" : o.kind === "finished" ? (o.score != null || o.rated ? "Finished and rated" : "Marked finished") : "Saved to your library";
+  const stampEl = ([txt, ink, tint]) => `<span class="note-st" style="color:${ink};border-color:${ink};background:${tint}">${esc(txt)}</span>`;
   const els = [post, pg, cv, tape, C, done, car];
   els.forEach(n => n.getAnimations().forEach(x => x.cancel()));
   post.hidden = false;
   if (reduce) {
-    A.textContent = a; B.textContent = b; C.innerHTML = stampTxt ? stampEl() : `<span class="typed">${esc(cTxt)}</span>`; car.style.visibility = "hidden";
+    A.textContent = a; B.textContent = b; C.innerHTML = stamps.length ? stamps.map(stampEl).join("") : `<span class="typed">${esc(cTxt)}</span>`; car.style.visibility = "hidden";
     await wait(1400); post.hidden = true; return;
   }
   A.textContent = ""; B.textContent = ""; C.innerHTML = ""; car.style.visibility = "hidden"; done.style.opacity = "0";
@@ -920,8 +935,8 @@ async function postAnimation(o){
   await type(B, b, Math.max(18, Math.min(42, 1100 / Math.max(1, b.length))));
   car.animate([{opacity:1}, {opacity:0}], {duration:500, iterations:4, easing:"steps(1)"});
   await wait(140);
-  if (stampTxt) { C.innerHTML = stampEl(); C.firstChild.animate([{opacity:0, transform:"scale(1.7) rotate(-10deg)"}, {opacity:1, transform:"scale(.94) rotate(-3deg)", offset:.7}, {opacity:1, transform:"rotate(-3deg)"}], {duration:280, easing:ease}); await wait(300); }
-  else { C.innerHTML = `<span class="typed"></span>`; await type(C.firstChild, cTxt, 26); }
+  for (const st of stamps) { C.insertAdjacentHTML("beforeend", stampEl(st)); C.lastChild.animate([{opacity:0, transform:"scale(1.7) rotate(-10deg)"}, {opacity:1, transform:"scale(.94) rotate(-3deg)", offset:.7}, {opacity:1, transform:"rotate(-3deg)"}], {duration:280, easing:ease}); await wait(300); }
+  if (cTxt) { C.innerHTML = `<span class="typed"></span>`; await type(C.firstChild, cTxt, 26); }
   await wait(320);
   done.style.opacity = ""; done.animate([{opacity:0, transform:"translateY(6px)"}, {opacity:1, transform:"none"}], {duration:260, easing:"ease-out"});
   await wait(900);
@@ -968,24 +983,67 @@ async function saveAdd(){
   await load();
 }
 
+/* ----- a score from 1 to 10, with an optional half point; pressing the picked number again clears it ----- */
+function scoreField(val){
+  return `<div id="scoreBox" data-value="${esc(val ?? "")}"><p class="lab" id="scoreLab">Score out of 10</p>
+   <div class="score10" role="group" aria-labelledby="scoreLab">${Array.from({length: 10}, (_, i) => `<button type="button" data-score="${i + 1}" aria-pressed="false">${i + 1}</button>`).join("")}</div>
+   <div class="halfrow seg"><button type="button" id="halfPt" aria-pressed="false">Add a half point</button><output id="scoreOut"></output></div></div>`;
+}
+const scoreVal = () => { const b = dlg.querySelector("#scoreBox"); return b ? num(b.dataset.value) : null; };
+function paintScore(){
+  const n = scoreVal(), half = dlg.querySelector("#halfPt");
+  dlg.querySelectorAll("[data-score]").forEach(b => b.setAttribute("aria-pressed", n != null && Number(b.dataset.score) === Math.floor(n)));
+  half.disabled = n == null || n >= 10; half.setAttribute("aria-pressed", n != null && n % 1 !== 0);
+  dlg.querySelector("#scoreOut").textContent = n == null ? "" : n + "/10";
+}
+function pickScore(btn){
+  const n = scoreVal(), whole = n == null ? null : Math.floor(n), box = dlg.querySelector("#scoreBox");
+  if (btn.id === "halfPt") box.dataset.value = n % 1 ? whole : whole + 0.5;
+  else { const k = Number(btn.dataset.score); box.dataset.value = k === whole ? "" : k; }
+  paintScore(); paintFinish();
+}
+
 /* ----- amend, with the automatic status rules ----- */
+let autoFrom = "";   // the status to go back to if the progress that finished the title is lowered again
+/* Reaching the end finishes the title when it's saved, so show the finish and rating fields as soon as it's typed. */
+function autoFinish(){
+  const f = dlg.querySelector("#saveEdit"), p = num(v("d-prog")), end = num(f.dataset.end), st = segVal("status");
+  const set = s => dlg.querySelectorAll('[data-seg="status"] button').forEach(b => b.setAttribute("aria-pressed", b.dataset.v === s));
+  if (end && p != null && p >= end) { if (st !== "Finished") { autoFrom = st; set("Finished"); } }
+  else if (autoFrom) { set(autoFrom); autoFrom = ""; }
+}
+function paintFinish(){
+  const b = dlg.querySelector("#saveEdit"); if (!b) return;
+  const fin = segVal("status") === "Finished", rate = dlg.querySelector("#scoreBox");
+  dlg.querySelector("#dfWrap").hidden = !fin;
+  b.textContent = !fin || !rate ? "Save" : scoreVal() != null || segVal("frec") || v("d-review") ? "Finish and rate" : "Finish";
+}
 function editDialog(e){
-  const t = titleOf(e), media = t["Media Type"], unit = t["Unit"] || S.set.units[media] || "";
+  const t = titleOf(e), media = t["Media Type"], unit = t["Unit"] || S.set.units[media] || "", was = e["Status"] === "Finished";
+  const when = whenField("df", e["Finished"], e["Status"] === "In Progress" ? "today" : "unknown", {"Movie":"When did you watch it?","Anime":"When did you finish watching?","Book":"When did you finish reading?","Manga":"When did you finish reading?"}[media]);
+  autoFrom = "";
   openDlg(`<form method="dialog">${dlgHead("Update: " + esc(t["Title"]), "Progress, status and details")}
   <div class="db">
    <div><p class="lab">Status</p>${seg("status", S.set.statuses.map(s => [s, label(s, media)]), e["Status"])}</div>
+   ${was ? "" : `<section class="fin" id="dfWrap" aria-labelledby="finHead" hidden>
+    <div><h4 id="finHead">Finished! How was it?</h4><p class="empty-note" style="margin:4px 0 0">All optional. Leave it blank to rate it later.</p></div>
+    ${scoreField(e["Rating"])}
+    <div><p class="lab">Do you recommend it?</p>${seg("frec", [["Recommended","Recommended"],["Not Recommended","Not recommended"]], e["Recommended"], false, true)}</div>
+    <label class="f">Your review<textarea id="d-review" placeholder="A few words, if you like">${esc(e["Review"])}</textarea></label>
+    ${when}</section>`}
    <div class="row2">
     <label class="f">Progress (${esc(unit === "%" ? "% complete" : unit)}${t["Total"] && unit !== "%" ? " of " + esc(t["Total"]) : ""})<input id="d-prog" inputmode="decimal" value="${esc(e["Progress"] ?? "")}"></label>
     <label class="f">Up next (queue number)<input id="d-next" inputmode="numeric" value="${esc(e["Up Next"] ?? "")}"></label>
     <label class="f">Started<input id="d-start" type="date" value="${esc(String(e["Started"]).slice(0,10))}"></label>
    </div>
-   <div id="dfWrap" ${e["Status"] === "Finished" ? "" : "hidden"}>${whenField("df", e["Finished"], e["Status"] === "In Progress" ? "today" : "unknown", {"Movie":"When did you watch it?","Anime":"When did you finish watching?","Book":"When did you finish reading?","Manga":"When did you finish reading?"}[media])}</div>
+   ${was ? `<div id="dfWrap">${when}</div>` : ""}
    ${ownershipFields(e, media, e["Status"])}
    ${tagsField(list(e["Tags"]), media)}
    <label class="f">Your notes<textarea id="d-notes">${esc(e["Notes"])}</textarea></label>
    ${media === "Video Game" ? `<label class="f">DLC &amp; expansions<input id="d-dlc" value="${esc(e["DLC & Expansions"])}" placeholder="e.g. Shadow of the Erdtree: finished"></label>` : ""}
   </div>
-  <div class="df"><button class="btn ghost" value="cancel">Cancel</button><button type="button" class="btn" id="saveEdit" data-id="${esc(e["Entry ID"])}">Save</button></div></form>`);
+  <div class="df"><button class="btn ghost" value="cancel">Cancel</button><button type="button" class="btn" id="saveEdit" data-id="${esc(e["Entry ID"])}" data-end="${esc(unit === "%" ? 100 : t["Total"] ?? "")}">Save</button></div></form>`);
+  if (!was) paintScore();
 }
 function applyRules(before, after, total){
   const p = after["Progress"];
@@ -1002,24 +1060,26 @@ async function saveEdit(e){
   const after = applyRules(e, {"Status": segVal("status"), "Progress": num(v("d-prog")), "Up Next": num(v("d-next")), "Started": v("d-start"), "Finished": segVal("status") === "Finished" || (num(v("d-prog")) != null && num(v("d-prog")) >= (total || Infinity)) ? whenVal("df") : e["Finished"],
     "Format": v("f-format"), "Access": v("f-access"), "Copy": v("f-copy"), "Store": v("f-store"), "Target Price": num(v("f-target")), "Priority": v("f-prio"),
     "Tags": tagsVal(), "Notes": v("d-notes"), ...(dlg.querySelector("#d-dlc") ? {"DLC & Expansions": v("d-dlc")} : {})}, total);
+  const done = after["Status"] === "Finished" && e["Status"] !== "Finished";
+  if (done) {
+    const rating = scoreVal(), rec = segVal("frec"), review = v("d-review");
+    Object.assign(after, {"Rating": rating, "Recommended": rec, "Review": review, "Review Date": rating != null || rec || review ? (e["Review Date"] || after["Finished"] || today()) : ""});
+  }
   const b = dlg.querySelector("#saveEdit"); b.disabled = true; b.textContent = "Saving…";
   try {
     await updateRow("Library", e["Entry ID"], after);
-    const done = after["Status"] === "Finished" && e["Status"] !== "Finished";
     Object.assign(e, after); render();
-    if (done) { closeDlg(); await postAnimation({t, title: t["Title"], media: t["Media Type"], kind: "finished", score: e["Rating"] ?? null}); afterFinish(e); }
+    if (done) { closeDlg(); await postAnimation({t, title: t["Title"], media: t["Media Type"], kind: "finished", score: after["Rating"], rated: !!after["Review Date"]}); nextPart(e); }
     else { toast("Saved."); closeDlg(); }
-  } catch (err) { toast(errText(err)); b.disabled = false; b.textContent = "Save"; }
+  } catch (err) { toast(errText(err)); b.disabled = false; paintFinish(); }
 }
-function afterFinish(e){ if (e["Rating"] == null && !e["Review"]) reviewDialog(e, true); else nextPart(e); }
 
 /* ----- reviews ----- */
-let laterHandler = null;
-function reviewDialog(e, thenNext){
+function reviewDialog(e){
   const pick = !e, opts = mine().slice().sort((a, b) => titleOf(a)["Title"].localeCompare(titleOf(b)["Title"]));
   if (pick && !opts.length) return toast("Add a title first, then try again.");
   e = e || opts[0];
-  openDlg(`<form method="dialog">${dlgHead(pick ? "Write a review" : "Review: " + esc(titleOf(e)["Title"]), thenNext ? "Finished! How was it?" : "Score it, recommend it, say a few words")}
+  openDlg(`<form method="dialog">${dlgHead(pick ? "Write a review" : "Review: " + esc(titleOf(e)["Title"]), "Score it, recommend it, say a few words")}
   <div class="db">
    ${pick ? `<label class="f">Title<select id="r-entry">${opts.map(o => `<option value="${esc(o["Entry ID"])}">${esc(titleOf(o)["Title"])}</option>`).join("")}</select></label>` : `<input type="hidden" id="r-entry" value="${esc(e["Entry ID"])}">`}
    <div><p class="lab">Do you recommend it?</p>${seg("rec", [["Recommended","Recommended"],["Not Recommended","Not recommended"]], e["Recommended"])}</div>
@@ -1029,11 +1089,8 @@ function reviewDialog(e, thenNext){
    ${tagsField(list(e["Tags"]), titleOf(e)["Media Type"])}
    <label style="display:flex;gap:10px;align-items:center;min-height:44px"><input type="checkbox" id="r-fin" style="width:20px;height:20px" ${e["Status"] === "Finished" ? "checked" : ""}> Mark as finished</label>
   </div>
-  <div class="df"><button class="btn ghost" value="cancel">${thenNext ? "Later" : "Cancel"}</button><button type="button" class="btn" id="saveRev" ${thenNext ? 'data-next="1"' : ""}>Save review</button></div></form>`);
+  <div class="df"><button class="btn ghost" value="cancel">Cancel</button><button type="button" class="btn" id="saveRev">Save review</button></div></form>`);
   if (pick) { const sel = dlg.querySelector("#r-entry"); sel.onchange = () => { const o = S.entries.find(i => i["Entry ID"] === sel.value); dlg.querySelector("#r-rating").value = o["Rating"] ?? ""; dlg.querySelector("#r-text").value = o["Review"]; refreshTags(titleOf(o)["Media Type"], list(o["Tags"])); }; }
-  if (laterHandler) dlg.removeEventListener("close", laterHandler);
-  laterHandler = null;
-  if (thenNext) { laterHandler = () => { laterHandler = null; if (dlg.returnValue === "cancel") nextPart(e); }; dlg.addEventListener("close", laterHandler, {once:true}); }
 }
 async function saveReview(btn){
   const e = S.entries.find(i => i["Entry ID"] === v("r-entry")); if (!e) return;
@@ -1049,12 +1106,49 @@ async function saveReview(btn){
   btn.disabled = true; btn.textContent = "Saving…";
   try {
     await updateRow("Library", e["Entry ID"], fields); Object.assign(e, fields); render();
-    if (laterHandler) { dlg.removeEventListener("close", laterHandler); laterHandler = null; }
     closeDlg();
     const t = titleOf(e), sc = newestScore(e);
-    await postAnimation({t, title: t["Title"], media: t["Media Type"], kind: "reviewed", score: rating ?? (sc ? sc.score : null), rec});
-    if (btn.dataset.next || finishing) nextPart(e);
+    await postAnimation({t, title: t["Title"], media: t["Media Type"], kind: finishing ? "finished" : "reviewed", score: rating ?? (sc ? sc.score : null), rec, rated: true});
+    if (finishing) nextPart(e);
   } catch (err) { toast(errText(err)); btn.disabled = false; btn.textContent = "Save review"; }
+}
+
+/* ----- deleting: always asks first, and there is no undo ----- */
+let onDelete = null;
+function askDelete(o){
+  onDelete = o;
+  openDlg(`<form method="dialog"><div class="dh" style="border-bottom:0;padding-bottom:4px"><h3 id="delHead">${esc(o.title)}</h3></div>
+  <div class="db" style="padding-top:8px"><p id="delBody" style="margin:0">${esc(o.body)} This can’t be undone.</p><p class="muted" style="margin:0;font-size:15px">${esc(o.keep)}</p></div>
+  <div class="df"><button class="btn stay" value="cancel" autofocus>Keep it</button><button type="button" class="btn danger" id="yesDelete">${esc(o.yes)}</button></div></form>`);
+  dlg.setAttribute("role", "alertdialog"); dlg.setAttribute("aria-labelledby", "delHead"); dlg.setAttribute("aria-describedby", "delBody");
+}
+async function runDelete(btn){
+  const o = onDelete; if (!o) return;
+  btn.disabled = true; btn.textContent = "Deleting…";
+  try { await o.run(); onDelete = null; closeDlg(); render(); toast(o.done); }
+  catch (err) { toast(errText(err)); btn.disabled = false; btn.textContent = o.yes; }
+}
+function askDeleteEntry(e){
+  const t = titleOf(e), id = e["Entry ID"], n = runsOf(e).length;
+  askDelete({title: `Remove ${t["Title"]}?`, yes: "Remove it", done: `${t["Title"]} removed.`,
+    body: `Your score, review, notes${n ? ", replays" : ""} and dates for it are deleted too.`,
+    keep: `It will also stop counting toward your goals. The ${NOUN[t["Media Type"]] || "title"} stays in the catalog, so you can log it again.`,
+    run: async () => { await deleteRow("Library", id); S.ctx = S.ctx.filter(x => x !== id); if (S.cur === id) closeEntry(); }});
+}
+function askDeleteReview(e){
+  const t = titleOf(e), scored = runsOf(e).filter(r => r["Updated Rating"] != null);
+  askDelete({title: `Delete your review of ${t["Title"]}?`, yes: "Delete review", done: "Review deleted.",
+    body: `The score, your recommendation and what you wrote are deleted${scored.length ? `, along with the ${scored.length === 1 ? "score from your replay" : "scores from your replays"}` : ""}.`,
+    keep: `${t["Title"]} stays in your library with its status, dates and notes.`,
+    run: async () => {
+      for (const r of scored) await updateRow("Replays", r["Replay ID"], {"Updated Rating": null});
+      await updateRow("Library", e["Entry ID"], {"Rating": null, "Recommended": "", "Review": "", "Review Date": ""});
+    }});
+}
+function askDeleteGoal(id, name){
+  askDelete({title: `Delete “${name}”?`, yes: "Delete goal", done: "Goal deleted.",
+    body: "The goal and its progress count are deleted.", keep: "The titles that counted toward it stay in your library.",
+    run: () => deleteRow("Goals", id)});
 }
 
 /* ----- series: suggest the next part ----- */
@@ -1177,7 +1271,7 @@ function paintGuestBar(){
   const bar = $("guestBar"); if (!bar) return;
   bar.hidden = !(S.guest || S.needsPass);
   bar.innerHTML = S.guest
-    ? `<span><b>You’re trying Log Notes as a guest.</b> Your log lives in this browser and is deleted 30 days after you started.</span><button class="btn act" id="keepBtn">Keep my log</button>`
+    ? `<span><b>You’re trying Log Notes as a guest.</b> Your log lives in this browser and is deleted 30 days after you started.</span><span class="acts"><button class="btn" id="guestLogin">Log in</button><button class="btn act" id="keepBtn">Keep my log</button></span>`
     : S.needsPass ? `<span><b>Last step:</b> set a password so you can log in to your log on any device.</span><button class="btn act" id="setPassBtn">Set a password</button>` : "";
 }
 function keepDialog(){
@@ -1276,6 +1370,11 @@ document.addEventListener("click", ev => {
   if (t.id === "saveGoal") return saveGoal(t);
   if (d.edit) { const e = byId(d.edit); if (e) editDialog(e); return; }
   if (d.review) { const e = byId(d.review); if (e) reviewDialog(e); return; }
+  if (d.delentry) { const e = byId(d.delentry); if (e) askDeleteEntry(e); return; }
+  if (d.delreview) { const e = byId(d.delreview); if (e) askDeleteReview(e); return; }
+  if (d.delgoal) return askDeleteGoal(d.delgoal, d.name);
+  if (t.id === "yesDelete") return runDelete(t);
+  if (d.score || t.id === "halfPt") return pickScore(t);
   if (d.replay) { const e = byId(d.replay); if (e) replayDialog(e); return; }
   if (d.hist) { const e = byId(d.hist); if (e) historyDialog(e); return; }
   if (d.pic) { const e = byId(d.pic); if (e) picDialog(e); return; }
@@ -1303,17 +1402,18 @@ document.addEventListener("click", ev => {
   const sg = t.closest(".seg");
   if (sg && d.v !== undefined) {
     if (sg.hasAttribute("data-multi")) t.setAttribute("aria-pressed", t.getAttribute("aria-pressed") !== "true");
-    else sg.querySelectorAll("button").forEach(b => b.setAttribute("aria-pressed", b === t));
+    else { const off = sg.hasAttribute("data-clear") && t.getAttribute("aria-pressed") === "true"; sg.querySelectorAll("button").forEach(b => b.setAttribute("aria-pressed", b === t && !off)); }
     if (sg.dataset.seg === "media") { const own = dlg.querySelector("#own"); if (own) own.innerHTML = ownershipFields({}, d.v, segVal("status")); dlg.querySelectorAll('[data-seg="status"] button').forEach(b => b.textContent = label(b.dataset.v, d.v)); refreshTags(d.v); if (dlg.querySelector("#sugg")) showSugg(); }
     if (sg.dataset.seg === "status" && dlg.querySelector("#own") && d.v === "Wishlist") { const a = dlg.querySelector("#f-access"); if (a && !a.value) a.value = "Not Owned"; }
     if (sg.dataset.seg.endsWith("when")) showWhen(sg.dataset.seg.slice(0, -4));
-    if (sg.dataset.seg === "status" && dlg.querySelector("#dfWrap")) dlg.querySelector("#dfWrap").hidden = d.v !== "Finished";
+    if (dlg.querySelector("#saveEdit")) { if (sg.dataset.seg === "status") autoFrom = ""; paintFinish(); }
     if (sg.dataset.seg === "status" && dlg.querySelector("#doneExtra")) { const x = dlg.querySelector("#doneExtra"); x.hidden = !(d.v === "Finished" || d.v === "Dropped"); dlg.querySelector("#finWrap").hidden = d.v !== "Finished"; }
   }
 });
 document.addEventListener("change", ev => { if (ev.target.id === "sortSel") { S.sort = ev.target.value; renderLibrary(); } if (ev.target.id === "g-type") goalTypeFields(); });
 dlg.addEventListener("submit", ev => { if (!ev.submitter || ev.submitter.value !== "cancel") ev.preventDefault(); });
 dlg.addEventListener("keydown", ev => { if (ev.key === "Enter" && ev.target.id === "a-title") { ev.preventDefault(); if (S.sample) lookup(); } });
+dlg.addEventListener("input", ev => { if (ev.target.id === "d-prog") autoFinish(); if (ev.target.id === "d-prog" || ev.target.id === "d-review") paintFinish(); });
 document.addEventListener("input", ev => { if (ev.target.id !== "lq") return; const pos = ev.target.selectionStart; S.q = ev.target.value; renderLibrary(); const q = $("lq"); q.focus(); try { q.setSelectionRange(pos, pos); } catch {} });
 document.addEventListener("keydown", ev => {
   const r = ev.target.closest && ev.target.closest("tr[data-row]");
@@ -1345,7 +1445,10 @@ function showAuth(view, msg = "", kind = "bad"){
   A.view = view; A.msg = msg; A.kind = kind;
   $("app").hidden = true; $("auth").hidden = false;
   const sw = $("authSwitch"), body = $("authBody");
-  sw.innerHTML = view === "signup" ? `Already have a log? <button class="auth-link" data-auth="login">Log in</button>`
+  /* A guest who came here to log in can go back; signing up from here would leave the guest log behind. */
+  const guest = S.guest && !!S.uid;
+  sw.innerHTML = guest && (view === "login" || view === "forgot") ? `<button class="auth-link" id="guestBack">Back to my guest log</button>`
+    : view === "signup" ? `Already have a log? <button class="auth-link" data-auth="login">Log in</button>`
     : view === "login" || view === "forgot" ? `New here? <button class="auth-link" data-auth="signup">Start your log</button>` : "";
   if (view === "signup") body.innerHTML = `<main class="auth-sheet"><section class="auth-form"><div class="margin"></div><div class="auth-body">
    <p class="auth-kick">Page 1</p><h1>Start your log</h1>
@@ -1372,12 +1475,13 @@ function showAuth(view, msg = "", kind = "bad"){
    <form class="auth-fields" id="fLogin" novalidate>
     <div class="af"><label for="li-email">Email</label><div class="box"><input id="li-email" type="email" autocomplete="email" placeholder="you@example.com" value="${esc(A.email)}" required></div></div>
     <div class="af"><div style="display:flex;justify-content:space-between;align-items:baseline;gap:12px"><label for="li-pass">Password</label><button type="button" class="auth-link" style="font-size:14px" data-auth="forgot">Forgot password?</button></div>${passBox("li-pass", "current-password")}</div>
+    ${guest && (S.entries.length || S.goals.length) ? `<p class="guestnote"><b>Your guest log won’t come with you.</b> Once you log in to your account, you can’t get back into it.</p>` : ""}
     ${authMsg(A.msg, A.kind)}
     <button class="go" type="submit">Log in</button>
    </form>
-   <div class="guest-or"><span>or</span></div>
+   ${guest ? "" : `<div class="guest-or"><span>or</span></div>
    <button type="button" class="ghostbtn guestbtn" id="guestBtn">Try it as a guest</button>
-   <p class="auth-small">No email needed. A guest log stays in this browser and is deleted after 30 days, unless you add an email to keep it.</p></div></section>
+   <p class="auth-small">No email needed. A guest log stays in this browser and is deleted after 30 days, unless you add an email to keep it.</p>`}</div></section>
    <aside class="auth-side"><p style="font:15px var(--type);color:var(--muted)">Left on your desk</p>
     <p>Your library, reviews and goals are saved to your account, so they follow you to any device.</p>
     <ul class="auth-chips" aria-hidden="true"><li class="m-Game">Games</li><li class="m-Movie">Movies</li><li class="m-Book">Books</li><li class="m-Manga">Manga</li><li class="m-Anime">Anime</li></ul></aside></main>`;
@@ -1443,6 +1547,8 @@ document.addEventListener("click", async ev => {
     if (error) showAuth("check", authErr(error)); else { b.textContent = "Sent again"; }
     return;
   }
+  if (ev.target.id === "guestLogin") { A.switching = true; showAuth("login"); return window.scrollTo(0, 0); }
+  if (ev.target.id === "guestBack") { A.switching = false; return hideAuth(); }
   if (ev.target.id === "guestBtn") {
     const b = ev.target; b.disabled = true; b.textContent = "Starting…";
     const {error} = await SB.auth.signInAnonymously();
@@ -1500,6 +1606,9 @@ document.addEventListener("submit", async ev => {
 async function openNotebook(session){
   if (A.recovering) return;
   const firstTime = S.uid !== session.user.id;
+  if (A.switching && !firstTime) return;   // a guest is on the log-in page; coming back to the tab shouldn't close it
+  A.switching = false;
+  if (firstTime && S.uid) { DB.prof = null; DB.ent = []; DB.rep = []; DB.goa = []; S.loaded = false; S.view = "home"; closeEntry(); rebuild(); }   // someone else's log was open here
   S.session = session; S.uid = session.user.id; S.canWrite = true; S.sample = true;
   S.guest = !!session.user.is_anonymous;
   S.needsPass = !S.guest && !!(session.user.user_metadata && session.user.user_metadata.needs_password);
