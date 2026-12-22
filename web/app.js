@@ -1460,7 +1460,7 @@ async function allRows(query){
     if (error) throw error;
     rows.push(...data);
     if (rows.length >= count) return rows;
-    if (!data.length) throw {code:"tool_error", message:"Part of your log didn’t arrive. Try again."};
+    if (!data.length) throw {code:"tool_error", message:"Part of your log didn’t download. Try again."};
   }
 }
 async function saveData(btn){

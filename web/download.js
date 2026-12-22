@@ -9,7 +9,7 @@ window.LNDownload = (() => {
     ["Progress unit", e => { const u = e.progress_unit || e.titles.unit; return e.progress == null ? "" : UNIT[u] || u; }],
     ["Score", e => e.rating], ["Recommended", e => e.recommended], ["Review", e => e.review], ["Review date", e => e.review_date],
     ["Started", e => e.started], ["Finished", e => e.finished], ["Notes", e => e.notes], ["Tags", e => (e.tags || []).join(", ")],
-    ["Format", e => e.format], ["Access", e => e.access], ["Copy", e => e.copy], ["Store", e => e.store], ["Priority", e => e.priority], ["Up next", e => e.up_next],
+    ["Format", e => e.format], ["Access", e => e.access], ["Physical or digital", e => e.copy], ["Store", e => e.store], ["Priority", e => e.priority], ["Up next", e => e.up_next],
     ["Target price", e => target(e)], ["DLC and expansions", e => e.dlc_expansions], ["Added", e => String(e.added_at || "").slice(0, 10)]];
   const target = e => { const p = Array.isArray(e.entry_private) ? e.entry_private[0] : e.entry_private; return p ? p.target_price : null; };
 
