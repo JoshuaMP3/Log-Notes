@@ -36,7 +36,12 @@ const wait = ms => new Promise(r => setTimeout(r, ms));
 const list = v => String(v||"").split(",").map(s => s.trim()).filter(Boolean);
 const mediaName = m => (MEDIA.find(x => x[0] === m) || ["", m])[1];
 
-let tT; function toast(m, undo){ const t = $("toast"); t.textContent = m; if (undo) { const b = document.createElement("button"); b.type = "button"; b.textContent = "Undo"; b.onclick = () => { t.hidden = true; undo(); }; t.append(" ", b); } t.hidden = false; clearTimeout(tT); tT = setTimeout(() => t.hidden = true, 6500); }
+/* A window covers everything else on the page, so a message sent while one is open is lifted above it. */
+function overWindow(t){
+  t.removeAttribute("popover");
+  if (t.showPopover && document.querySelector("dialog[open]")) { t.popover = "manual"; t.showPopover(); }
+}
+let tT; function toast(m, undo){ const t = $("toast"); t.textContent = m; if (undo) { const b = document.createElement("button"); b.type = "button"; b.textContent = "Undo"; b.onclick = () => { t.hidden = true; undo(); }; t.append(" ", b); } t.hidden = false; overWindow(t); clearTimeout(tT); tT = setTimeout(() => t.hidden = true, 6500); }
 function errText(e){
   if (!e) return "Something went wrong. Please try again.";
   const m = String(e.message || e.error_description || "");
@@ -852,9 +857,9 @@ function renderProfile(){
    <div class="plate-tx"><p style="margin:0;font-size:15px;color:var(--muted)">This log belongs to</p>
     <h1 class="h1" style="font-size:52px;margin:2px 0 0">${esc(who || "Nobody yet")}</h1>
     <div class="ruled"><div>${esc(sinceText(prof, all))}</div>${prof["Bio"] ? `<div class="bio">${esc(prof["Bio"])}</div>` : me ? `<div style="font-style:italic">Add a line about what you play, watch and read.</div>` : ""}</div></div>
-   ${me ? `<div class="plate-act"><button class="btn ink" id="editProf">Edit profile</button><button class="btn" id="openSet">Settings</button></div>` : !S.me && S.canWrite !== false && S.uid ? `<div class="plate-act"><button class="btn ink" id="joinBtn">Start your log</button></div>` : ""}
+   ${me ? `<div class="plate-act"><button class="btn ink" id="editProf">Edit profile</button><button class="btn" id="openSet">Settings</button><button class="btn" id="openShare">Share your log</button></div>` : !S.me && S.canWrite !== false && S.uid ? `<div class="plate-act"><button class="btn ink" id="joinBtn">Start your log</button></div>` : ""}
   </div></section>
-  ${me ? shareHTML() : ""}<section class="mcounts" aria-label="Titles by medium">${counts.map(([k, l, n]) => `<div class="${n ? "" : "zero"}" style="border-top-color:${mcol(k)}"><b>${n}</b><span>${esc(l)}</span></div>`).join("")}</section>
+  <section class="mcounts" aria-label="Titles by medium">${counts.map(([k, l, n]) => `<div class="${n ? "" : "zero"}" style="border-top-color:${mcol(k)}"><b>${n}</b><span>${esc(l)}</span></div>`).join("")}</section>
   <div class="pcols">
    <div class="pmain">
     <div class="phd"><h2>Top rated</h2></div>
@@ -883,15 +888,16 @@ function renderProfile(){
   </div></div>`;
 }
 const shareLink = () => here() + "?log=" + encodeURIComponent(S.me);
-function shareHTML(){
+function shareDialog(){
   const pub = DB.prof.is_public, link = shareLink();
-  return `<section class="pcard share" aria-labelledby="shareHead"><div class="share-h"><h2 id="shareHead">Share your log</h2><span class="stamp">${pub ? "Public" : "Private"}</span></div>
-   ${S.guest ? `<p>Guest logs are always private. To share yours, add an email to keep it first.</p>`
-    : pub ? `<p>Anyone with this link can see your library, scores${DB.prof.notes_public ? ", reviews and notes" : " and reviews"}.</p>
-   <p class="share-link" id="shareLink">${esc(link.replace(/^https?:\/\//, ""))}</p>
-   <div class="share-b"><button class="btn act" id="copyLink">Copy link</button><a class="btn" href="${esc(link)}">See the page</a></div>`
-    : `<p>Only you can see your log. Make it public to get a link for friends.</p>`}
-   ${S.guest ? "" : `<button class="lnk under" id="whoSees">Change who can see it</button>`}</section>`;
+  const text = S.guest ? "Guest logs are always private. To share yours, add an email to keep it first."
+    : pub ? `Anyone with this link can see your library, scores${DB.prof.notes_public ? ", reviews and notes" : " and reviews"}.` : "Only you can see your log. Make it public to get a link for friends.";
+  openDlg(`<form method="dialog">${dlgHead("Share your log")}
+  <div class="db share"><div class="share-h"><p>${text}</p><span class="stamp">${pub ? "Public" : "Private"}</span></div>
+   ${pub ? `<p class="share-link" id="shareLink">${esc(link.replace(/^https?:\/\//, ""))}</p><button type="button" class="lnk under" id="whoSees">Change who can see it</button>` : ""}</div>
+  <div class="df">${pub ? `<a class="btn stay" href="${esc(link)}">See the page</a><button type="button" class="btn" id="copyLink">Copy link</button>`
+    : S.guest ? `<button class="btn" value="cancel">Close</button>`
+    : `<button class="btn ghost" value="cancel">Cancel</button><button type="button" class="btn" id="whoSees">Change who can see it</button>`}</div></form>`);
 }
 async function copyLink(){
   try { await navigator.clipboard.writeText(shareLink()); toast("Link copied."); }
@@ -1507,21 +1513,23 @@ function visSaid(was){
   if (now.is_public && now.notes_public !== was.notes_public) return now.notes_public ? "Anyone can now see your notes." : "Only you can see your notes now.";
   return "";
 }
-/* The settings window: who can see the log, a copy of it to download, and logging out. */
-function settingsDialog(){
+/* The settings window: who can see the log, a copy of it to download, and logging out.
+   sharing: opened from the Share window, so saving goes back there. */
+function settingsDialog(sharing){
   const row = (text, id, label) => `<div class="set-row"><p>${text}</p><button type="button" class="btn" id="${id}">${label}</button></div>`;
   openDlg(`<form method="dialog">${dlgHead("Settings")}
   <div class="db">${S.guest ? `<p class="empty-note" style="margin:0">Guest logs are always private. To make yours public, add an email to keep it first.</p>` : visHTML()}
    <div>${row("<b>Your data</b>Keep a copy of your log.", "getData", "Download")}
    ${row(S.guest ? "<b>Guest log</b>You’re trying Log Notes as a guest." : `<b>Account</b>You’re logged in as ${esc(S.me)}.`, "logoutBtn", "Log out")}</div></div>
-  <div class="df">${S.guest ? `<button class="btn" value="cancel">Close</button>` : `<button class="btn ghost" value="cancel">Cancel</button><button type="button" class="btn" id="saveSet">Save changes</button>`}</div></form>`);
+  <div class="df">${S.guest ? `<button class="btn" value="cancel">Close</button>` : `<button class="btn ghost" value="cancel">Cancel</button><button type="button" class="btn" id="saveSet"${sharing ? " data-sharing" : ""}>Save changes</button>`}</div></form>`);
 }
 /* Whether the window holds a choice that hasn't been saved. */
 const visChanged = () => { const x = visVals(); return "Public" in x && (x["Public"] !== !!DB.prof.is_public || (x["Public"] && x["Notes Public"] !== !!DB.prof.notes_public)); };
 async function saveSettings(btn){
-  if (!visChanged()) return closeDlg();
+  const done = () => "sharing" in btn.dataset ? shareDialog() : closeDlg();
+  if (!visChanged()) return done();
   const was = DB.prof; btn.disabled = true; btn.textContent = "Saving…";
-  try { await saveMember(visVals()); closeDlg(); const said = visSaid(was); if (said) toast(said); }
+  try { await saveMember(visVals()); done(); const said = visSaid(was); if (said) toast(said); }
   catch (err) { toast(errText(err)); btn.disabled = false; btn.textContent = "Save changes"; }
 }
 function profileDialog(){
@@ -1731,7 +1739,9 @@ document.addEventListener("click", ev => {
   if (t.id === "pBtn") { if (!S.me) return joinDialog(); return setView("profile"); }
   if (t.id === "editProf") return profileDialog();
   if (t.id === "saveProf") return saveProfile(t);
-  if (t.id === "openSet" || t.id === "whoSees") return settingsDialog();
+  if (t.id === "openSet") return settingsDialog();
+  if (t.id === "openShare") return shareDialog();
+  if (t.id === "whoSees") return settingsDialog(true);
   if (t.id === "saveSet") return saveSettings(t);
   if (t.id === "copyLink") return copyLink();
   if (t.id === "getData") {

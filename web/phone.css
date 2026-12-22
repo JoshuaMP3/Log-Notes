@@ -34,6 +34,7 @@
  .btn.logit:active{background:#264E8A}
  .btn.logit:focus-visible{outline-color:#FFFFFF}
  .toast{bottom:calc(var(--bar) + 14px);width:max-content}
+ .toast[popover]{top:16px;bottom:auto}
 
  /* guest */
  .guestbar{margin:0;border:0;border-radius:0;background:var(--atint);padding:14px var(--edge) 16px}
@@ -142,7 +143,7 @@
  .plate-tx>h1{align-self:start}
  .plate-tx .ruled{grid-column:1/-1;font-size:16px;margin-top:14px}
  .plate-act{grid-column:1/-1;margin-top:18px;width:100%;display:grid;grid-template-columns:1fr 1fr;gap:8px}
- .plate-act>:not(.btn){grid-column:1/-1;text-align:left}
+ .plate-act>:not(.btn),#openShare{grid-column:1/-1;text-align:left}
  .plate-act .btn{min-height:48px;border-color:var(--line);background:var(--paper);color:var(--ink)}
  .mcounts{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:5px}
  .mcounts div,.mcounts div.zero{flex-direction:column;align-items:center;gap:0;min-width:0;padding:8px 0;border-radius:10px;border-top-width:6px}
