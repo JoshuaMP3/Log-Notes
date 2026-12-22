@@ -305,10 +305,10 @@ function renderHeader(){
   if (S.view === "profile" && S.me) pb.setAttribute("aria-current", "page"); else pb.removeAttribute("aria-current");
   $("addBtn").hidden = !canEdit();
   $("libCount").textContent = mineAll().length || "";
-  ["home","library","reviews","goals"].forEach(k => $("t-" + k).setAttribute("aria-selected", S.view === k));
-  ["home","library","reviews","goals","profile"].forEach(k => { $("v-" + k).hidden = S.view !== k; });
+  ["home","library","reviews","goals"].forEach(k => $("t-" + k).setAttribute("aria-selected", S.view === k || (k === "goals" && S.view === "recap")));
+  ["home","library","reviews","goals","profile","recap"].forEach(k => { $("v-" + k).hidden = S.view !== k; });
   $("main").classList.toggle("first", S.view === "home");
-  $("mediaBar").hidden = S.view === "goals" || S.view === "profile" || !S.me;
+  $("mediaBar").hidden = S.view === "goals" || S.view === "profile" || S.view === "recap" || !S.me;
   $("mediaBar").innerHTML = MEDIA.map(([k, l]) => `<button class="m-${MKEY[k]}" data-media="${esc(k)}" aria-pressed="${S.media === k}">${esc(l)}</button>`).join("");
 }
 
@@ -346,7 +346,7 @@ function renderHome(){
     : `${desk.length ? mediaCount(desk)[0].toUpperCase() + mediaCount(desk).slice(1) + " on the desk" : "Nothing coming soon"}, ${plural(doneMonth, "title")} finished this month${soon.length ? `, and ${esc(titleOf(soon[0])["Title"])} coming ${titleOf(soon[0])["Release Date"] && titleOf(soon[0])["Release Date"] !== "TBA" ? shortDate(titleOf(soon[0])["Release Date"]) : "soon"}` : ""}.`;
   $("v-home").innerHTML = `<div class="home">
   <div class="home-main"><div class="margin" aria-hidden="true"></div><div class="home-in">
-   <h1 class="h1" style="font-size:44px">${esc(S.viewing ? S.viewing + "’s log" : "Log Notes")}</h1>
+   ${recapNote()}<h1 class="h1" style="font-size:44px">${esc(S.viewing ? S.viewing + "’s log" : "Log Notes")}</h1>
    <p class="lede">${summary}</p>
    <h2 class="sec" style="margin-top:38px">On the desk</h2>
    ${desk.length ? `<div class="desk">${desk.slice(0, 6).map(e => { const t = titleOf(e), pct = progressPct(e, t); return `<button class="pc" data-open="${esc(e["Entry ID"])}" data-row-key="desk">${coverBox(t)}<span class="t">${esc(t["Title"])}</span>${hl(pct, mcol(t["Media Type"]))}<span class="m">${esc(progressText(e, t) === "—" ? "Just started" : progressText(e, t))}${e["Started"] ? ", started " + esc(shortDate(e["Started"])) : ""}</span></button>`; }).join("")}</div>` : `<p class="empty">${canEdit() ? "Nothing in progress. Pick something from Up next." : "Nothing in progress."}</p>`}
@@ -490,7 +490,7 @@ function goalCard(g){
 }
 function renderGoals(){
   const yrNow = thisYear(), goals = (S.goals || []).filter(g => g["Member"] === S.viewing);
-  const years = [...new Set([yrNow, ...goals.map(g => String(g["Year"])).filter(Boolean)])].sort();
+  const years = [...new Set([yrNow, ...recapYears(), ...goals.map(g => String(g["Year"])).filter(Boolean)])].sort();
   if (!years.includes(S.goalYear)) S.goalYear = yrNow;
   const shown = goals.filter(g => String(g["Year"]) === S.goalYear && canEdit());
   const onPace = shown.filter(g => paceClass(g["Pace"]) === "p-on" || paceClass(g["Pace"]) === "p-done").length;
@@ -506,15 +506,78 @@ function renderGoals(){
    ${shown.length ? `<div class="goal-grid">${shown.map(goalCard).join("")}</div>` : `<p class="empty" style="margin-top:26px">${canEdit() ? "Set a goal for the year: a number to finish, a list to get through, or genres to try." : "Nothing to show here."}</p>`}
    </div>
    <aside style="display:flex;flex-direction:column;gap:22px">
-    <div class="wrapped"><h2>Your ${esc(S.goalYear)}, wrapped</h2>
-     <p>${S.goalYear === yrNow ? "The full recap opens December 31. So far:" : "How the year went:"}</p>
+    <div class="wrapped"><h2>Your ${esc(S.goalYear)} recap</h2>
+     <p>${recapOpen(S.goalYear) ? "How the year went:" : "It opens December 31. So far:"}</p>
      <dl class="kv type" style="font-size:15px"><dt>Finished</dt><dd style="font-weight:700">${done.length}</dd>
       <dt>Game hours, about</dt><dd style="font-weight:700">${Math.round(hours)}</dd>
       <dt>Highest score</dt><dd style="font-weight:700">${top ? top + "/10" : "none yet"}</dd></dl>
-     <p style="margin:14px 0 0;font-size:13px">Game hours add up the main-story times of the games you finished. They’re an estimate, not time played.</p></div>
+     <p style="margin:14px 0 0;font-size:13px">Game hours add up the main-story times of the games you finished. They’re an estimate, not time played.</p>
+     ${recapOpen(S.goalYear) && done.length ? `<button class="btn" data-recap="${esc(S.goalYear)}">Open your recap</button>` : ""}</div>
     <div><h2 style="font-size:18px;margin-bottom:8px">How pace works</h2><p class="muted" style="margin:0;font-size:15px;line-height:1.55">Each goal compares where you are with where you’d be if you spread it evenly over the year.</p></div>
     ${past.length ? `<div><h2 style="font-size:18px;margin-bottom:8px">Earlier years</h2><p class="past">${past.map(g => `<span class="type">[${paceClass(g["Pace"]) === "p-done" ? "x" : "&nbsp;"}]</span> ${esc(g["Goal"] || g["Goal Type"])} <span class="type muted">${esc(g["Year"])}${g["Progress"] ? ", " + esc(g["Progress"]) : ""}</span>`).join("<br>")}</p></div>` : ""}
    </aside></div></div>`;
+}
+
+/* ---------- yearly recap ---------- */
+/* A year's recap opens on its last day and stays open. The card itself is drawn in recap.js. */
+const recapOpen = yr => today() >= yr + "-12-31";
+const recapYears = () => [...new Set(mineAll().filter(e => e["Status"] === "Finished").map(e => String(e["Finished"] || "").slice(0, 4)).filter(y => /^\d{4}$/.test(y) && y <= thisYear()))].sort();
+function recapNote(){   // on Home from December 31 to the end of January
+  const now = today(), yr = now.slice(5) === "12-31" ? now.slice(0, 4) : now.slice(5, 7) === "01" ? String(now.slice(0, 4) - 1) : "";
+  return yr && canEdit() && recapYears().includes(yr) ? `<div class="rc-open"><p>Your ${yr} recap is ready.</p><button class="btn" data-recap="${yr}">Open your recap</button></div>` : "";
+}
+function recapData(yr){
+  const done = mineAll().filter(e => finishedIn(e, yr)), sc = e => { const x = newestScore(e); return x ? x.score : null; };
+  const scored = done.filter(e => sc(e) != null), byDate = done.filter(e => dateOnly(e["Finished"])).sort((a, b) => dateOnly(a["Finished"]).localeCompare(dateOnly(b["Finished"])));
+  const best = [...done].sort((a, b) => (sc(b) ?? -1) - (sc(a) ?? -1) || String(b["Finished"]).localeCompare(String(a["Finished"])));
+  const genres = {}; done.forEach(e => list(titleOf(e)["Genres"]).forEach(g => { genres[g] = (genres[g] || 0) + 1; }));
+  return {year: yr, who: S.viewing, count: done.length, done, best, byDate,
+    media: MEDIA.filter(([k]) => k !== "All").map(([key, name]) => ({key, name, n: done.filter(e => titleOf(e)["Media Type"] === key).length})),
+    top: best.slice(0, 3).map(e => { const t = titleOf(e); return {title: t["Title"], media: t["Media Type"], src: artSrc(t), score: sc(e), color: mcol(t["Media Type"])}; }),
+    avg: scored.length ? (scored.reduce((a, e) => a + sc(e), 0) / scored.length).toFixed(1) : "",
+    hours: Math.round(done.reduce((a, e) => a + (num(titleOf(e)["Hours (Main)"]) || 0), 0)),
+    genre: Object.entries(genres).sort((a, b) => b[1] - a[1])[0], quote: best.find(e => e["Review"])};
+}
+let recap = null;
+function renderRecap(){
+  const years = recapYears().filter(recapOpen), yr = S.recapYear || years[years.length - 1] || thisYear(), el = $("v-recap");
+  const back = `<button class="btn plain" data-tab="goals">Back to goals</button>`;
+  if (!recapOpen(yr) || !recapYears().includes(yr)) {
+    el.innerHTML = `<div class="pad">${back}<h1 class="h1" style="margin-top:14px">Your ${esc(yr)} recap</h1><p class="lede">${!S.loaded ? "Reading your log…" : recapOpen(yr) ? `Nothing in your log has a ${esc(yr)} finish date. Add the date on a finished title and it shows up here.` : `It opens December 31. ${plural(mineAll().filter(e => finishedIn(e, yr)).length, "title")} finished so far.`}</p></div>`; recap = null; return;
+  }
+  const d = recapData(yr), months = Array.from({length: 12}, (_, i) => d.byDate.filter(e => Number(dateOnly(e["Finished"]).slice(5, 7)) === i + 1));
+  const most = Math.max(...months.map(m => m.length)), names = months.map((_, i) => new Date(2000, i, 1).toLocaleDateString(undefined, {month: "long"}));
+  const busy = months.map((m, i) => most && m.length === most ? i : -1).filter(i => i >= 0), undated = d.count - d.byDate.length, h = Math.min(18, Math.floor(132 / Math.max(1, most)));
+  const row = (k, e, r) => `<div><dt>${k}</dt><dd><button data-open="${esc(e["Entry ID"])}">${esc(titleOf(e)["Title"])}</button></dd><span class="r">${r}</span></div>`;
+  const first = d.byDate[0], last = d.byDate[d.byDate.length - 1], goals = (S.goals || []).filter(g => g["Member"] === S.viewing && String(g["Year"]) === yr);
+  const long = [...d.done].filter(e => titleOf(e)["Media Type"] === "Video Game" && num(titleOf(e)["Hours (Main)"])).sort((a, b) => num(titleOf(b)["Hours (Main)"]) - num(titleOf(a)["Hours (Main)"]))[0];
+  const used = d.media.filter(m => m.n), said = used.map(m => plural(m.n, ...MNOUN[m.key])).join(", ");
+  setCtx(d.done); recap = d;
+  el.innerHTML = `<div class="pad"><div class="rc">
+   <figure class="rc-card"><canvas id="rcCard" width="1080" height="1920" role="img" aria-label="${esc(`Recap card. ${d.who}’s ${yr}: ${plural(d.count, "title")} finished. ${said}. ${d.top[0].score != null ? `Top score: ${d.top[0].title}, ${d.top[0].score} out of 10.` : ""}`)}"></canvas></figure>
+   <div class="rc-side">
+    <div class="rc-intro">${back}<h1 class="h1" style="margin-top:14px">Your ${esc(yr)} recap</h1><p class="lede">You finished ${esc(mediaCount(d.done))}.</p>
+     <div class="rc-act">${canEdit() ? `<button class="btn act" id="saveCard">${LNRecap.canShare() ? "Share the card" : "Save the card as a picture"}</button>` : ""}
+      ${years.length > 1 ? `<div class="seg2" role="group" aria-label="Year">${years.map(y => `<button data-recap="${esc(y)}" aria-pressed="${y === yr}">${esc(y)}</button>`).join("")}</div>` : ""}</div></div>
+    ${d.byDate.length ? `<section><h2>Month by month</h2><p class="rc-by">${busy.length === 1 ? `${esc(names[busy[0]])} was your busiest month, with ${most}.` : busy.length < 4 ? `${esc(busy.map(i => names[i]).join(", ").replace(/, ([^,]*)$/, " and $1"))} were your busiest months, with ${most} each.` : "Spread evenly through the year."}${undated ? ` ${undated === 1 ? "One title has" : undated + " titles have"} only a year, so ${undated === 1 ? "it isn’t" : "they aren’t"} shown here.` : ""}</p>
+     <ol class="rc-months">${months.map((m, i) => `<li class="${busy.length < 4 && busy.includes(i) ? "busy" : ""}" aria-label="${esc(names[i])}: ${m.length}">${m.map(e => `<i style="--h:${h}px;background:${mcol(titleOf(e)["Media Type"])}"></i>`).join("")}<span aria-hidden="true">${esc(names[i].slice(0, 1))}</span></li>`).join("")}</ol>
+     <ul class="rc-key">${used.map(m => `<li><i style="background:${mcol(m.key)}"></i>${esc(m.name)}</li>`).join("")}</ul></section>` : ""}
+    <section><h2>From your log</h2><dl class="rc-rows">
+     ${d.top[0].score != null ? row("Top score", d.best[0], stamp(d.top[0].score)) : ""}
+     ${first ? row(first === last ? "Finished" : "First finished", first, esc(shortDate(first["Finished"]))) : ""}${last && last !== first ? row("Last finished", last, esc(shortDate(last["Finished"]))) : ""}
+     ${long ? row("Longest game", long, "about " + esc(num(titleOf(long)["Hours (Main)"])) + " h") : ""}
+     ${d.genre && d.genre[1] > 1 ? `<div><dt>Top genre</dt><dd style="font-weight:600">${esc(d.genre[0])}</dd><span class="r">${plural(d.genre[1], "title")}</span></div>` : ""}</dl></section>
+    ${d.quote ? `<section><h2>In your words</h2><blockquote class="rc-quote">${esc(d.quote["Review"].length > 260 ? d.quote["Review"].slice(0, 257).trim() + "…" : d.quote["Review"])}</blockquote><p class="rc-by">Your review of ${esc(titleOf(d.quote)["Title"])}</p></section>` : ""}
+    ${goals.length ? `<section><h2>How your goals went</h2><dl class="rc-rows">${goals.map(g => { const b = goalBrief(g), ok = b.t && b.n >= b.t; return `<div style="grid-template-columns:minmax(0,1fr) auto"><dt style="color:var(--ink);font-size:16px;font-weight:600">${esc(b.title)}</dt><dd class="r">${b.n}/${b.t}${ok ? ", done" : ""}</dd></div>`; }).join("")}</dl></section>` : ""}
+   </div></div></div>`;
+  LNRecap.show($("rcCard"), d);
+}
+async function saveCard(btn){
+  if (!recap) return; btn.disabled = true;
+  try { const r = await LNRecap.save(recap); const left = LNRecap.missing(recap);
+    if (r !== "cancelled" && (r === "saved" || left)) toast((r === "saved" ? "Card saved to your downloads." : "Card shared.") + (left ? ` ${plural(left, "cover")} couldn’t be copied, so the card shows the title instead.` : "")); }
+  catch (e) { toast("The card didn’t save: " + errText(e)); }
+  btn.disabled = false;
 }
 
 /* ---------- title page ---------- */
@@ -684,8 +747,8 @@ function welcomeHTML(){
 }
 function render(){
   renderHeader();
-  if (!S.me) { ["home","library","reviews","goals","profile"].forEach(k => { $("v-" + k).innerHTML = ""; }); $("v-" + S.view).innerHTML = welcomeHTML(); $("main").classList.remove("first"); return; }
-  if (S.view === "home") renderHome(); else if (S.view === "library") renderLibrary(); else if (S.view === "reviews") renderReviews(); else if (S.view === "profile") renderProfile(); else renderGoals();
+  if (!S.me) { ["home","library","reviews","goals","profile","recap"].forEach(k => { $("v-" + k).innerHTML = ""; }); $("v-" + S.view).innerHTML = welcomeHTML(); $("main").classList.remove("first"); return; }
+  if (S.view === "home") renderHome(); else if (S.view === "library") renderLibrary(); else if (S.view === "reviews") renderReviews(); else if (S.view === "profile") renderProfile(); else if (S.view === "recap") renderRecap(); else renderGoals();
   if (S.cur) { const e = byId(S.cur); if (e) { const d = $("detail"), y = d.scrollTop; d.innerHTML = detailHTML(e); d.querySelector(".dsheet").classList.remove("dstep"); d.scrollTop = y; } }
 }
 /* ---------- forms ---------- */
@@ -1366,6 +1429,8 @@ document.addEventListener("click", ev => {
   if (d.see) { S.filter = (GROUPS.find(g => g[1].includes(d.see)) || ["All"])[0]; return setView("library"); }
   if (d.tab) return setView(d.tab);
   if (d.year) { S.goalYear = d.year; renderGoals(); return; }
+  if (d.recap) { S.recapYear = d.recap; return S.view === "recap" ? renderRecap() : setView("recap"); }
+  if (t.id === "saveCard") return saveCard(t);
   if (t.id === "newGoal") return goalDialog();
   if (t.id === "saveGoal") return saveGoal(t);
   if (d.edit) { const e = byId(d.edit); if (e) editDialog(e); return; }
@@ -1623,7 +1688,7 @@ async function openNotebook(session){
   } catch (e) { $("syncLine").textContent = "Can't reach the library"; toast("The library didn't load: " + errText(e)); }
 }
 const h0 = location.hash.slice(1);
-if (["home","library","reviews","goals","profile"].includes(h0)) S.view = h0;
+if (["home","library","reviews","goals","profile","recap"].includes(h0)) S.view = h0;
 if (h0.startsWith("t/")) S.pendingOpen = h0.slice(2);
 if (/type=recovery/.test(location.hash)) A.recovering = true;
 SB.auth.onAuthStateChange((event, session) => {
