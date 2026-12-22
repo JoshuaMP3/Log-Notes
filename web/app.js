@@ -36,7 +36,7 @@ const wait = ms => new Promise(r => setTimeout(r, ms));
 const list = v => String(v||"").split(",").map(s => s.trim()).filter(Boolean);
 const mediaName = m => (MEDIA.find(x => x[0] === m) || ["", m])[1];
 
-let tT; function toast(m){ const t = $("toast"); t.textContent = m; t.hidden = false; clearTimeout(tT); tT = setTimeout(() => t.hidden = true, 6500); }
+let tT; function toast(m, undo){ const t = $("toast"); t.textContent = m; if (undo) { const b = document.createElement("button"); b.type = "button"; b.textContent = "Undo"; b.onclick = () => { t.hidden = true; undo(); }; t.append(" ", b); } t.hidden = false; clearTimeout(tT); tT = setTimeout(() => t.hidden = true, 6500); }
 function errText(e){
   if (!e) return "Something went wrong. Please try again.";
   const m = String(e.message || e.error_description || "");
@@ -125,6 +125,7 @@ function rebuild(){
 }
 const one = x => Array.isArray(x) ? x[0] : x;
 /* Reads this person's whole log again. */
+const stepping = new Map();   // entry id -> {want, kept}: see setProgress
 async function refresh(){
   const {data: prof, error: pe} = await SB.from("profiles").select("*").eq("user_id", S.uid).maybeSingle();
   if (pe) throw pe;
@@ -144,6 +145,7 @@ async function refresh(){
     DB.rep = reps.data.map(row => fromRow(R_MAP, row));
   } else { DB.ent = []; DB.goa = []; DB.rep = []; }
   rebuild();
+  stepping.forEach((q, id) => { const e = byId(id); if (e) e["Progress"] = q.want; });   // quick taps still being saved
 }
 async function loadTitle(id){
   if (DB.tit.has(id)) return DB.tit.get(id);
@@ -356,12 +358,57 @@ function logEvents(all){
   });
   return ev.sort((a, b) => b.d.localeCompare(a.d) || b.k - a.k);
 }
-/* Home on a phone: the newest thing on the desk, ready to update, then the rest as short rows. */
-function phoneDesk(desk){
-  const [e, ...rest] = desk, t = titleOf(e), said = x => { const p = progressText(x, titleOf(x)); return p === "—" ? "Just started" : p; };
-  return `<div class="ph-only ph-desk" data-row-key="desk"><div class="ph-lead"><button class="pc" data-open="${esc(e["Entry ID"])}" aria-label="Open ${esc(t["Title"])}">${coverBox(t)}</button>
-    <div><h3>${esc(t["Title"])}</h3>${e["Started"] ? `<p>Started ${esc(shortDate(e["Started"]))}</p>` : ""}${hl(progressPct(e, t), mcol(t["Media Type"]))}<p class="type">${esc(said(e))}</p>${canEdit() ? `<button class="btn act" data-edit="${esc(e["Entry ID"])}">Update progress</button>` : ""}</div></div>
-   ${rest.slice(0, 5).map(x => { const y = titleOf(x); return `<button class="ph-row" data-open="${esc(x["Entry ID"])}">${coverBox(y)}<span><span class="ln"><b>${esc(y["Title"])}</b><span>${esc(said(x))}</span></span>${hl(progressPct(x, y), mcol(y["Media Type"]))}</span></button>`; }).join("")}</div>`;
+/* On the desk: up to three titles show as covers, four or more as a list. Each has one button that adds a step and one that finishes it. */
+const DESK_COVERS = 3, DESK_ROWS = 6;
+const STEPS = {"%": [5, "+5%"], minutes: [10, "+10 minutes"], chapters: [1, "+1 chapter"], episodes: [1, "+1 episode"], pages: [10, "+10 pages"]};
+const stepOf = (e, t) => inHours(e, t) ? [1, "+1 hour"] : STEPS[t["Unit"] || S.set.units[t["Media Type"]]] || [1, "+1"];
+const deskSaid = e => { const p = progressText(e, titleOf(e)); return p === "—" ? "Just started" : p; };
+const deskLine = e => deskSaid(e) + (e["Started"] ? ", started " + shortDate(e["Started"]) : "");
+const deskBar = e => { const t = titleOf(e); return `<span data-bar="${esc(e["Entry ID"])}">${hl(progressPct(e, t), mcol(t["Media Type"]))}</span>`; };
+const deskText = (e, kind) => `<span data-said="${esc(e["Entry ID"])}" data-kind="${kind}">${esc(kind === "line" ? deskLine(e) : deskSaid(e))}</span>`;
+function quickButtons(e){
+  if (!canEdit()) return "";
+  const t = titleOf(e), id = esc(e["Entry ID"]), name = esc(t["Title"]), step = stepOf(e, t)[1];
+  return `<div class="quick"><button class="btn act" data-step="${id}" aria-label="${step}, ${name}">${step}</button><button class="btn" data-finish="${id}" aria-label="Finished, ${name}">Finished</button></div>`;
+}
+function deskHTML(desk){
+  const cover = e => coverBox(titleOf(e)), id = e => esc(e["Entry ID"]), name = e => esc(titleOf(e)["Title"]);
+  if (desk.length > DESK_COVERS) return `<ul class="going" data-row-key="desk">${desk.slice(0, DESK_ROWS).map(e => `<li><button class="pc" data-open="${id(e)}" aria-label="Open ${name(e)}">${cover(e)}</button>
+    <div class="gt"><button data-open="${id(e)}">${name(e)}</button><span class="m">${deskText(e, "line")}</span>${deskBar(e)}</div>${quickButtons(e)}</li>`).join("")}</ul>${desk.length > DESK_ROWS ? `<button class="lnk" data-see="In Progress">All ${desk.length} in progress</button>` : ""}`;
+  /* a phone shows the newest one large and the others as short rows */
+  const [e, ...rest] = desk;
+  return `<div class="ph-only ph-desk" data-row-key="desk"><div class="ph-lead"><button class="pc" data-open="${id(e)}" aria-label="Open ${name(e)}">${cover(e)}</button>
+    <div><h3>${name(e)}</h3>${e["Started"] ? `<p>Started ${esc(shortDate(e["Started"]))}</p>` : ""}${deskBar(e)}<p class="type">${deskText(e, "said")}</p></div>${quickButtons(e)}</div>
+   ${rest.map(x => `<div class="ph-going"><button class="ph-row" data-open="${id(x)}">${cover(x)}<span><span class="ln"><b>${name(x)}</b>${deskText(x, "said")}</span>${deskBar(x)}</span></button>${quickButtons(x)}</div>`).join("")}</div>
+   <div class="desk" data-row-key="desk">${desk.map(x => `<div class="deskone"><button class="pc" data-open="${id(x)}">${cover(x)}<span class="t">${name(x)}</span>${deskBar(x)}<span class="m">${deskText(x, "line")}</span></button>${quickButtons(x)}</div>`).join("")}</div>`;
+}
+/* Redraws one title's numbers in place, so the bar slides and the button keeps its focus. */
+function paintDesk(e){
+  const t = titleOf(e), pct = progressPct(e, t), of = k => document.querySelectorAll(`#v-home [data-${k}="${CSS.escape(e["Entry ID"])}"]`);
+  of("bar").forEach(b => { const i = b.querySelector("i"); if (i && pct != null) i.style.width = pct + "%"; else b.innerHTML = hl(pct, mcol(t["Media Type"])); });
+  of("said").forEach(x => { x.textContent = x.dataset.kind === "line" ? deskLine(e) : deskSaid(e); });
+}
+/* Quick taps show at once and save one after another. Reloading the log (refresh) keeps the numbers still waiting to save. */
+async function setProgress(id, value){
+  let q = stepping.get(id); const e = byId(id); if (!e) return;
+  if (q) { q.want = value; e["Progress"] = value; return paintDesk(e); }
+  stepping.set(id, q = {want: value, kept: e["Progress"]});
+  e["Progress"] = value; paintDesk(e);
+  try {
+    for (let sent; sent !== q.want;) {
+      sent = q.want;
+      await updateRow("Library", id, {"Progress": sent, ...(byId(id)["Started"] ? {} : {"Started": today()})});
+      q.kept = sent;
+    }
+  } catch (err) { const x = byId(id); if (x) x["Progress"] = q.kept; toast(`${titleOf(e)["Title"]} didn’t update: ${errText(err)}`); }
+  stepping.delete(id);
+  const now = byId(id); if (now) paintDesk(now);
+}
+function stepProgress(e){
+  const t = titleOf(e), was = e["Progress"], to = Math.round(((was || 0) + stepOf(e, t)[0]) * 100) / 100, end = num(endOf(e, t)), id = e["Entry ID"];
+  if (end && to >= end) return editDialog(e, true);
+  setProgress(id, to);
+  toast(`${t["Title"]}: ${deskSaid(byId(id))}`, () => setProgress(id, was));
 }
 function renderHome(){
   const all = mine(), yr = thisYear(), ym = new Date().toISOString().slice(0, 7);
@@ -380,12 +427,13 @@ function renderHome(){
   const target = goal ? num(goal["Target"]) : null;
   const summary = !all.length ? (S.loaded ? (canEdit() ? "Nothing logged yet. Click Log It to add your first game, movie, book, manga or anime." : "Nothing logged here yet.") : "Reading your log…")
     : `${desk.length ? mediaCount(desk)[0].toUpperCase() + mediaCount(desk).slice(1) + " on the desk" : "Nothing coming soon"}, ${plural(doneMonth, "title")} finished this month${soon.length ? `, and ${esc(titleOf(soon[0])["Title"])} coming ${titleOf(soon[0])["Release Date"] && titleOf(soon[0])["Release Date"] !== "TBA" ? shortDate(titleOf(soon[0])["Release Date"]) : "soon"}` : ""}.`;
+  const at = document.activeElement, held = at && at.closest(".quick") ? (at.dataset.step ? `[data-step="${CSS.escape(at.dataset.step)}"]` : `[data-finish="${CSS.escape(at.dataset.finish)}"]`) : "";
   $("v-home").innerHTML = `<div class="home">
   <div class="home-main"><div class="margin" aria-hidden="true"></div><div class="home-in">
    ${recapNote()}<h1 class="h1" style="font-size:44px">${esc(S.viewing ? S.viewing + "’s log" : "Log Notes")}</h1>
    <p class="lede">${summary}</p>
    <h2 class="sec" style="margin-top:38px">On the desk</h2>
-   ${desk.length ? phoneDesk(desk) : ""}${desk.length ? `<div class="desk">${desk.slice(0, 6).map(e => { const t = titleOf(e), pct = progressPct(e, t); return `<button class="pc" data-open="${esc(e["Entry ID"])}" data-row-key="desk">${coverBox(t)}<span class="t">${esc(t["Title"])}</span>${hl(pct, mcol(t["Media Type"]))}<span class="m">${esc(progressText(e, t) === "—" ? "Just started" : progressText(e, t))}${e["Started"] ? ", started " + esc(shortDate(e["Started"])) : ""}</span></button>`; }).join("")}</div>` : `<p class="empty">${canEdit() ? "Nothing in progress. Pick something from Up next." : "Nothing in progress."}</p>`}
+   ${desk.length ? deskHTML(desk) : `<p class="empty">${canEdit() ? "Nothing in progress. Pick something from Up next." : "Nothing in progress."}</p>`}
   </div>
   <div class="log"><h2>${logTitle}</h2>
    ${rows.length ? `<div class="logrows">${rows.map(x => { const t = titleOf(x.e); return `<div class="d">${esc(shortDate(x.d))}</div><div class="e">${esc(x.text)} <button data-open="${esc(x.e["Entry ID"])}">${esc(t["Title"])}</button>${x.score != null ? " " + stamp(x.score) : ""}${x.quote ? ` <span class="q">“${esc(x.quote.length > 60 ? x.quote.slice(0, 58).trim() + "…" : x.quote)}”</span>` : ""}</div>`; }).join("")}</div>` : `<p class="empty" style="padding-left:128px;line-height:44px;margin:0">Nothing logged yet.</p>`}
@@ -405,6 +453,7 @@ function renderHome(){
    </div>
   </aside></div>`;
   S.rows = {desk, next};
+  if (held) { const b = [...document.querySelectorAll("#v-home " + held)].find(x => x.offsetParent); if (b) b.focus({preventScroll: true}); }
 }
 
 /* ---------- library ---------- */
@@ -1188,13 +1237,14 @@ function paintFinish(){
   dlg.querySelector("#dfWrap").hidden = !fin;
   b.textContent = !fin || !rate ? "Save" : scoreVal() != null || segVal("frec") || v("d-review") ? "Finish and rate" : "Finish";
 }
-function editDialog(e){
+/* finishing: opened by a Finished button, so it only asks how it was. The other fields are there but out of sight, and keep their values. */
+function editDialog(e, finishing){
   const t = titleOf(e), media = t["Media Type"], unit = t["Unit"] || S.set.units[media] || "", was = e["Status"] === "Finished", end = unit === "%" ? 100 : num(t["Total"]), game = media === "Video Game", hrs = inHours(e, t);
   const when = whenField("df", e["Finished"], e["Status"] === "In Progress" ? "today" : "unknown", {"Movie":"When did you watch it?","Anime":"When did you finish watching?","Book":"When did you finish reading?","Manga":"When did you finish reading?"}[media]);
   autoFrom = "";
-  openDlg(`<form method="dialog">${dlgHead("Update: " + esc(t["Title"]), "Progress, status and details")}
+  openDlg(`<form method="dialog"${finishing ? ' class="justfin"' : ""}>${finishing ? dlgHead(esc(t["Title"])) : dlgHead("Update: " + esc(t["Title"]), "Progress, status and details")}
   <div class="db">
-   <div><p class="lab">Status</p>${statusSeg(media, e["Status"])}</div>
+   <div><p class="lab">Status</p>${statusSeg(media, finishing ? "Finished" : e["Status"])}</div>
    ${was ? "" : `<section class="fin" id="dfWrap" aria-labelledby="finHead" hidden>
     <div><h4 id="finHead">Finished! How was it?</h4><p class="empty-note" style="margin:4px 0 0">All optional. Leave it blank to rate it later.</p></div>
     ${scoreField(e["Rating"])}
@@ -1218,6 +1268,7 @@ function editDialog(e){
   <div class="df"><button class="btn ghost" value="cancel">Cancel</button><button type="button" class="btn" id="saveEdit" data-id="${esc(e["Entry ID"])}" data-end="${esc(end ?? "")}">Save</button></div></form>`);
   if (!was) paintScore();
   if (hrs) paintUnit("hours");
+  if (finishing) paintFinish();
 }
 /* Percentage or hours. A percentage can't be turned into hours, so each keeps its own number until the window closes. */
 function paintUnit(unit){
@@ -1564,6 +1615,8 @@ document.addEventListener("click", ev => {
   if (t.id === "newGoal") return goalDialog();
   if (t.id === "saveGoal") return saveGoal(t);
   if (d.edit) { const e = byId(d.edit); if (e) editDialog(e); return; }
+  if (d.step) { const e = byId(d.step); if (e) stepProgress(e); return; }
+  if (d.finish) { const e = byId(d.finish); if (e) editDialog(e, true); return; }
   if (d.review) { const e = byId(d.review); if (e) reviewDialog(e); return; }
   if (d.delentry) { const e = byId(d.delentry); if (e) askDeleteEntry(e); return; }
   if (d.delreview) { const e = byId(d.delreview); if (e) askDeleteReview(e); return; }

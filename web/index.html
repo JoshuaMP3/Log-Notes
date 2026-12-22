@@ -235,9 +235,25 @@ h1,h2,h3{margin:0;color:var(--ink)}
 .home-main{padding:40px 48px 44px 0;display:grid;grid-template-columns:96px minmax(0,1fr)}
 .margin{border-right:2px solid rgba(121,100,174,.55)}
 .home-in{padding-left:32px}
-.desk{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,190px));gap:26px;margin-top:4px}
+.desk{display:grid;grid-template-columns:repeat(3,minmax(0,190px));gap:26px;margin-top:4px}
 .desk .t{margin-top:12px;font-weight:600;font-size:17px;line-height:1.25}
-.desk .m{font-size:14px;color:var(--muted);margin-top:6px}
+.desk .m{display:block;font-size:14px;color:var(--muted);margin-top:6px}
+.deskone .pc{width:100%}
+.quick{display:flex;gap:6px}
+.quick .btn{flex:1 1 auto;padding:0 8px;white-space:nowrap}
+.quick .btn.act{border-color:var(--action)}
+.deskone .quick{margin-top:12px;flex-wrap:wrap}
+.desk .hl i,.going .hl i,.ph-desk .hl i{transition:width .25s}
+.going{list-style:none;margin:0;padding:0}
+.going li{display:grid;grid-template-columns:64px minmax(0,1fr) 232px;gap:20px;align-items:center;padding:14px 0;border-top:1px solid var(--line)}
+.going li:last-child{border-bottom:1px solid var(--line)}
+.going .gt button{display:block;max-width:100%;border:0;background:none;padding:0;font:600 18px/1.25 var(--sans);color:var(--ink);text-align:left}
+.going .gt button:hover{text-decoration:underline}
+.going .m{font-size:15px;color:var(--muted)}
+.going .quick{gap:8px}
+.going .quick .btn{flex:1 1 0;padding:0 6px}
+.going .ph{padding:0;font-size:0}
+.going .ph small{display:none}
 .log{grid-column:1/-1;margin-top:44px;background-image:repeating-linear-gradient(to bottom,transparent 0,transparent 43px,var(--line) 43px,var(--line) 44px)}
 .log h2{height:44px;line-height:44px;padding-left:128px;font-size:20px;font-weight:600}
 .logrows{display:grid;grid-template-columns:96px minmax(0,1fr);line-height:44px;font-size:17px}
@@ -488,11 +504,13 @@ details summary{cursor:pointer}
 .hist .num{font-weight:700;color:var(--accent);white-space:nowrap}
 .suggest{background:var(--white);border:1.5px solid var(--accent);border-radius:12px;padding:14px 16px}
 .suggest b{font-size:20px}
+.justfin .db>:not(#dfWrap){display:none}
+.toast button{border:0;background:none;color:inherit;font:inherit;min-height:44px;margin:-12px -8px -12px 6px;padding:0 8px;text-decoration:underline;text-underline-offset:4px}
 .toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--ink);color:var(--paper);padding:12px 20px;border-radius:12px;z-index:99;max-width:calc(100vw - 30px);font-weight:600;font-size:14px;box-shadow:0 12px 30px -10px rgba(9,23,38,.6)}
 @media (max-width:520px){.lpick{grid-template-columns:76px minmax(0,1fr);gap:12px}.prev .pp{width:76px}.db{padding:18px}.dh{padding:18px}.fin{padding:16px 14px}.score10{grid-template-columns:repeat(5,minmax(0,1fr))}}
 </style>
 <dialog id="dlg"></dialog>
-<div class="toast" id="toast" hidden></div>
+<div class="toast" id="toast" role="status" hidden></div>
 
 <style>
 /* no notebook yet */
@@ -588,7 +606,7 @@ details summary{cursor:pointer}
 @media (max-width:520px){[data-seg=media] button{font-size:13px;padding:0 2px}}
 </style>
 <link rel="stylesheet" href="recap.css?v=1">
-<link rel="stylesheet" href="phone.css?v=2">
+<link rel="stylesheet" href="phone.css?v=3">
 <div class="note-ov" id="post" hidden>
  <div class="note-wrap">
   <div class="note-pg" id="notePg">
@@ -602,6 +620,6 @@ details summary{cursor:pointer}
 <script src="supabase.js"></script>
 <script src="config.js"></script>
 <script src="recap.js?v=1"></script>
-<script src="app.js?v=6"></script>
+<script src="app.js?v=7"></script>
 </body>
 </html>
