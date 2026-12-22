@@ -1125,7 +1125,7 @@ function editDialog(e){
     <label class="f">Started<input id="d-start" type="date" value="${esc(String(e["Started"]).slice(0,10))}"></label>
    </div>
    ${was ? `<div id="dfWrap">${when}</div>` : ""}
-   ${more("Queue, start date, format, store, tags and notes", `${ownershipFields(e, media, e["Status"])}
+   ${more("Up next, start date, format, store, tags and notes", `${ownershipFields(e, media, e["Status"])}
    ${tagsField(list(e["Tags"]), media)}
    <label class="f">Your notes<textarea id="d-notes">${esc(e["Notes"])}</textarea></label>
    ${media === "Video Game" ? `<label class="f">DLC &amp; expansions<input id="d-dlc" value="${esc(e["DLC & Expansions"])}" placeholder="e.g. Shadow of the Erdtree: finished"></label>` : ""}`)}
