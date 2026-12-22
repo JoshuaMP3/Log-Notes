@@ -270,13 +270,14 @@ function newestScore(e){
   const rated = runsOf(e).filter(r => r["Updated Rating"] != null);
   return rated.length ? {score: rated[rated.length-1]["Updated Rating"], from: "Run " + rated[rated.length-1]["Run #"]} : (e["Rating"] != null ? {score: e["Rating"], from: "Original"} : null);
 }
+const hoursText = n => n + (n === 1 ? " hour" : " hours");
 /* A game's progress is a percentage, or the hours played when the game doesn't show one. Each person picks this per game. */
 const inHours = (e, t) => t["Media Type"] === "Video Game" && e["Progress Unit"] === "hours";
 /* The number that means "finished". Hours never do: the main story's length is only an estimate. */
 const endOf = (e, t) => inHours(e, t) ? null : t["Unit"] === "%" ? 100 : t["Total"];
 function progressText(e, t){
   const p = e["Progress"], tot = t["Total"], unit = t["Unit"] || (S.set && S.set.units[t["Media Type"]]) || "";
-  if (inHours(e, t)) { const h = t["Hours (Main)"]; return p == null ? "—" : `${p} h${h && p <= h ? ` of ${h} h` : ""}`; }
+  if (inHours(e, t)) { const h = t["Hours (Main)"]; return p == null ? "—" : h && p <= h ? `${p} of ${hoursText(h)}` : hoursText(p); }
   if (unit === "%") return p == null ? "—" : p + "%";
   const short = {chapters:"Ch.", episodes:"Ep.", minutes:"Min."}[unit] || unit;
   if (p == null && tot == null) return "—";
@@ -622,7 +623,7 @@ function detailHTML(e){
   const t = titleOf(e), media = t["Media Type"], own = canEdit(), ns = newestScore(e), runs = runsOf(e), pct = progressPct(e, t);
   const tags = list(t["Genres"]).map(g => `<span>${esc(g)}</span>`).join("");
   const facts = [];
-  if (inHours(e, t) && e["Progress"] != null && (pct == null || e["Status"] === "Finished")) facts.push(["You played", e["Progress"] + (e["Progress"] === 1 ? " hour" : " hours")]);
+  if (inHours(e, t) && e["Progress"] != null && (pct == null || e["Status"] === "Finished")) facts.push(["You played", hoursText(e["Progress"])]);
   if (media === "Video Game") { if (t["Hours (Main)"]) facts.push(["Main story", t["Hours (Main)"] + " hours"]); if (t["Hours (100%)"]) facts.push(["Everything", t["Hours (100%)"] + " hours"]); }
   else if (media === "Movie") { if (t["Total"]) facts.push(["Runtime", runtime(t["Total"])]); }
   else if (t["Total"]) facts.push(["Length", t["Total"] + " " + (t["Unit"] || "")]);
@@ -1203,7 +1204,7 @@ function editDialog(e){
    ${game ? `<div><p class="lab">Track progress by</p>${seg("punit", [["%","Percentage"],["hours","Hours played"]], hrs ? "hours" : "%")}</div>` : ""}
    ${end ? `<input class="ph-only" id="d-slide" type="range" min="0" max="${esc(end)}" step="${end % 1 ? 0.1 : 1}" value="${esc(hrs ? 0 : e["Progress"] ?? 0)}" aria-label="Progress">` : ""}
    <div class="row2 prog">
-    <label class="f"><span id="d-plab">Progress (${esc(unit === "%" ? "% complete" : unit)}${t["Total"] && unit !== "%" ? " of " + esc(t["Total"]) : ""})</span><input id="d-prog" inputmode="decimal" data-unit="${hrs ? "" : "%"}" value="${esc(e["Progress"] ?? "")}"></label>
+    <label class="f"><span id="d-plab">Progress (${esc(unit === "%" ? "percent complete" : unit)}${t["Total"] && unit !== "%" ? " of " + esc(t["Total"]) : ""})</span><input id="d-prog" inputmode="decimal" data-unit="${hrs ? "" : "%"}" value="${esc(e["Progress"] ?? "")}"></label>
     <label class="f">Up next (queue number)<input id="d-next" inputmode="numeric" value="${esc(e["Up Next"] ?? "")}"></label>
     <label class="f">Started<input id="d-start" type="date" value="${esc(String(e["Started"]).slice(0,10))}"></label>
    </div>
@@ -1224,7 +1225,7 @@ function paintUnit(unit){
   if (box.dataset.unit === unit) return;
   if (box.dataset.unit) [box.value, box.dataset.other] = [box.dataset.other || "", box.value];
   box.dataset.unit = unit;
-  dlg.querySelector("#d-plab").textContent = hrs ? "Hours played" : "Progress (% complete)";
+  dlg.querySelector("#d-plab").textContent = hrs ? "Hours played" : "Progress (percent complete)";
   dlg.querySelector("#d-hours").hidden = !hrs;
   dlg.querySelector("#saveEdit").dataset.end = hrs ? "" : 100;
   if (sl) { sl.classList.toggle("ph-only", !hrs); sl.style.display = hrs ? "none" : ""; if (!hrs) sl.value = num(box.value) ?? 0; }
