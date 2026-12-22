@@ -369,12 +369,12 @@ const deskText = (e, kind) => `<span data-said="${esc(e["Entry ID"])}" data-kind
 function quickButtons(e){
   if (!canEdit()) return "";
   const t = titleOf(e), id = esc(e["Entry ID"]), name = esc(t["Title"]), step = stepOf(e, t)[1];
-  return `<div class="quick"><button class="btn act" data-step="${id}" aria-label="${step}, ${name}">${step}</button><button class="btn" data-finish="${id}" aria-label="Finished, ${name}">Finished</button></div>`;
+  return `<div class="quick"><button class="btn act" data-step="${id}" aria-label="${step}, ${name}">${step}</button><button class="btn" data-finish="${id}" aria-label="Finish, ${name}">Finish</button></div>`;
 }
 function deskHTML(desk){
   const cover = e => coverBox(titleOf(e)), id = e => esc(e["Entry ID"]), name = e => esc(titleOf(e)["Title"]);
   if (desk.length > DESK_COVERS) return `<ul class="going" data-row-key="desk">${desk.slice(0, DESK_ROWS).map(e => `<li><button class="pc" data-open="${id(e)}" aria-label="Open ${name(e)}">${cover(e)}</button>
-    <div class="gt"><button data-open="${id(e)}">${name(e)}</button><span class="m">${deskText(e, "line")}</span>${deskBar(e)}</div>${quickButtons(e)}</li>`).join("")}</ul>${desk.length > DESK_ROWS ? `<button class="lnk" data-see="In Progress">All ${desk.length} in progress</button>` : ""}`;
+    <div class="gt"><button data-open="${id(e)}">${name(e)}</button><span class="m">${deskText(e, "line")}</span>${deskBar(e)}</div>${quickButtons(e)}</li>`).join("")}</ul>${desk.length > DESK_ROWS ? `<button class="lnk" data-see="In Progress">See all ${desk.length} in progress</button>` : ""}`;
   /* a phone shows the newest one large and the others as short rows */
   const [e, ...rest] = desk;
   return `<div class="ph-only ph-desk" data-row-key="desk"><div class="ph-lead"><button class="pc" data-open="${id(e)}" aria-label="Open ${name(e)}">${cover(e)}</button>
@@ -1237,7 +1237,7 @@ function paintFinish(){
   dlg.querySelector("#dfWrap").hidden = !fin;
   b.textContent = !fin || !rate ? "Save" : scoreVal() != null || segVal("frec") || v("d-review") ? "Finish and rate" : "Finish";
 }
-/* finishing: opened by a Finished button, so it only asks how it was. The other fields are there but out of sight, and keep their values. */
+/* finishing: opened by a Finish button, so it only asks how it was. The other fields are there but out of sight, and keep their values. */
 function editDialog(e, finishing){
   const t = titleOf(e), media = t["Media Type"], unit = t["Unit"] || S.set.units[media] || "", was = e["Status"] === "Finished", end = unit === "%" ? 100 : num(t["Total"]), game = media === "Video Game", hrs = inHours(e, t);
   const when = whenField("df", e["Finished"], e["Status"] === "In Progress" ? "today" : "unknown", {"Movie":"When did you watch it?","Anime":"When did you finish watching?","Book":"When did you finish reading?","Manga":"When did you finish reading?"}[media]);
