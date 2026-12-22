@@ -1,0 +1,29 @@
+/* The yearly recap: one tall card you can save as a picture, and the longer notes beside it. */
+.rc{display:grid;grid-template-columns:minmax(0,440px) minmax(0,1fr);gap:40px 56px;align-items:start}
+.rc-card{margin:0;position:sticky;top:20px}
+.rc-card canvas{display:block;width:100%;height:auto;aspect-ratio:1080/1920;border-radius:14px;box-shadow:0 0 0 1px var(--line),0 18px 36px -22px rgba(9,23,38,.5)}
+.rc h2{font-size:22px;letter-spacing:-.01em}
+.rc-side{display:flex;flex-direction:column;gap:38px}
+.rc-act{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:20px}
+.rc-act .btn{min-height:48px}
+.rc-months{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:5px;margin:14px 0 0;padding:0;list-style:none;align-items:end}
+.rc-months li{display:flex;flex-direction:column;justify-content:flex-end;gap:3px;text-align:center;font-size:14px;color:var(--muted)}
+.rc-months i{display:block;border-radius:2px;height:var(--h)}
+.rc-months span{border-top:2px solid var(--line);padding-top:5px;margin-top:2px}
+.rc-months .busy span{color:var(--ink);font-weight:700;border-color:var(--accent)}
+.rc-key{display:flex;flex-wrap:wrap;gap:4px 16px;margin:12px 0 0;padding:0;list-style:none;font-size:14px;color:var(--muted)}
+.rc-key i{display:inline-block;width:12px;height:12px;border-radius:2px;margin-right:6px;vertical-align:-1px}
+.rc-rows{margin:8px 0 0}
+.rc-rows div{display:grid;grid-template-columns:132px minmax(0,1fr) auto;gap:12px;align-items:center;min-height:48px;border-bottom:1px solid var(--line)}
+.rc-rows dt{color:var(--muted);font-size:15px}
+.rc-rows dd{margin:0}
+.rc-rows dd button{border:0;background:none;padding:0;min-height:44px;font-weight:600;text-align:left}
+.rc-rows dd button:hover{text-decoration:underline;text-decoration-color:var(--accent);text-underline-offset:3px}
+.rc-rows .r{font:15px var(--type);color:var(--muted);white-space:nowrap}
+.rc-quote{margin:12px 0 0;padding:0 0 0 16px;border-left:2px solid rgba(121,100,174,.55);font:17px/32px var(--type);background:repeating-linear-gradient(to bottom,transparent 0,transparent 31px,var(--line) 31px,var(--line) 32px)}
+.rc-by{margin:8px 0 0;color:var(--muted);font-size:15px}
+.rc-open{display:flex;justify-content:space-between;align-items:center;gap:12px 20px;flex-wrap:wrap;background:var(--atint);border-radius:12px;padding:16px 20px;margin-bottom:26px}
+.rc-open p{margin:0;font-weight:600}
+.wrapped .btn{margin-top:18px}
+@media (max-width:1000px){.rc{grid-template-columns:minmax(0,1fr)}.rc-card{position:static;max-width:440px}.rc-side{display:contents}.rc-intro{order:-1}}
+@media (max-width:700px){.rc{gap:32px}.rc-rows div{grid-template-columns:96px minmax(0,1fr) auto}.rc-act .btn{flex:1 1 100%}.rc-months{gap:3px}.rc-months li{font-size:13px}}

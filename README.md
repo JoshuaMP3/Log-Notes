@@ -17,6 +17,7 @@ Log Notes is a notebook-style tracker for the games, movies, books, manga and an
 
 - **Covers** come from the cover link stored with each title (from Look up, or a link someone pastes). Picture uploads are turned off, so covers use no Supabase storage.
 - **Look up** calls the `lookup` Edge Function. If the title is already in the catalog, the entry links to it.
+- **The yearly recap** opens on December 31, with a note on Home until the end of January. `recap.js` draws the card as one picture, so the saved or shared copy matches the page. Covers from sites that don't allow copying show on the page, but the saved picture uses the title instead.
 - `config.js` holds the project URL and the *publishable* key. That key is meant to be public; the row-level security rules decide what each person can read or change.
 
 ### Putting it online (GitHub Pages)
