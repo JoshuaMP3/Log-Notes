@@ -45,7 +45,7 @@
 
  /* home */
  .home-main{display:block;padding:14px 0 0}
- .margin,.desk,.queue{display:none}
+ .home-main>.margin,.desk,.queue{display:none}
  .home-in{padding:0 var(--edge)}
  .sec,.log h2{font-size:19px;margin-bottom:12px}
  .home-in .sec{margin-top:24px!important}
