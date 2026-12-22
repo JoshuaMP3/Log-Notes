@@ -562,9 +562,11 @@ details summary{cursor:pointer}
 .plate-act{display:flex;flex-direction:column;gap:10px;flex:none}
 .db .vis legend{font-size:14px;font-weight:600}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
-.ptabs{display:flex;gap:8px;margin-top:22px}
-.ptabs button{flex:0 1 180px;min-height:46px;border:1.5px solid var(--line);border-radius:10px;background:var(--white);color:var(--ink);font:600 16px var(--sans)}
-.ptabs button[aria-pressed=true]{background:var(--ink);border-color:var(--ink);color:var(--paper)}
+.set-row{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:16px 0;border-top:1px solid var(--line)}
+.set-row:last-child{padding-bottom:0}
+.set-row p{margin:0;min-width:0;font-size:15px;color:var(--muted);overflow-wrap:anywhere}
+.set-row b{display:block;font-size:16px;font-weight:600;color:var(--ink)}
+.set-row .btn{flex:none;min-width:116px;border-color:var(--line)}
 .pcard{max-width:560px;box-sizing:border-box;margin-top:22px;border:1px solid var(--line);border-radius:14px;background:var(--white);padding:20px}
 .pcard h2{margin:0;font-size:19px;font-weight:600}
 .pcard p{margin:6px 0 16px;font-size:15px;color:var(--muted)}
@@ -573,7 +575,7 @@ details summary{cursor:pointer}
 .share-b{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:14px 0 10px}
 .share-b .btn{text-decoration:none;padding:0 8px;border-color:var(--line)}.share-b .btn.act{border-color:var(--action)}
 .lnk.under{min-height:44px;font-size:15px;color:var(--ink);text-decoration:underline;text-decoration-color:var(--accent);text-decoration-thickness:2px;text-underline-offset:4px}
-@media (max-width:700px){.ptabs button{flex:1 1 0}.pcard .btn{width:100%;min-height:48px}.vis-row.stack{grid-template-columns:minmax(0,1fr)}}
+@media (max-width:700px){.pcard .btn{width:100%;min-height:48px}.vis-row.stack{grid-template-columns:minmax(0,1fr)}}
 /* someone's public log */
 .shared{max-width:1240px;margin:0 auto;padding:24px 28px 48px}
 .shared-top{display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin-bottom:18px}
@@ -662,6 +664,6 @@ details summary{cursor:pointer}
 <script src="config.js"></script>
 <script src="recap.js?v=1"></script>
 <script src="download.js?v=1"></script>
-<script src="app.js?v=9"></script>
+<script src="app.js?v=10"></script>
 </body>
 </html>

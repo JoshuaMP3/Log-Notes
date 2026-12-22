@@ -175,6 +175,8 @@ async function afterLoad(){
   if (S.pendingOpen && byId(S.pendingOpen)) openEntry(S.pendingOpen);
   else if (spot.t && !S.cur) route(true);   // the title in the address isn't in this log
   S.pendingOpen = "";
+  if (S.wantSet && S.me && canEdit()) settingsDialog();
+  S.wantSet = false;
 }
 const load = async () => render();
 
@@ -722,15 +724,15 @@ function detailHTML(e){
 }
 /* ---------- the browser's Back and Forward ----------
    Every view, title page and window gets its own step in the browser's history, so Back undoes the last move.
-   Here: v is the view, t the open title, y the recap year or the profile's tab, i the step's number, b the step a title was opened from,
+   Here: v is the view, t the open title, y the recap year, i the step's number, b the step a title was opened from,
    d a step made for a window, and s how far down the page was. */
 let spot = {i: 0, v: "home", t: null, y: ""};
 const VIEWS = ["home","library","reviews","goals","profile","recap"];
-const part = () => S.view === "recap" ? S.recapYear || "" : S.view === "profile" ? S.ptab || "" : "";
-const setPart = y => { if (S.view === "recap") S.recapYear = y; if (S.view === "profile") S.ptab = y; };
-const pageURL = () => "#" + (spot.t ? "t/" + spot.t : spot.v === "profile" && spot.y ? spot.y : spot.v);
-/* The view an address asks for: #library, or #settings for the profile's second tab. */
-const viewIn = h => h === "settings" ? {v: "profile", y: h} : VIEWS.includes(h) ? {v: h, y: ""} : null;
+const part = () => S.view === "recap" ? S.recapYear || "" : "";
+const setPart = y => { if (S.view === "recap") S.recapYear = y; };
+const pageURL = () => "#" + (spot.t ? "t/" + spot.t : spot.v);
+/* The view an address asks for, such as #library. #settings is the profile with its Settings window open. */
+const viewIn = h => h === "settings" ? {v: "profile", y: ""} : VIEWS.includes(h) ? {v: h, y: ""} : null;
 const putState = (how, url) => { try { history[how](spot, "", url); } catch {} };
 const leaving = () => { try { history.replaceState({...spot, s: scrollY}, ""); } catch {} };
 /* Records where the page is now. swap: replace this step instead of adding one. */
@@ -757,7 +759,7 @@ function routeStart(fresh){
 window.addEventListener("popstate", ev => {
   const st = ev.state && ev.state.i != null ? ev.state : null;
   if ($("app").hidden) { if (st) spot = {...st}; return; }
-  const was = spot, open = dlg.open;
+  const was = spot, open = dlg.open, asked = location.hash;
   if (st) spot = {...st};
   else {   // an address typed or pasted while the page was open
     const h = location.hash.slice(1);
@@ -770,6 +772,7 @@ window.addEventListener("popstate", ev => {
   if (!spot.t || !byId(spot.t)) { if (spot.t && !S.loaded) S.pendingOpen = spot.t; hideEntry(); }
   if (moved) { render(); window.scrollTo(0, spot.s || 0); }
   if (spot.t && S.cur !== spot.t) showEntry(spot.t);
+  if (!st && asked === "#settings" && S.me && canEdit()) settingsDialog();
 });
 
 let lastFocus = null;
@@ -849,10 +852,9 @@ function renderProfile(){
    <div class="plate-tx"><p style="margin:0;font-size:15px;color:var(--muted)">This log belongs to</p>
     <h1 class="h1" style="font-size:52px;margin:2px 0 0">${esc(who || "Nobody yet")}</h1>
     <div class="ruled"><div>${esc(sinceText(prof, all))}</div>${prof["Bio"] ? `<div class="bio">${esc(prof["Bio"])}</div>` : me ? `<div style="font-style:italic">Add a line about what you play, watch and read.</div>` : ""}</div></div>
-   ${me ? `<div class="plate-act"><button class="btn ink" id="editProf">Edit profile</button><button class="btn" id="logoutBtn">Log out</button></div>` : !S.me && S.canWrite !== false && S.uid ? `<div class="plate-act"><button class="btn ink" id="joinBtn">Start your log</button></div>` : ""}
+   ${me ? `<div class="plate-act"><button class="btn ink" id="editProf">Edit profile</button><button class="btn" id="openSet">Settings</button></div>` : !S.me && S.canWrite !== false && S.uid ? `<div class="plate-act"><button class="btn ink" id="joinBtn">Start your log</button></div>` : ""}
   </div></section>
-  ${me ? `<div class="ptabs" role="group" aria-label="Profile and settings">${[["", "Profile"], ["settings", "Settings"]].map(([k, l]) => `<button data-ptab="${k}" aria-pressed="${(S.ptab || "") === k}">${l}</button>`).join("")}</div>` : ""}
-  ${me && S.ptab === "settings" ? settingsHTML() : `${me ? shareHTML() : ""}<section class="mcounts" aria-label="Titles by medium">${counts.map(([k, l, n]) => `<div class="${n ? "" : "zero"}" style="border-top-color:${mcol(k)}"><b>${n}</b><span>${esc(l)}</span></div>`).join("")}</section>
+  ${me ? shareHTML() : ""}<section class="mcounts" aria-label="Titles by medium">${counts.map(([k, l, n]) => `<div class="${n ? "" : "zero"}" style="border-top-color:${mcol(k)}"><b>${n}</b><span>${esc(l)}</span></div>`).join("")}</section>
   <div class="pcols">
    <div class="pmain">
     <div class="phd"><h2>Top rated</h2></div>
@@ -878,7 +880,7 @@ function renderProfile(){
 </section>
     ${false ? `<section class="others"><h2>Also keeping notes here</h2>${others.map(m => `<button data-prof="${esc(m)}"><span class="av" aria-hidden="true">${esc(m.charAt(0).toUpperCase())}</span><span><b>${esc(m)}</b><small>Open ${m === S.me ? "your" : "their"} notebook</small></span></button>`).join("")}</section>` : ""}
    </aside>
-  </div>`}</div>`;
+  </div></div>`;
 }
 const shareLink = () => here() + "?log=" + encodeURIComponent(S.me);
 function shareHTML(){
@@ -895,7 +897,6 @@ async function copyLink(){
   try { await navigator.clipboard.writeText(shareLink()); toast("Link copied."); }
   catch (e) { getSelection().selectAllChildren($("shareLink")); toast("The link couldn’t be copied for you. It’s selected, so you can copy it yourself."); }
 }
-const settingsHTML = () => `<section class="pcard"><h2>Your data</h2><p>Keep a copy of your log.</p><button class="btn" id="getData">Download</button></section>`;
 
 /* ---------- before someone has a notebook ---------- */
 function welcomeHTML(){
@@ -1487,11 +1488,11 @@ async function savePic(btn){
   } catch (err) { toast(errText(err)); btn.disabled = false; btn.textContent = "Save cover"; }
 }
 /* ----- profile ----- */
-/* Who can see the log, and the notes in it. Edit profile and the Share box both use this. */
+/* Who can see the log, and the notes in it. The Settings window shows this. */
 const visRadio = (name, val, on, title, text = "") => `<label><input type="radio" name="${name}" value="${val}"${on ? " checked" : ""}><span><b>${title}</b>${text ? `<span>${text}</span>` : ""}</span></label>`;
-function visHTML(titled){
+function visHTML(){
   const pub = DB.prof.is_public, notes = DB.prof.notes_public;
-  return `<fieldset class="vis"><legend${titled ? ' class="sr"' : ""}>Who can see your log?</legend><div class="vis-row stack">
+  return `<fieldset class="vis"><legend>Who can see your log?</legend><div class="vis-row stack">
      ${visRadio("p-vis", "public", pub, "Public", "Anyone can see your library, scores and reviews. Goals and target prices stay private.")}
      ${visRadio("p-vis", "private", !pub, "Private", "Only you can see it. Links you’ve already shared stop working.")}</div></fieldset>
    <fieldset class="vis" id="visNotes"${pub ? "" : " hidden"}><legend>Who can see your notes?</legend><div class="vis-row">
@@ -1506,29 +1507,35 @@ function visSaid(was){
   if (now.is_public && now.notes_public !== was.notes_public) return now.notes_public ? "Anyone can now see your notes." : "Only you can see your notes now.";
   return "";
 }
-function visDialog(){
-  openDlg(`<form method="dialog">${dlgHead("Who can see your log?")}
-  <div class="db">${visHTML(true)}</div>
-  <div class="df"><button type="button" class="btn" id="saveVis">Done</button></div></form>`);
+/* The settings window: who can see the log, a copy of it to download, and logging out. */
+function settingsDialog(){
+  const row = (text, id, label) => `<div class="set-row"><p>${text}</p><button type="button" class="btn" id="${id}">${label}</button></div>`;
+  openDlg(`<form method="dialog">${dlgHead("Settings")}
+  <div class="db">${S.guest ? `<p class="empty-note" style="margin:0">Guest logs are always private. To make yours public, add an email to keep it first.</p>` : visHTML()}
+   <div>${row("<b>Your data</b>Keep a copy of your log.", "getData", "Download")}
+   ${row(S.guest ? "<b>Guest log</b>You’re trying Log Notes as a guest." : `<b>Account</b>You’re logged in as ${esc(S.me)}.`, "logoutBtn", "Log out")}</div></div>
+  <div class="df">${S.guest ? `<button class="btn" value="cancel">Close</button>` : `<button class="btn ghost" value="cancel">Cancel</button><button type="button" class="btn" id="saveSet">Save changes</button>`}</div></form>`);
 }
-async function saveVis(btn){
+/* Whether the window holds a choice that hasn't been saved. */
+const visChanged = () => { const x = visVals(); return "Public" in x && (x["Public"] !== !!DB.prof.is_public || (x["Public"] && x["Notes Public"] !== !!DB.prof.notes_public)); };
+async function saveSettings(btn){
+  if (!visChanged()) return closeDlg();
   const was = DB.prof; btn.disabled = true; btn.textContent = "Saving…";
   try { await saveMember(visVals()); closeDlg(); const said = visSaid(was); if (said) toast(said); }
-  catch (err) { toast(errText(err)); btn.disabled = false; btn.textContent = "Done"; }
+  catch (err) { toast(errText(err)); btn.disabled = false; btn.textContent = "Save changes"; }
 }
 function profileDialog(){
   const p = (S.profiles || []).find(x => x["Member"] === S.me) || {};
-  openDlg(`<form method="dialog">${dlgHead("Edit profile", "Your intro, and who can see your log.")}
-  <div class="db"><label class="f">About you<textarea id="p-bio" maxlength="240" style="min-height:110px;font-family:var(--type)">${esc(p["Bio"] || "")}</textarea></label>
-   ${S.guest ? `<p class="empty-note" style="margin:0">Guest logs are always private. To make yours public, add an email to keep it first.</p>` : visHTML()}</div>
+  openDlg(`<form method="dialog">${dlgHead("Edit profile", "The intro under your name.")}
+  <div class="db"><label class="f">About you<textarea id="p-bio" maxlength="240" style="min-height:110px;font-family:var(--type)">${esc(p["Bio"] || "")}</textarea></label></div>
   <div class="df"><button class="btn ghost" value="cancel">Cancel</button><button type="button" class="btn" id="saveProf">Save profile</button></div></form>`);
 }
 async function saveProfile(btn){
-  const bio = v("p-bio").replace(/\s+\n/g, "\n").trim(), was = DB.prof;
+  const bio = v("p-bio").replace(/\s+\n/g, "\n").trim();
   btn.disabled = true; btn.textContent = "Saving…";
   try {
-    await saveMember({"Bio": bio, ...visVals()});
-    closeDlg(); toast(("Profile saved. " + visSaid(was)).trim());
+    await saveMember({"Bio": bio});
+    closeDlg(); toast("Profile saved.");
   } catch (err) { toast(errText(err)); btn.disabled = false; btn.textContent = "Save profile"; }
 }
 
@@ -1670,7 +1677,7 @@ async function saveGoal(b){
   } catch (e) { toast(errText(e)); b.disabled = false; b.textContent = "Save goal"; }
 }
 /* ---------- events ---------- */
-function setView(v, tab = ""){ S.view = v; if (v === "profile") S.ptab = tab; hideEntry(); route(); render(); window.scrollTo({top:0, behavior: reduce ? "auto" : "smooth"}); }
+function setView(v){ S.view = v; hideEntry(); route(); render(); window.scrollTo({top:0, behavior: reduce ? "auto" : "smooth"}); }
 document.addEventListener("click", ev => {
   const row = ev.target.closest("tr[data-row]"); if (row) return openEntry(row.dataset.row);
   const t = ev.target.closest("button,[data-open]"); if (!t) return;
@@ -1724,11 +1731,13 @@ document.addEventListener("click", ev => {
   if (t.id === "pBtn") { if (!S.me) return joinDialog(); return setView("profile"); }
   if (t.id === "editProf") return profileDialog();
   if (t.id === "saveProf") return saveProfile(t);
-  if (t.id === "whoSees") return visDialog();
-  if (t.id === "saveVis") return saveVis(t);
+  if (t.id === "openSet" || t.id === "whoSees") return settingsDialog();
+  if (t.id === "saveSet") return saveSettings(t);
   if (t.id === "copyLink") return copyLink();
-  if (d.ptab !== undefined) { S.ptab = d.ptab; route(); renderProfile(); $("v-profile").querySelector(`[data-ptab="${d.ptab}"]`).focus({preventScroll: true}); return; }
-  if (t.id === "getData") return downloadDialog();
+  if (t.id === "getData") {
+    if (visChanged()) { toast("Save your changes first, then download."); return $("saveSet").focus(); }
+    return downloadDialog();
+  }
   if (t.id === "saveData") return saveData(t);
   if (t.id === "m-grid" || t.id === "m-list") { S.mode = t.id.slice(2); try { localStorage.setItem("ln-mode", S.mode); } catch {} renderLibrary(); return; }
   if (t.id === "t-home" || t.id === "t-library" || t.id === "t-reviews" || t.id === "t-goals" || t.id === "t-logo") return setView(t.id === "t-logo" ? "home" : t.id.slice(2));
@@ -2009,7 +2018,7 @@ $("sharedBody").addEventListener("click", ev => {
 });
 
 const h0 = location.hash.slice(1);
-if (viewIn(h0)) { S.view = viewIn(h0).v; setPart(viewIn(h0).y); }
+if (viewIn(h0)) { S.view = viewIn(h0).v; setPart(viewIn(h0).y); S.wantSet = h0 === "settings"; }
 if (h0.startsWith("t/")) S.pendingOpen = h0.slice(2);
 if (history.state && VIEWS.includes(history.state.v) && (S.pendingOpen || history.state.v === S.view)) { S.view = history.state.v; if (history.state.y) setPart(history.state.y); }   // after a reload
 if (/type=recovery/.test(location.hash)) A.recovering = true;
