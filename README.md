@@ -35,7 +35,7 @@ To try it on your own computer, serve the `web` folder (for example `python3 -m 
 
 - **profiles**: one notebook per person, public or private. A sign-up that includes a `username` gets a notebook automatically.
 - **titles**: the shared catalog everyone logs from, with covers, release dates, creators, genres and length.
-- **entries**: a person's log of a title: status, progress, dates, score, review, tags and notes.
+- **entries**: a person's log of a title: status, progress (for games, a percentage or hours played), dates, score, review, tags and notes.
 - **entry_private**: private fields (the target price for wishlist items), visible only to their owner.
 - **replays** and **goals**: replay runs with updated scores, and yearly goals.
 - **settings**: the option lists the site uses (statuses, formats, tags, stores, status labels per medium).
