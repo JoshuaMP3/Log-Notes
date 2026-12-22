@@ -534,6 +534,13 @@ details summary{cursor:pointer}
 .plate-act{display:flex;flex-direction:column;gap:10px;flex:none}
 .db .vis legend{font-size:14px;font-weight:600}
 .vis-now{margin:0;text-align:center;font-size:15px;color:var(--muted)}
+.ptabs{display:flex;gap:8px;margin-top:22px}
+.ptabs button{flex:0 1 180px;min-height:46px;border:1.5px solid var(--line);border-radius:10px;background:var(--white);color:var(--ink);font:600 16px var(--sans)}
+.ptabs button[aria-pressed=true]{background:var(--ink);border-color:var(--ink);color:var(--paper)}
+.pcard{max-width:560px;box-sizing:border-box;margin-top:22px;border:1px solid var(--line);border-radius:14px;background:var(--white);padding:20px}
+.pcard h2{margin:0;font-size:19px;font-weight:600}
+.pcard p{margin:6px 0 16px;font-size:15px;color:var(--muted)}
+@media (max-width:700px){.ptabs button{flex:1 1 0}.pcard .btn{width:100%;min-height:48px}}
 .mcounts{display:flex;flex-wrap:wrap;gap:10px;margin-top:22px}
 .mcounts div{display:flex;align-items:baseline;gap:10px;background:var(--paper);border:1px solid var(--line);border-top-width:6px;border-radius:8px;padding:10px 16px;min-width:120px}
 .mcounts div.zero{border-style:dashed;border-top-style:solid;color:var(--muted)}
@@ -602,6 +609,7 @@ details summary{cursor:pointer}
 <script src="supabase.js"></script>
 <script src="config.js"></script>
 <script src="recap.js?v=1"></script>
-<script src="app.js?v=6"></script>
+<script src="download.js?v=1"></script>
+<script src="app.js?v=7"></script>
 </body>
 </html>

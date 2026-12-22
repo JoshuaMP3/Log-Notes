@@ -672,16 +672,20 @@ function detailHTML(e){
 }
 /* ---------- the browser's Back and Forward ----------
    Every view, title page and window gets its own step in the browser's history, so Back undoes the last move.
-   Here: v is the view, t the open title, y the recap year, i the step's number, b the step a title was opened from,
+   Here: v is the view, t the open title, y the recap year or the profile's tab, i the step's number, b the step a title was opened from,
    d a step made for a window, and s how far down the page was. */
 let spot = {i: 0, v: "home", t: null, y: ""};
 const VIEWS = ["home","library","reviews","goals","profile","recap"];
-const pageURL = () => "#" + (spot.t ? "t/" + spot.t : spot.v);
+const part = () => S.view === "recap" ? S.recapYear || "" : S.view === "profile" ? S.ptab || "" : "";
+const setPart = y => { if (S.view === "recap") S.recapYear = y; if (S.view === "profile") S.ptab = y; };
+const pageURL = () => "#" + (spot.t ? "t/" + spot.t : spot.v === "profile" && spot.y ? spot.y : spot.v);
+/* The view an address asks for: #library, or #settings for the profile's second tab. */
+const viewIn = h => h === "settings" ? {v: "profile", y: h} : VIEWS.includes(h) ? {v: h, y: ""} : null;
 const putState = (how, url) => { try { history[how](spot, "", url); } catch {} };
 const leaving = () => { try { history.replaceState({...spot, s: scrollY}, ""); } catch {} };
 /* Records where the page is now. swap: replace this step instead of adding one. */
 function route(swap){
-  const to = {v: S.view, t: S.cur || null, y: S.view === "recap" ? S.recapYear || "" : ""}, was = spot;
+  const to = {v: S.view, t: S.cur || null, y: part()}, was = spot;
   if (to.v === was.v && to.t === was.t && to.y === was.y) return;
   const left = was.d && !dlg.open;   // the step of a window that has closed is free to reuse
   if (to.t) to.b = was.t ? was.b : left ? was.i - 1 : was.i;
@@ -696,7 +700,7 @@ function routeDlg(){
 /* The first step, once someone's log opens. fresh: a different person's log replaced the one that was open. */
 function routeStart(fresh){
   const st = history.state;
-  spot = !fresh && st && st.i != null ? {...st} : {i: fresh ? spot.i : 0, v: S.view, t: fresh ? null : S.pendingOpen || null, y: ""};
+  spot = !fresh && st && st.i != null ? {...st} : {i: fresh ? spot.i : 0, v: S.view, t: fresh ? null : S.pendingOpen || null, y: part()};
   try { history.scrollRestoration = "manual"; } catch {}
   putState("replaceState", pageURL());
 }
@@ -707,12 +711,12 @@ window.addEventListener("popstate", ev => {
   if (st) spot = {...st};
   else {   // an address typed or pasted while the page was open
     const h = location.hash.slice(1);
-    spot = {i: was.i + 1, v: VIEWS.includes(h) ? h : S.view, t: h.startsWith("t/") ? h.slice(2) : null, y: ""}; putState("replaceState", pageURL());
+    spot = {i: was.i + 1, ...(viewIn(h) || {v: S.view, y: part()}), t: h.startsWith("t/") ? h.slice(2) : null}; putState("replaceState", pageURL());
   }
   if (open) closeDlg();
   else if (was.d && spot.i === was.i - 1) return history.back();   // that window was already closed, so keep going
-  const moved = S.view !== spot.v || (spot.v === "recap" && spot.y !== (S.recapYear || ""));
-  S.view = spot.v; if (spot.v === "recap") S.recapYear = spot.y;
+  const moved = S.view !== spot.v || spot.y !== part();
+  S.view = spot.v; setPart(spot.y);
   if (!spot.t || !byId(spot.t)) { if (spot.t && !S.loaded) S.pendingOpen = spot.t; hideEntry(); }
   if (moved) { render(); window.scrollTo(0, spot.s || 0); }
   if (spot.t && S.cur !== spot.t) showEntry(spot.t);
@@ -798,7 +802,8 @@ function renderProfile(){
     <div class="ruled"><div>${esc(sinceTxt)}</div>${prof["Bio"] ? `<div class="bio">${esc(prof["Bio"])}</div>` : me ? `<div style="font-style:italic">Add a line about what you play, watch and read.</div>` : ""}</div></div>
    ${me ? `<div class="plate-act"><p class="vis-now">${DB.prof.is_public ? "Public log" : "Private log"}</p><button class="btn ink" id="editProf">Edit profile</button><button class="btn" id="logoutBtn">Log out</button></div>` : !S.me && S.canWrite !== false && S.uid ? `<div class="plate-act"><button class="btn ink" id="joinBtn">Start your log</button></div>` : ""}
   </div></section>
-  <section class="mcounts" aria-label="Titles by medium">${counts.map(([k, l, n]) => `<div class="${n ? "" : "zero"}" style="border-top-color:${mcol(k)}"><b>${n}</b><span>${esc(l)}</span></div>`).join("")}</section>
+  ${me ? `<div class="ptabs" role="group" aria-label="Profile and settings">${[["", "Profile"], ["settings", "Settings"]].map(([k, l]) => `<button data-ptab="${k}" aria-pressed="${(S.ptab || "") === k}">${l}</button>`).join("")}</div>` : ""}
+  ${me && S.ptab === "settings" ? settingsHTML() : `<section class="mcounts" aria-label="Titles by medium">${counts.map(([k, l, n]) => `<div class="${n ? "" : "zero"}" style="border-top-color:${mcol(k)}"><b>${n}</b><span>${esc(l)}</span></div>`).join("")}</section>
   <div class="pcols">
    <div class="pmain">
     <div class="phd"><h2>Top rated</h2></div>
@@ -824,8 +829,9 @@ function renderProfile(){
 </section>
     ${false ? `<section class="others"><h2>Also keeping notes here</h2>${others.map(m => `<button data-prof="${esc(m)}"><span class="av" aria-hidden="true">${esc(m.charAt(0).toUpperCase())}</span><span><b>${esc(m)}</b><small>Open ${m === S.me ? "your" : "their"} notebook</small></span></button>`).join("")}</section>` : ""}
    </aside>
-  </div></div>`;
+  </div>`}</div>`;
 }
+const settingsHTML = () => `<section class="pcard"><h2>Your data</h2><p>Keep a copy of your log.</p><button class="btn" id="getData">Download</button></section>`;
 
 /* ---------- before someone has a notebook ---------- */
 function welcomeHTML(){
@@ -1437,6 +1443,41 @@ async function saveProfile(btn){
   } catch (err) { toast(errText(err)); btn.disabled = false; btn.textContent = "Save profile"; }
 }
 
+/* ----- a copy of the log to keep ----- */
+function downloadDialog(){
+  openDlg(`<form method="dialog">${dlgHead("Download your log")}
+  <div class="db"><fieldset class="vis"><legend>What would you like?</legend><div class="vis-row">
+    <label><input type="radio" name="d-kind" value="csv" checked><span><b>Spreadsheet</b><span>One row per title. Opens in Excel, Numbers or Google Sheets.</span></span></label>
+    <label><input type="radio" name="d-kind" value="json"><span><b>Full backup</b><span>Everything in one file, including replays and goals.</span></span></label></div></fieldset>
+   <p class="empty-note" style="margin:0">Keep this file private. It includes your notes and target prices.</p></div>
+  <div class="df"><button class="btn ghost" value="cancel">Cancel</button><button type="button" class="btn" id="saveData">Download</button></div></form>`);
+}
+/* The database hands over a limited number of rows at a time, so ask again until every row has arrived. */
+async function allRows(query){
+  const rows = [];
+  for (;;) {
+    const {data, error, count} = await query().range(rows.length, rows.length + 999);
+    if (error) throw error;
+    rows.push(...data);
+    if (rows.length >= count) return rows;
+    if (!data.length) throw {code:"tool_error", message:"Part of your log didn’t arrive. Try again."};
+  }
+}
+async function saveData(btn){
+  const csv = dlg.querySelector("input[name=d-kind]:checked").value === "csv", id = DB.prof.id, exact = {count: "exact"};
+  btn.disabled = true; btn.textContent = "Preparing…";
+  try {
+    const [entries, goals, replays] = await Promise.all([
+      allRows(() => SB.from("entries").select("*, titles(*), entry_private(target_price)", exact).eq("profile_id", id).order("id")),
+      csv ? [] : allRows(() => SB.from("goals").select("*", exact).eq("profile_id", id).order("id")),
+      csv ? [] : allRows(() => SB.from("replays").select("*, entries!inner(profile_id)", exact).eq("entries.profile_id", id).order("id"))]);
+    const log = {profile: DB.prof, entries, goals, replays: replays.map(({entries: _, ...r}) => r)};
+    const name = `log-notes-${(S.me.toLowerCase().normalize("NFKD").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") + "-").replace(/^-$/, "")}${today()}.${csv ? "csv" : "json"}`;
+    LNDownload.save(name, csv ? LNDownload.spreadsheet(log) : LNDownload.backup(log), csv ? "text/csv;charset=utf-8" : "application/json");
+    closeDlg(); toast(csv ? "Spreadsheet downloaded." : "Backup downloaded.");
+  } catch (err) { toast(errText(err)); btn.disabled = false; btn.textContent = "Download"; }
+}
+
 /* ----- who you are: a signed-in person without a notebook picks a name ----- */
 async function joinDialog(){
   if (!S.uid || S.me) return;
@@ -1540,7 +1581,7 @@ async function saveGoal(b){
   } catch (e) { toast(errText(e)); b.disabled = false; b.textContent = "Save goal"; }
 }
 /* ---------- events ---------- */
-function setView(v){ S.view = v; hideEntry(); route(); render(); window.scrollTo({top:0, behavior: reduce ? "auto" : "smooth"}); }
+function setView(v, tab = ""){ S.view = v; if (v === "profile") S.ptab = tab; hideEntry(); route(); render(); window.scrollTo({top:0, behavior: reduce ? "auto" : "smooth"}); }
 document.addEventListener("click", ev => {
   const row = ev.target.closest("tr[data-row]"); if (row) return openEntry(row.dataset.row);
   const t = ev.target.closest("button,[data-open]"); if (!t) return;
@@ -1592,6 +1633,9 @@ document.addEventListener("click", ev => {
   if (t.id === "pBtn") { if (!S.me) return joinDialog(); return setView("profile"); }
   if (t.id === "editProf") return profileDialog();
   if (t.id === "saveProf") return saveProfile(t);
+  if (d.ptab !== undefined) { S.ptab = d.ptab; route(); renderProfile(); $("v-profile").querySelector(`[data-ptab="${d.ptab}"]`).focus({preventScroll: true}); return; }
+  if (t.id === "getData") return downloadDialog();
+  if (t.id === "saveData") return saveData(t);
   if (t.id === "m-grid" || t.id === "m-list") { S.mode = t.id.slice(2); try { localStorage.setItem("ln-mode", S.mode); } catch {} renderLibrary(); return; }
   if (t.id === "t-home" || t.id === "t-library" || t.id === "t-reviews" || t.id === "t-goals" || t.id === "t-logo") return setView(t.id === "t-logo" ? "home" : t.id.slice(2));
   const sg = t.closest(".seg");
@@ -1821,9 +1865,9 @@ async function openNotebook(session){
   } catch (e) { $("syncLine").textContent = "Can't reach the library"; toast("The library didn't load: " + errText(e)); }
 }
 const h0 = location.hash.slice(1);
-if (VIEWS.includes(h0)) S.view = h0;
+if (viewIn(h0)) { S.view = viewIn(h0).v; setPart(viewIn(h0).y); }
 if (h0.startsWith("t/")) S.pendingOpen = h0.slice(2);
-if (history.state && VIEWS.includes(history.state.v) && (S.pendingOpen || history.state.v === h0)) { S.view = history.state.v; if (history.state.y) S.recapYear = history.state.y; }   // after a reload
+if (history.state && VIEWS.includes(history.state.v) && (S.pendingOpen || history.state.v === S.view)) { S.view = history.state.v; if (history.state.y) setPart(history.state.y); }   // after a reload
 if (/type=recovery/.test(location.hash)) A.recovering = true;
 SB.auth.onAuthStateChange((event, session) => {
   if (event === "PASSWORD_RECOVERY") { A.recovering = true; return setTimeout(() => showAuth("reset"), 0); }
