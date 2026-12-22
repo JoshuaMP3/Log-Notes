@@ -1234,12 +1234,12 @@ async function savePic(btn){
 function profileDialog(){
   const p = (S.profiles || []).find(x => x["Member"] === S.me) || {};
   const pub = !!(DB.prof && DB.prof.is_public);
-  openDlg(`<form method="dialog">${dlgHead("Edit profile", "Your introduction, and who can see your log.")}
+  openDlg(`<form method="dialog">${dlgHead("Edit profile", "Your intro, and who can see your log.")}
   <div class="db"><label class="f">About you<textarea id="p-bio" maxlength="240" style="min-height:110px;font-family:var(--type)">${esc(p["Bio"] || "")}</textarea></label>
-   ${S.guest ? `<p class="empty-note" style="margin:0">Guest logs are private, so only you can see this one. Keep your log to be able to make it public.</p>`
+   ${S.guest ? `<p class="empty-note" style="margin:0">Guest logs are always private. To make yours public, add an email to keep it first.</p>`
     : `<fieldset class="vis"><legend>Who can see your log?</legend><div class="vis-row">
-     <label><input type="radio" name="p-vis" value="public"${pub ? " checked" : ""}><span><b>Public</b><span>Anyone can see your library, reviews and notes.</span></span></label>
-     <label><input type="radio" name="p-vis" value="private"${pub ? "" : " checked"}><span><b>Private</b><span>Only you.</span></span></label></div></fieldset>`}</div>
+     <label><input type="radio" name="p-vis" value="public"${pub ? " checked" : ""}><span><b>Public</b><span>Anyone can see your library, reviews and notes. Goals and target prices stay private.</span></span></label>
+     <label><input type="radio" name="p-vis" value="private"${pub ? "" : " checked"}><span><b>Private</b><span>Only you can see it.</span></span></label></div></fieldset>`}</div>
   <div class="df"><button class="btn ghost" value="cancel">Cancel</button><button type="button" class="btn" id="saveProf">Save profile</button></div></form>`);
 }
 async function saveProfile(btn){
@@ -1469,8 +1469,8 @@ function showAuth(view, msg = "", kind = "bad"){
     <div class="af"><label for="su-email">Email</label><div class="box"><input id="su-email" type="email" autocomplete="email" placeholder="you@example.com" value="${esc(A.email)}" required></div></div>
     <div class="af"><label for="su-pass">Password</label>${passBox("su-pass", "new-password")}<span class="hint">At least 8 characters.</span></div>
     <fieldset class="af vis"><legend>Who can see your log?</legend><div class="vis-row">
-     <label><input type="radio" name="vis" value="public" checked><span><b>Public</b><span>Anyone can see your library, reviews and notes.</span></span></label>
-     <label><input type="radio" name="vis" value="private"><span><b>Private</b><span>Only you. You can change this later.</span></span></label></div></fieldset>
+     <label><input type="radio" name="vis" value="public" checked><span><b>Public</b><span>Anyone can see your library, reviews and notes. Goals and target prices stay private.</span></span></label>
+     <label><input type="radio" name="vis" value="private"><span><b>Private</b><span>Only you can see it. You can change this later.</span></span></label></div></fieldset>
     ${authMsg(A.msg, A.kind)}
     <button class="go" type="submit">Create my log</button>
     <p class="auth-small">We’ll email you a link to confirm your address.</p>
