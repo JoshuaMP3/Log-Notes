@@ -62,7 +62,7 @@ const T_MAP = [["Title ID","id"],["Title","title"],["Media Type","media_type"],[
   ["Genres","genres","list"],["Series","series"],["Series Order","series_order","num"],["Part Type","part_type"],["Total","total","num"],["Unit","unit"],
   ["Length","length"],["Hours (Main)","hours_main","num"],["Hours (100%)","hours_full","num"],["Length Source","length_source"],["Source","source"],
   ["Source ID","source_id"],["Cover URL","cover_url"],["Cover File ID","cover_drive_file_id"],["Added","added_at","ro"]];
-const E_MAP = [["Entry ID","id"],["Title ID","title_id"],["Status","status"],["Priority","priority"],["Progress","progress","num"],["Up Next","up_next","int"],
+const E_MAP = [["Entry ID","id"],["Title ID","title_id"],["Status","status"],["Priority","priority"],["Progress","progress","num"],["Progress Unit","progress_unit"],["Up Next","up_next","int"],
   ["Started","started"],["Finished","finished"],["Format","format"],["Access","access"],["Copy","copy"],["Store","store"],["Tags","tags","list"],
   ["Notes","notes"],["DLC & Expansions","dlc_expansions"],["Rating","rating","num"],["Recommended","recommended"],["Review","review"],
   ["Review Date","review_date"],["Added","added_at"],["Updated","updated_at","ro"]];
@@ -255,7 +255,11 @@ function paintPic(t){
 
 /* ---------- derived values ---------- */
 const label = (status, media) => (S.set && S.set.labels[status] && S.set.labels[status][media]) || status;
-const groupLabel = (g, media) => g[2] || (media === "All" ? g[0] : label(g[0], media));
+/* Caught Up is for series that are still coming out. Everything else is either finished or on hold. */
+const CAUGHT_UP = ["Manga", "Anime"];
+const canCatchUp = (media, now) => CAUGHT_UP.includes(media) || now === "Caught Up";
+const statusSeg = (media, sel) => seg("status", S.set.statuses.filter(s => s !== "Caught Up" || canCatchUp(media, sel)).map(s => [s, label(s, media)]), sel);
+const groupLabel = (g, media) => (g[0] === "On Hold" && !mine().some(e => e["Status"] === "Caught Up") ? "" : g[2]) || (media === "All" ? g[0] : label(g[0], media));
 const mineAll = () => S.entries.filter(e => e["Member"] === S.viewing);
 const phone = matchMedia("(max-width:700px)");   // the same width phone.css uses
 const medium = () => phone.matches && S.view === "home" ? "All" : S.media;   // a phone's Home has no medium buttons, so it always shows everything
@@ -266,14 +270,19 @@ function newestScore(e){
   const rated = runsOf(e).filter(r => r["Updated Rating"] != null);
   return rated.length ? {score: rated[rated.length-1]["Updated Rating"], from: "Run " + rated[rated.length-1]["Run #"]} : (e["Rating"] != null ? {score: e["Rating"], from: "Original"} : null);
 }
+/* A game's progress is a percentage, or the hours played when the game doesn't show one. Each person picks this per game. */
+const inHours = (e, t) => t["Media Type"] === "Video Game" && e["Progress Unit"] === "hours";
+/* The number that means "finished". Hours never do: the main story's length is only an estimate. */
+const endOf = (e, t) => inHours(e, t) ? null : t["Unit"] === "%" ? 100 : t["Total"];
 function progressText(e, t){
   const p = e["Progress"], tot = t["Total"], unit = t["Unit"] || (S.set && S.set.units[t["Media Type"]]) || "";
+  if (inHours(e, t)) { const h = t["Hours (Main)"]; return p == null ? "—" : `${p} h${h && p <= h ? ` of ${h} h` : ""}`; }
   if (unit === "%") return p == null ? "—" : p + "%";
   const short = {chapters:"Ch.", episodes:"Ep.", minutes:"Min."}[unit] || unit;
   if (p == null && tot == null) return "—";
   return `${short} ${p ?? 0}${tot ? " of " + tot : ""}`;
 }
-function progressPct(e, t){ const p = e["Progress"], tot = t["Unit"] === "%" ? 100 : t["Total"]; return p != null && tot ? Math.max(0, Math.min(100, p / tot * 100)) : null; }
+function progressPct(e, t){ const p = e["Progress"], tot = inHours(e, t) ? t["Hours (Main)"] : endOf(e, t); return p != null && tot ? Math.max(0, Math.min(100, p / tot * 100)) : null; }
 const runtime = m => m >= 60 ? `${Math.floor(m / 60)} h${m % 60 ? " " + (m % 60) + " min" : ""}` : `${m} min`;
 function lengthText(t){
   if (t["Media Type"] === "Movie") return t["Total"] ? `${t["Length"] ? t["Length"] + ", " : ""}${runtime(t["Total"])}` : (t["Length"] || "—");
@@ -286,7 +295,7 @@ function deckFor(e, t){
   if (st === "Planned") return `On the shelf${e["Priority"] ? ", " + e["Priority"].toLowerCase() + " priority" : ""}${e["Up Next"] ? ", number " + e["Up Next"] + " in the queue" : ""}.`;
   if (st === "Wishlist") return `On the wishlist${e["Store"] ? ", to buy from " + e["Store"] : ""}.`;
   if (st === "Coming Soon") { const d = daysUntil(t["Release Date"]); return t["Release Date"] && t["Release Date"] !== "TBA" ? `Out ${fmtDate(t["Release Date"])}${d != null && d >= 0 ? ", in " + d + (d === 1 ? " day" : " days") : ""}.` : "Release date to be announced."; }
-  if (st === "On Hold") return `Paused at ${progressText(e, t)}.`;
+  if (st === "On Hold") { const p = progressText(e, t); return p === "—" ? "On hold." : `Paused at ${p}.`; }
   if (st === "Caught Up") return t["Next Release"] ? `Caught up. ${t["Next Part"] || "The next part"} arrives ${fmtDate(t["Next Release"])}.` : "Caught up and waiting for more.";
   if (st === "Finished") return /^\d{4}$/.test(e["Finished"] || "") ? `Finished in ${e["Finished"]}.` : `Finished${e["Finished"] ? " " + fmtDate(e["Finished"]) : ""}.`;
   if (st === "Dropped") return "Set aside for good.";
@@ -613,6 +622,7 @@ function detailHTML(e){
   const t = titleOf(e), media = t["Media Type"], own = canEdit(), ns = newestScore(e), runs = runsOf(e), pct = progressPct(e, t);
   const tags = list(t["Genres"]).map(g => `<span>${esc(g)}</span>`).join("");
   const facts = [];
+  if (inHours(e, t) && e["Progress"] != null && (pct == null || e["Status"] === "Finished")) facts.push(["You played", e["Progress"] + (e["Progress"] === 1 ? " hour" : " hours")]);
   if (media === "Video Game") { if (t["Hours (Main)"]) facts.push(["Main story", t["Hours (Main)"] + " hours"]); if (t["Hours (100%)"]) facts.push(["Everything", t["Hours (100%)"] + " hours"]); }
   else if (media === "Movie") { if (t["Total"]) facts.push(["Runtime", runtime(t["Total"])]); }
   else if (t["Total"]) facts.push(["Length", t["Total"] + " " + (t["Unit"] || "")]);
@@ -945,6 +955,11 @@ function showSugg(fromSearch){
     <span><b>${esc(t["Title"])}</b><small>${esc([t["Year"], mediaName(t["Media Type"]), t["Creator"]].filter(Boolean).join(" · "))}</small></span></button>`).join("");
   hits.slice(0, 4).forEach(t => fetchArt(t));
 }
+/* The medium changed while adding a title: use its status names, and keep the picked status if that medium has it. */
+function refreshStatuses(media){
+  const w = dlg.querySelector("#stWrap"), st = segVal("status"); if (!w) return;
+  w.innerHTML = statusSeg(media, st === "Caught Up" && !canCatchUp(media) ? "In Progress" : st);
+}
 function pickTitle(id){
   const t = S.titles.get(id); if (!t) return;
   found = t;
@@ -952,7 +967,7 @@ function pickTitle(id){
   if (segVal("media") !== media) {
     dlg.querySelectorAll('[data-seg="media"] button').forEach(b => b.setAttribute("aria-pressed", b.dataset.v === media));
     dlg.querySelector("#own").innerHTML = ownershipFields({}, media, segVal("status"));
-    dlg.querySelectorAll('[data-seg="status"] button').forEach(b => b.textContent = label(b.dataset.v, media));
+    refreshStatuses(media);
     refreshTags(media);
   }
   const set = (fid, val) => { const el = dlg.querySelector("#" + fid); if (el && val != null) el.value = val; };
@@ -980,7 +995,7 @@ function addDialog(prefill){
      <div id="found"></div>
     </div>
    </div>
-   <div><p class="lab">Status</p>${seg("status", S.set.statuses.map(s => [s, label(s, media)]), "Planned")}</div>
+   <div><p class="lab">Status</p><div id="stWrap">${statusSeg(media, "Planned")}</div></div>
    <div id="doneExtra" hidden>
     <p class="empty-note" style="margin:0 0 8px">Already done? Add what you remember. Every field here is optional.</p>
     <div id="finWrap">${whenField("af", "", "unknown")}</div>
@@ -1173,24 +1188,26 @@ function paintFinish(){
   b.textContent = !fin || !rate ? "Save" : scoreVal() != null || segVal("frec") || v("d-review") ? "Finish and rate" : "Finish";
 }
 function editDialog(e){
-  const t = titleOf(e), media = t["Media Type"], unit = t["Unit"] || S.set.units[media] || "", was = e["Status"] === "Finished", end = unit === "%" ? 100 : num(t["Total"]);
+  const t = titleOf(e), media = t["Media Type"], unit = t["Unit"] || S.set.units[media] || "", was = e["Status"] === "Finished", end = unit === "%" ? 100 : num(t["Total"]), game = media === "Video Game", hrs = inHours(e, t);
   const when = whenField("df", e["Finished"], e["Status"] === "In Progress" ? "today" : "unknown", {"Movie":"When did you watch it?","Anime":"When did you finish watching?","Book":"When did you finish reading?","Manga":"When did you finish reading?"}[media]);
   autoFrom = "";
   openDlg(`<form method="dialog">${dlgHead("Update: " + esc(t["Title"]), "Progress, status and details")}
   <div class="db">
-   <div><p class="lab">Status</p>${seg("status", S.set.statuses.map(s => [s, label(s, media)]), e["Status"])}</div>
+   <div><p class="lab">Status</p>${statusSeg(media, e["Status"])}</div>
    ${was ? "" : `<section class="fin" id="dfWrap" aria-labelledby="finHead" hidden>
     <div><h4 id="finHead">Finished! How was it?</h4><p class="empty-note" style="margin:4px 0 0">All optional. Leave it blank to rate it later.</p></div>
     ${scoreField(e["Rating"])}
     <div><p class="lab">Do you recommend it?</p>${seg("frec", [["Recommended","Recommended"],["Not Recommended","Not recommended"]], e["Recommended"], false, true)}</div>
     <label class="f">Your review<textarea id="d-review" placeholder="A few words, if you like">${esc(e["Review"])}</textarea></label>
     ${when}</section>`}
-   ${end ? `<input class="ph-only" id="d-slide" type="range" min="0" max="${esc(end)}" step="${end % 1 ? 0.1 : 1}" value="${esc(e["Progress"] ?? 0)}" aria-label="Progress">` : ""}
+   ${game ? `<div><p class="lab">Track progress by</p>${seg("punit", [["%","Percentage"],["hours","Hours played"]], hrs ? "hours" : "%")}</div>` : ""}
+   ${end ? `<input class="ph-only" id="d-slide" type="range" min="0" max="${esc(end)}" step="${end % 1 ? 0.1 : 1}" value="${esc(hrs ? 0 : e["Progress"] ?? 0)}" aria-label="Progress">` : ""}
    <div class="row2 prog">
-    <label class="f">Progress (${esc(unit === "%" ? "% complete" : unit)}${t["Total"] && unit !== "%" ? " of " + esc(t["Total"]) : ""})<input id="d-prog" inputmode="decimal" value="${esc(e["Progress"] ?? "")}"></label>
+    <label class="f"><span id="d-plab">Progress (${esc(unit === "%" ? "% complete" : unit)}${t["Total"] && unit !== "%" ? " of " + esc(t["Total"]) : ""})</span><input id="d-prog" inputmode="decimal" data-unit="${hrs ? "" : "%"}" value="${esc(e["Progress"] ?? "")}"></label>
     <label class="f">Up next (queue number)<input id="d-next" inputmode="numeric" value="${esc(e["Up Next"] ?? "")}"></label>
     <label class="f">Started<input id="d-start" type="date" value="${esc(String(e["Started"]).slice(0,10))}"></label>
    </div>
+   ${game ? `<p class="empty-note" id="d-hours" style="margin:-6px 0 0" hidden>${t["Hours (Main)"] ? `The main story takes about ${esc(t["Hours (Main)"])} hours. ` : ""}Set the status to Finished when you’re done.</p>` : ""}
    ${was ? `<div id="dfWrap">${when}</div>` : ""}
    ${more("Up next, start date, format, store, tags and notes", `${ownershipFields(e, media, e["Status"])}
    ${tagsField(list(e["Tags"]), media)}
@@ -1199,6 +1216,19 @@ function editDialog(e){
   </div>
   <div class="df"><button class="btn ghost" value="cancel">Cancel</button><button type="button" class="btn" id="saveEdit" data-id="${esc(e["Entry ID"])}" data-end="${esc(end ?? "")}">Save</button></div></form>`);
   if (!was) paintScore();
+  if (hrs) paintUnit("hours");
+}
+/* Percentage or hours. A percentage can't be turned into hours, so each keeps its own number until the window closes. */
+function paintUnit(unit){
+  const box = dlg.querySelector("#d-prog"), sl = dlg.querySelector("#d-slide"), hrs = unit === "hours";
+  if (box.dataset.unit === unit) return;
+  if (box.dataset.unit) [box.value, box.dataset.other] = [box.dataset.other || "", box.value];
+  box.dataset.unit = unit;
+  dlg.querySelector("#d-plab").textContent = hrs ? "Hours played" : "Progress (% complete)";
+  dlg.querySelector("#d-hours").hidden = !hrs;
+  dlg.querySelector("#saveEdit").dataset.end = hrs ? "" : 100;
+  if (sl) { sl.classList.toggle("ph-only", !hrs); sl.style.display = hrs ? "none" : ""; if (!hrs) sl.value = num(box.value) ?? 0; }
+  autoFinish(); paintFinish();
 }
 function applyRules(before, after, total){
   const p = after["Progress"];
@@ -1211,8 +1241,8 @@ function applyRules(before, after, total){
   return after;
 }
 async function saveEdit(e){
-  const t = titleOf(e), total = t["Unit"] === "%" ? 100 : t["Total"];
-  const after = applyRules(e, {"Status": segVal("status"), "Progress": num(v("d-prog")), "Up Next": num(v("d-next")), "Started": v("d-start"), "Finished": segVal("status") === "Finished" || (num(v("d-prog")) != null && num(v("d-prog")) >= (total || Infinity)) ? whenVal("df") : e["Finished"],
+  const t = titleOf(e), pu = t["Media Type"] === "Video Game" ? {"Progress Unit": segVal("punit") === "hours" ? "hours" : ""} : {}, total = endOf(pu, t);
+  const after = applyRules(e, {...pu, "Status": segVal("status"), "Progress": num(v("d-prog")), "Up Next": num(v("d-next")), "Started": v("d-start"), "Finished": segVal("status") === "Finished" || (num(v("d-prog")) != null && num(v("d-prog")) >= (total || Infinity)) ? whenVal("df") : e["Finished"],
     "Format": v("f-format"), "Access": v("f-access"), "Copy": v("f-copy"), "Store": v("f-store"), "Target Price": num(v("f-target")), "Priority": v("f-prio"),
     "Tags": tagsVal(), "Notes": v("d-notes"), ...(dlg.querySelector("#d-dlc") ? {"DLC & Expansions": v("d-dlc")} : {})}, total);
   const done = after["Status"] === "Finished" && e["Status"] !== "Finished";
@@ -1255,7 +1285,7 @@ async function saveReview(btn){
   let fields = {"Recommended": rec, "Rating": rating, "Review": v("r-text"), "Review Date": v("r-date") || today(), "Tags": tagsVal()};
   const finishing = dlg.querySelector("#r-fin").checked && e["Status"] !== "Finished";
   if (finishing) {
-    const t = titleOf(e), r = applyRules(e, {...e, "Status": "Finished"}, t["Unit"] === "%" ? 100 : t["Total"]);
+    const t = titleOf(e), r = applyRules(e, {...e, "Status": "Finished"}, endOf(e, t));
     fields = {...fields, "Status": "Finished", "Finished": r["Finished"], "Progress": r["Progress"]};
   }
   btn.disabled = true; btn.textContent = "Saving…";
@@ -1567,8 +1597,9 @@ document.addEventListener("click", ev => {
   if (sg && d.v !== undefined) {
     if (sg.hasAttribute("data-multi")) t.setAttribute("aria-pressed", t.getAttribute("aria-pressed") !== "true");
     else { const off = sg.hasAttribute("data-clear") && t.getAttribute("aria-pressed") === "true"; sg.querySelectorAll("button").forEach(b => b.setAttribute("aria-pressed", b === t && !off)); }
-    if (sg.dataset.seg === "media") { const own = dlg.querySelector("#own"); if (own) own.innerHTML = ownershipFields({}, d.v, segVal("status")); dlg.querySelectorAll('[data-seg="status"] button').forEach(b => b.textContent = label(b.dataset.v, d.v)); refreshTags(d.v); if (dlg.querySelector("#sugg")) showSugg(); }
+    if (sg.dataset.seg === "media") { const own = dlg.querySelector("#own"); if (own) own.innerHTML = ownershipFields({}, d.v, segVal("status")); refreshStatuses(d.v); refreshTags(d.v); if (dlg.querySelector("#sugg")) showSugg(); }
     if (sg.dataset.seg === "status" && dlg.querySelector("#own") && d.v === "Wishlist") { const a = dlg.querySelector("#f-access"); if (a && !a.value) a.value = "Not Owned"; }
+    if (sg.dataset.seg === "punit") paintUnit(d.v);
     if (sg.dataset.seg.endsWith("when")) showWhen(sg.dataset.seg.slice(0, -4));
     if (dlg.querySelector("#saveEdit")) { if (sg.dataset.seg === "status") autoFrom = ""; paintFinish(); }
     if (sg.dataset.seg === "status" && dlg.querySelector("#doneExtra")) { const x = dlg.querySelector("#doneExtra"); x.hidden = !(d.v === "Finished" || d.v === "Dropped"); dlg.querySelector("#finWrap").hidden = d.v !== "Finished"; }
