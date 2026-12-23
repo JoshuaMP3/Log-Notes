@@ -8,7 +8,7 @@ const ART_COL = "Log Notes Art ID";
 const MEDIA = [["All","Everything"],["Video Game","Games"],["Movie","Movies"],["Book","Books"],["Manga","Manga"],["Anime","Anime"]];
 const NOUN = {"Video Game":"game","Book":"book","Manga":"manga","Anime":"anime","Movie":"movie","All":"title"};
 const GROUPS = [["In Progress",["In Progress"]],["Planned",["Planned"]],["Wishlist",["Wishlist"]],["Coming Soon",["Coming Soon"]],
-  ["On Hold",["On Hold","Caught Up"],"On Hold & Caught Up"],["Finished",["Finished","Dropped"],"Finished & Dropped"]];
+  ["On Hold",["On Hold","Caught Up"],"On Hold & Caught Up"],["Finished",["Finished"]],["Dropped",["Dropped"]]];
 const FORMULAS = {
   Library: { "Title": '=IFERROR(VLOOKUP(INDIRECT("C"&ROW()),Titles!$A:$B,2,FALSE),"")' },
   Replays: { "Member": '=IFERROR(VLOOKUP(INDIRECT("B"&ROW()),Library!$A:$D,2,FALSE),"")',
