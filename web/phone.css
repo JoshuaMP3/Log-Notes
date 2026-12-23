@@ -87,10 +87,11 @@
  #v-library .ctl{width:100%}
  #v-library .ctl>label{flex:1}
  .ctl input{min-height:48px;font-size:16px;border-color:#AEB8C6;padding:0 14px}
- .ph-meds{display:grid!important;grid-template-columns:repeat(6,minmax(0,1fr));gap:5px;margin-top:10px}
+ .ph-meds{display:flex!important;gap:4px;margin-top:10px}
  #v-reviews .ph-meds{margin-top:16px}
- .ph-meds .m-All{display:none}
- .ph-meds button{min-height:46px;padding:0;border:0;border-radius:10px;font:600 14px var(--sans)}
+ .ph-meds .m-All{background:var(--paper);color:var(--ink);box-shadow:inset 0 0 0 1.5px var(--line)}
+ .ph-meds .m-All[aria-pressed=true]{background:var(--ink);color:var(--paper);box-shadow:none}
+ .ph-meds button{flex:1 1 auto;min-width:38px;min-height:46px;padding:0;border:0;border-radius:10px;font:600 13px var(--sans)}
  .ph-meds.one button{background:var(--tab);color:#46515F}
  .ph-meds.one button[aria-pressed=true]{border-radius:10px 10px 0 0;box-shadow:0 4px 0 var(--ink)}
  .ph-meds.one .m-Game[aria-pressed=true]{background:#77A3D8;color:#091726}
@@ -125,6 +126,16 @@
  .rv .side>.muted:not(.type){display:none}
  .rv .side .type{font:14px var(--sans)!important}
  .rv .bigstamp{position:absolute;right:0;top:46px;font-size:26px;padding:6px 10px 3px;box-shadow:none}
+ /* a score without words: one line */
+ .rv.brief{grid-template-columns:44px minmax(0,1fr) auto;gap:0 12px;padding:8px 0}
+ .rv.brief .pp{width:44px}
+ .rv.brief .pc{grid-row:auto}
+ .rv.brief>div:nth-child(2){display:block}
+ .rv.brief h2,.rv.brief .by{padding-right:0}
+ .rv.brief h2{font-size:17px}
+ .rv.brief .side{grid-column:auto;margin:0;flex-wrap:nowrap}
+ .rv.brief .side .type.muted{display:none}
+ .rv.brief .bigstamp{position:static;font-size:22px;padding:5px 9px 2px}
 
  /* goals */
  .goal-grid{gap:0;margin-top:20px}
@@ -239,6 +250,7 @@
 }
 @keyframes phrise{from{transform:translateY(100%)}}
 @media (max-width:350px){.tabs{grid-template-columns:repeat(2,minmax(0,1fr)) 74px repeat(2,minmax(0,1fr))!important;gap:3px!important;padding:0 4px!important}.tabs button,.tabs button[aria-selected=true]{font-size:14px!important}.btn.logit,.btn.logit:hover{width:74px!important;margin-left:-37px!important}.ph-lead,.ph-head{grid-template-columns:104px minmax(0,1fr)!important}}
-/* six media in one row get too tight on the narrowest phones */
-@media (max-width:379px){.ph-meds button,[data-seg=media] button,.mcounts span{font-size:13px!important}}
-@media (max-width:350px){.ph-meds,.mcounts,[data-seg=media]{grid-template-columns:repeat(3,minmax(0,1fr))!important}.ph-meds button,[data-seg=media] button,.mcounts span{font-size:14px!important}}
+/* the media in one row get too tight on narrow phones */
+@media (max-width:379px){.ph-meds{display:grid!important;grid-template-columns:repeat(4,minmax(0,1fr))}.ph-meds button,[data-seg=media] button,.mcounts span{font-size:13px!important}}
+@media (max-width:379px){.lib .ph.card,.ph.card{padding-left:8px;padding-right:6px;font-size:12px;letter-spacing:-.02em}}
+@media (max-width:350px){.mcounts,[data-seg=media]{grid-template-columns:repeat(3,minmax(0,1fr))!important}.ph-meds button,[data-seg=media] button,.mcounts span{font-size:14px!important}}
