@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Log Notes</title>
-<meta name="description" content="Log Notes: a log for the games, movies, books, manga and anime you play, watch and read.">
+<meta name="description" content="Log Notes: a log for the games, movies, TV shows, books, manga and anime you play, watch and read.">
 <meta name="theme-color" content="#E8EDF5">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' https: data: blob:; connect-src 'self' https://gzoeoeforgbeglzhianu.supabase.co wss://gzoeoeforgbeglzhianu.supabase.co; object-src 'none'; base-uri 'self'; form-action 'self'; upgrade-insecure-requests">
 <meta name="referrer" content="strict-origin-when-cross-origin">
@@ -69,6 +69,7 @@ h1,h2,h3{margin:0;color:var(--ink)}
 .m-All{background:var(--paper);color:var(--ink)}
 .m-Video.Game,.m-Game{background:#77A3D8;color:#091726}
 .m-Movie{background:#7964AE;color:#FFFFFF}
+.m-TV{background:#DE8F84;color:#091726}
 .m-Book{background:#A1CCDB;color:#091726}
 .m-Manga{background:#7DB88F;color:#091726}
 .m-Anime{background:#D1A255;color:#091726}
@@ -180,7 +181,7 @@ h1,h2,h3{margin:0;color:var(--ink)}
    <p id="authSwitch"></p>
   </header>
   <div id="authBody"><p class="muted" style="padding:40px 0">Opening Log Notes…</p></div>
-  <p class="foot">Movie details and posters from <a href="https://www.themoviedb.org" target="_blank" rel="noopener">TMDB</a>. This product uses the TMDB API but is not endorsed or certified by TMDB.</p>
+  <p class="foot">Movie and TV details and posters from <a href="https://www.themoviedb.org" target="_blank" rel="noopener">TMDB</a>. This product uses the TMDB API but is not endorsed or certified by TMDB.</p>
  </div>
 </div>
 <div class="shared" id="shared" hidden>
@@ -191,7 +192,7 @@ h1,h2,h3{margin:0;color:var(--ink)}
  </header>
  <main class="sheet" id="sharedBody"><p class="muted">Opening the log…</p></main>
  <section class="shared-ask"><p id="sharedAsk">Keep your own log of what you play, watch and read.</p><a class="btn act" href="./#signup">Start your own log</a></section>
- <p class="foot">Movie details and posters from <a href="https://www.themoviedb.org" target="_blank" rel="noopener">TMDB</a>. This product uses the TMDB API but is not endorsed or certified by TMDB. Game data from IGDB, anime and manga from AniList, books from Open Library.</p>
+ <p class="foot">Movie and TV details and posters from <a href="https://www.themoviedb.org" target="_blank" rel="noopener">TMDB</a>. This product uses the TMDB API but is not endorsed or certified by TMDB. Game data from IGDB, anime and manga from AniList, books from Open Library.</p>
 </div>
 <div class="wrap" id="app" hidden>
 <div class="guestbar" id="guestBar" role="status" hidden></div>
@@ -306,7 +307,7 @@ h1,h2,h3{margin:0;color:var(--ink)}
  <section id="v-profile" hidden></section>
  <section id="v-recap" hidden></section>
 </main>
-<p class="foot">Movie details and posters from <a href="https://www.themoviedb.org" target="_blank" rel="noopener">TMDB</a>. This product uses the TMDB API but is not endorsed or certified by TMDB. Game data from IGDB, anime and manga from AniList, books from Open Library.</p>
+<p class="foot">Movie and TV details and posters from <a href="https://www.themoviedb.org" target="_blank" rel="noopener">TMDB</a>. This product uses the TMDB API but is not endorsed or certified by TMDB. Game data from IGDB, anime and manga from AniList, books from Open Library.</p>
 </div>
 
 <style>
@@ -324,6 +325,7 @@ h1,h2,h3{margin:0;color:var(--ink)}
 .shelf .t{margin-top:10px;font-weight:600;font-size:16px;line-height:1.25}
 .shelf .by{font-size:13px;color:var(--muted);margin-top:2px}
 .shelf .st{display:flex;justify-content:space-between;align-items:center;gap:6px;margin-top:8px;font-size:13px;font-weight:600}
+.shelf .st.going.show{flex-wrap:wrap;gap:2px 6px}.shelf .st.going.show .type{text-align:left}
 .shelf .st .type{font-weight:400;color:var(--muted);font-size:13px;text-align:right}
 .ix{width:100%;border-collapse:collapse;font-size:15px;min-width:760px}
 .ix th{text-align:left;color:var(--muted);font-weight:500;font-size:14px;padding:0 10px 10px}
@@ -477,10 +479,11 @@ label.f{display:grid;gap:6px;font-size:14px;font-weight:600}
 .lab{font-size:14px;font-weight:600;margin:0 0 8px}
 .seg{display:flex;flex-wrap:wrap;gap:6px}
 .seg button{border:1px solid var(--line);background:var(--paper);color:var(--ink);border-radius:999px;min-height:38px;padding:0 14px;font:500 14px var(--sans)}
+[data-seg=season] button{min-width:44px;padding:0 10px}
 .seg button[aria-pressed=true]{background:var(--ink);border-color:var(--ink);color:var(--paper);font-weight:600}
 [data-seg=media] button{border-radius:8px;border-width:1.5px;font-weight:600}
-[data-seg=media] button[data-v="Video Game"]{border-color:#77A3D8}[data-seg=media] button[data-v=Movie]{border-color:#7964AE}[data-seg=media] button[data-v=Book]{border-color:#A1CCDB}[data-seg=media] button[data-v=Manga]{border-color:#7DB88F}[data-seg=media] button[data-v=Anime]{border-color:#D1A255}
-[data-seg=media] button[data-v="Video Game"][aria-pressed=true]{background:#77A3D8;color:#091726}[data-seg=media] button[data-v=Movie][aria-pressed=true]{background:#7964AE;color:#fff}[data-seg=media] button[data-v=Book][aria-pressed=true]{background:#A1CCDB;color:#091726}[data-seg=media] button[data-v=Manga][aria-pressed=true]{background:#7DB88F;color:#091726}[data-seg=media] button[data-v=Anime][aria-pressed=true]{background:#D1A255;color:#091726}
+[data-seg=media] button[data-v="Video Game"]{border-color:#77A3D8}[data-seg=media] button[data-v=Movie]{border-color:#7964AE}[data-seg=media] button[data-v="TV Series"]{border-color:#DE8F84}[data-seg=media] button[data-v=Book]{border-color:#A1CCDB}[data-seg=media] button[data-v=Manga]{border-color:#7DB88F}[data-seg=media] button[data-v=Anime]{border-color:#D1A255}
+[data-seg=media] button[data-v="Video Game"][aria-pressed=true]{background:#77A3D8;color:#091726}[data-seg=media] button[data-v=Movie][aria-pressed=true]{background:#7964AE;color:#fff}[data-seg=media] button[data-v="TV Series"][aria-pressed=true]{background:#DE8F84;color:#091726}[data-seg=media] button[data-v=Book][aria-pressed=true]{background:#A1CCDB;color:#091726}[data-seg=media] button[data-v=Manga][aria-pressed=true]{background:#7DB88F;color:#091726}[data-seg=media] button[data-v=Anime][aria-pressed=true]{background:#D1A255;color:#091726}
 [data-seg=tags] button[aria-pressed=true]{background:var(--atint);border-color:var(--accent);color:var(--ink)}
 .lpick{display:grid;grid-template-columns:112px minmax(0,1fr);gap:20px;align-items:start}
 .prev .pp{width:112px}.prev .ph{font-size:13px;padding:8px}.prev .ph small{font-size:11px}
@@ -684,12 +687,12 @@ dialog:has(.qlist)>form{display:flex;flex-direction:column;min-height:0}
 @media (max-width:700px){.prof{padding:28px 18px 32px}.plate-in{padding:22px 18px}.mono{width:76px;height:76px;font-size:40px}.tops{gap:14px}.tops .t{font-size:14px}}
 
 /* the log form: medium buttons fill the row */
-[data-seg=media]{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px}
+[data-seg=media]{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:8px}
 [data-seg=media] button{padding:0 6px}
 @media (max-width:520px){[data-seg=media] button{font-size:13px;padding:0 2px}}
 </style>
 <link rel="stylesheet" href="recap.css?v=1">
-<link rel="stylesheet" href="phone.css?v=7">
+<link rel="stylesheet" href="phone.css?v=8">
 <div class="note-ov" id="post" hidden>
  <div class="note-wrap">
   <div class="note-pg" id="notePg">
@@ -702,9 +705,9 @@ dialog:has(.qlist)>form{display:flex;flex-direction:column;min-height:0}
 </div>
 <script src="supabase.js"></script>
 <script src="config.js"></script>
-<script src="recap.js?v=1"></script>
-<script src="download.js?v=1"></script>
-<script src="import.js?v=1"></script>
-<script src="app.js?v=15"></script>
+<script src="recap.js?v=2"></script>
+<script src="download.js?v=2"></script>
+<script src="import.js?v=2"></script>
+<script src="app.js?v=16"></script>
 </body>
 </html>

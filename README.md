@@ -8,7 +8,7 @@ Log Notes is a notebook-style tracker for the games, movies, books, manga and an
 |---|---|
 | `supabase/migrations/` | The database, in the order it was built: tables, access rules, the catalog refresh setup and its schedule. |
 | `web/` | The website: one page (`index.html`) plus the Supabase library and its settings (`config.js`). No build step. |
-| `supabase/functions/refresh-catalog/` | The daily job that stocks the shared catalog with movies (TMDB) and games (IGDB). |
+| `supabase/functions/refresh-catalog/` | The daily job that stocks the shared catalog with movies and TV shows (TMDB) and games (IGDB), and checks shows for new episodes. |
 | `supabase/functions/lookup/` | Finds titles on TMDB, IGDB, AniList or Open Library while someone types in the Log It window (`suggest.ts`). Imports use it too, to match many titles at once (`batch.ts`). |
 
 ## The website
@@ -20,6 +20,7 @@ Log Notes is a notebook-style tracker for the games, movies, books, manga and an
 - **The yearly recap** opens on December 31, with a note on Home until the end of January. `recap.js` draws the card as one picture, so the saved or shared copy matches the page. Covers from sites that don't allow copying show on the page, but the saved picture uses the title instead.
 - **Light or dark** is chosen in the Settings window and kept in the browser (`look.js`). The dark colors are in `dark.css`. Use the color variables in new styles, so they work in both.
 - **Downloading a log** is in the Settings window on the profile. `download.js` makes a spreadsheet or a full backup in the browser. The backup's `version` number says what shape it has; raise it if that changes.
+- **TV shows** are one title each, however many seasons they have. `titles.seasons` holds how many episodes each season has (`[9, 10]`), `aired` how many are out, and `ended` whether the show is over. Someone's progress counts every episode since the first one, and the page turns it into "Season 2, Ep. 5 of 10". Reaching the newest episode of a show that's still running makes it Caught Up; only a show that has ended can be finished that way. When TMDB corrects how many episodes an old season has, `save_show()` in the database moves everyone's number along, so they stay on the same episode. Specials don't count. Anime is left out of TV searches because AniList has it, under Anime. A show added by hand has no seasons and works like any other title with a number of episodes.
 - **Bringing in a log** is in the same window. `import.js` reads a Goodreads, Letterboxd or MyAnimeList export, or a Log Notes backup, in the browser; the file is never uploaded. Only what's needed to find each title goes to the `lookup` function. What's already in the log is never changed. Letterboxd keeps scores, reviews and watch dates in separate files, so a finished movie that's already in the log gets only the parts still missing, whichever file comes first; Undo blanks those parts again. Every title an import adds carries its `import_id`, which is how Undo removes it, and `imported_at`, which keeps it out of Latest in the log and backlog goals. Guests need an account first, because they can't add titles to the catalog.
 - **What's next?** on Home asks how much time someone has and what they're in the mood for, then deals a card: titles to carry on with, titles from Up next, and one or two they haven't logged. `fitsTime()` in `app.js` says what fits an evening, a weekend or longer. `freshPicks()` finds the new ones in the shared catalog, by series, maker and genres of the titles this person liked. The order of Up next is saved by the `save_queue()` database function.
 - **Sharing a log**: `?log=name` shows someone's public log, read only and without logging in. It comes from the `shared_log()` database function, which leaves out goals, target prices, stores and copies, and includes notes only if the person allows it. A private log and a name nobody uses give the same answer. To show something new on that page, add it to the function.
@@ -52,7 +53,7 @@ Row-level security is on for every table. Anyone can read the catalog. People ca
 
 Two jobs run on Supabase Cron:
 
-- **10:17 UTC, refresh-catalog:** adds up to 40 movies from TMDB and up to 100 games from IGDB, moving further down the popular lists each day and skipping titles already in the catalog. It also re-checks release dates for titles that aren't out yet.
+- **10:17 UTC, refresh-catalog:** adds up to 40 movies and 40 TV shows from TMDB and up to 100 games from IGDB, moving further down the popular lists each day and skipping titles already in the catalog. It then asks TMDB about up to 120 shows, starting with the running ones that are in someone's log, and saves how many episodes each has now. It also re-checks release dates for titles that aren't out yet.
 - **10:47 UTC, release rules:** Planned or Wishlist titles with a future release date move to Coming Soon. On release day, Coming Soon moves to Planned if owned, otherwise Wishlist.
 
 Only the scheduler can start the refresh: it sends a token kept in Supabase Vault.

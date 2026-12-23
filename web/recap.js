@@ -5,7 +5,7 @@ window.LNRecap = (() => {
   const SANS = '"Familjen Grotesk",system-ui,sans-serif', TYPE = '"Courier Prime",ui-monospace,Menlo,monospace';
   const INK = "#091726", MUTED = "#5B6775", LINE = "#CFD5DE", PAPER = "#F1F6FD", ACCENT = "#7964AE", TINT = "#E9E4F4";
   /* Darker than the medium's tab color, so thin pen strokes stay readable on paper. */
-  const PEN = {"Video Game": "#3F6DA5", "Movie": "#7964AE", "Book": "#3F8197", "Manga": "#3E8455", "Anime": "#A06F14"};
+  const PEN = {"Video Game": "#3F6DA5", "Movie": "#7964AE", "TV Series": "#B0503F", "Book": "#3F8197", "Manga": "#3E8455", "Anime": "#A06F14"};
 
   /* A cover other sites won't let us copy can still be shown, but it can't be part of a saved picture. */
   const load = (src, cors) => new Promise(done => {
