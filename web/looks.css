@@ -1,6 +1,6 @@
 /* Log Notes materials: Cloth, Paper and Print. look.js puts data-look on the page; without it, none of this applies.
    The textures are see-through pictures laid over a color, so one file works for every color and in the dark. */
-[data-look]{--grain:url(textures/paper.webp);--weave:url(textures/cloth.webp);--specks:url(textures/print.webp);--tex:var(--grain);--back:var(--desk);--page:#F5F8FD;--ribbon:#C04F46}
+[data-look]{--grain:url(textures/paper.webp);--weave:url(textures/cloth.webp);--specks:url(textures/print.webp);--tex:var(--grain);--back:var(--desk);--page:#F5F8FD}
 [data-look]:not([data-theme=dark]){--paper:var(--page)}
 html[data-look],[data-look] body{background:var(--tex) 0 0/256px,var(--back)}
 [data-look] body{background:none}
@@ -8,7 +8,6 @@ html[data-look],[data-look] body{background:var(--tex) 0 0/256px,var(--back)}
 
 /* the ribbon: it swings a little when progress moves it */
 [data-look] .rib{transition:height .7s cubic-bezier(.3,1.5,.5,1),transform .3s}
-[data-look] .rib.hold{--ribbon:#76859A}
 
 /* page headings are the same size in all three */
 [data-look] .home-in>.h1{font-size:60px!important}
@@ -38,7 +37,6 @@ html[data-look],[data-look] body{background:var(--tex) 0 0/256px,var(--back)}
 [data-look=paper] .sidetabs button[aria-pressed=true]{box-shadow:inset 3px 0 0 var(--ink),0 1px 2px rgba(9,23,38,.3)}
 [data-look=paper] :is(.yearcard,.scorecard){background-color:#E3EAF4;background-image:var(--grain);box-shadow:inset 0 2px 3px rgba(9,23,38,.2),inset 0 -1px 0 #fff}
 [data-look=paper] :is(.home-in>.h1,.pad .h1,.dmain h1){color:#1B2C42;text-shadow:0 1.5px 0 #fff,0 -1px 0 rgba(9,23,38,.55)}
-[data-look=paper] .rib i{background:linear-gradient(90deg,rgba(60,8,8,.2),rgba(255,255,255,.16) 32%,transparent 60%,rgba(60,8,8,.22)),var(--ribbon)}
 [data-look=paper] :is(.dnav .type,.dtop .btn.plain){color:var(--ink)}
 /* at night */
 [data-look=paper][data-theme=dark]{--squeeze:saturate(1.8) contrast(.5) brightness(.42)}
@@ -60,8 +58,8 @@ html[data-look],[data-look] body{background:var(--tex) 0 0/256px,var(--back)}
 [data-look=cloth] #app :is(.sync,.foot,.foot a),[data-look=cloth] :is(.dnav .type,.dtop .btn.plain){color:#fff}
 [data-look=cloth] .dnav .sq{border-color:transparent}
 [data-look=cloth] .foot{position:relative;z-index:1;margin-top:34px}
-[data-look=cloth] .rib{filter:drop-shadow(2px 3px 2px rgba(5,8,30,.42))}
-[data-look=cloth] .rib i{background:linear-gradient(90deg,rgba(60,8,8,.35),rgba(255,255,255,.28) 32%,rgba(255,255,255,0) 55%,rgba(60,8,8,.38)),repeating-linear-gradient(0deg,rgba(255,255,255,.13) 0 1px,transparent 1px 3px),var(--ribbon)}
+[data-look=cloth] .rib{filter:drop-shadow(0 0 1px rgba(255,255,255,.8)) drop-shadow(2px 4px 3px rgba(5,8,30,.6))}
+[data-look=cloth] .rib i{background:var(--fold),repeating-linear-gradient(0deg,rgba(255,255,255,.13) 0 1px,transparent 1px 3px),var(--ribbon)}
 @media (min-width:901px){
  /* the medium tabs are tucked under the page */
  [data-look=cloth] #main{z-index:0}
@@ -126,7 +124,7 @@ html[data-look],[data-look] body{background:var(--tex) 0 0/256px,var(--back)}
 [data-look=print] .shelf{gap:40px 34px}
 [data-look=print] .shelf .t{margin-top:20px}
 [data-look=print] .dposter .tagrow{margin-top:30px!important}
-[data-look=print] .rib{filter:none}
+[data-look=print] .rib{--fold:linear-gradient(90deg,rgba(9,23,38,.4) 1px,transparent 1px calc(100% - 1px),rgba(9,23,38,.4) calc(100% - 1px));filter:drop-shadow(0 0 1px #fff) drop-shadow(2px 2px 0 rgba(9,23,38,.5))}
 [data-look=print] .rib i{background:var(--specks) 0 0/256px,var(--ribbon)}
 [data-look=print] .home-side{border:0;background:var(--desk);border-radius:0 4px 4px 0}
 [data-look=print] .yearcard{background:var(--specks) 0 0/256px,#6A549F;color:#fff;border-radius:4px}
