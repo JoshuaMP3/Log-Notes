@@ -109,7 +109,7 @@ function buildSet(kv){
   const tags = kv.tags || [], units = {}, labels = {};
   (kv.media_types || []).forEach(x => { units[x.media_type] = x.unit; });
   Object.entries(kv.status_labels || {}).forEach(([m, o]) => Object.entries(o || {}).forEach(([st, l]) => { (labels[st] = labels[st] || {})[m] = l; }));
-  return { statuses: kv.statuses || [], members: [], tags: tags.map(t => t.tag), replayStatus: kv.replay_statuses || [], priority: kv.priorities || [],
+  return { statuses: kv.statuses || [], members: [], tags: tags.map(t => t.tag), replayStatus: kv.replay_statuses || [],
     access: kv.access || [], copy: kv.copy || [], store: kv.stores || [], partTypes: kv.part_types || [], units, defTotal: kv.default_total || {},
     formats: kv.formats || {}, labels, tagFor: Object.fromEntries(tags.map(t => [t.tag, t.for && t.for.length ? t.for : ["All"]])) };
 }
@@ -312,8 +312,8 @@ function lengthText(t){
 }
 function deckFor(e, t){
   const st = e["Status"], name = NOUN[t["Media Type"]] || "title";
-  if (st === "In Progress") { const p = progressText(e, t); return p === "—" ? "In progress." : `At ${p}${e["Started"] ? ", since " + fmtDate(e["Started"]) : ""}.`; }
-  if (st === "Planned") return `On the shelf${e["Priority"] ? ", " + e["Priority"].toLowerCase() + " priority" : ""}${e["Up Next"] ? ", number " + (queueOf(mineAll()).findIndex(x => x["Entry ID"] === e["Entry ID"]) + 1 || e["Up Next"]) + " in the queue" : ""}.`;
+  if (st === "In Progress") { const p = progressText(e, t); return p === "—" ? "In progress." : `At ${p}.`; }
+  if (st === "Planned") return `On the shelf${e["Up Next"] ? ", number " + (queueOf(mineAll()).findIndex(x => x["Entry ID"] === e["Entry ID"]) + 1 || e["Up Next"]) + " in the queue" : ""}.`;
   if (st === "Wishlist") return `On the wishlist${e["Store"] ? ", to buy from " + e["Store"] : ""}.`;
   if (st === "Coming Soon") { const d = daysUntil(t["Release Date"]); return t["Release Date"] && t["Release Date"] !== "TBA" ? `Out ${fmtDate(t["Release Date"])}${d != null && d >= 0 ? ", in " + d + (d === 1 ? " day" : " days") : ""}.` : "Release date to be announced."; }
   if (st === "On Hold") { const p = progressText(e, t); return p === "—" ? "On hold." : `Paused at ${p}.`; }
@@ -351,7 +351,6 @@ function renderHeader(){
   pb.setAttribute("aria-label", S.me ? "Your profile" : S.canWrite === false ? "About this page" : "Start your log"); pb.title = pb.getAttribute("aria-label");
   if (S.view === "profile" && S.me) pb.setAttribute("aria-current", "page"); else pb.removeAttribute("aria-current");
   $("addBtn").hidden = !canEdit();
-  $("libCount").textContent = mineAll().length || "";
   ["home","library","reviews","goals"].forEach(k => $("t-" + k).setAttribute("aria-selected", S.view === k || (k === "goals" && S.view === "recap")));
   ["home","library","reviews","goals","profile","recap"].forEach(k => { $("v-" + k).hidden = S.view !== k; });
   $("main").classList.toggle("first", S.view === "home");
@@ -458,7 +457,7 @@ function renderHome(){
   </div></div>
   <aside class="home-side">
    <div><div class="next-h"><h2 class="sec">Up next</h2>${canEdit() ? `<button class="btn act" id="nextBtn">What’s next?</button>` : ""}</div>
-    ${canEdit() && next.length > 1 ? `<p class="next-n">Want a different order? <button class="lnk" id="queueBtn">Change priority in your queue</button>.</p>` : ""}
+    ${canEdit() && next.length > 1 ? `<p class="next-n">Want a different order? <button class="lnk" id="queueBtn">Drag titles in your queue</button>.</p>` : ""}
     ${next.length ? `<div class="ph-only ph-next" data-row-key="next">${next.slice(0, 3).map(e => `<button class="pc" data-open="${esc(e["Entry ID"])}" aria-label="Open ${esc(titleOf(e)["Title"])}">${coverBox(titleOf(e))}</button>`).join("")}</div>` : ""}${next.length ? `<ol class="queue">${next.slice(0, 5).map((e, i) => { const t = titleOf(e); return `<li><span class="no">${i + 1}</span><button data-open="${esc(e["Entry ID"])}" data-row-key="next" aria-label="${esc(t["Title"])}"><span class="th" data-thumb-of="${esc(t["Title ID"])}">${thumbHTML(t)}</span><span><b>${esc(t["Title"])}</b><small>${esc(kindOf(t))}</small></span></button></li>`; }).join("")}</ol>` : `<p class="empty">Your queue is empty.</p>`}
    </div>
    <div class="yearcard"><h2 style="font-size:18px">This year</h2>
@@ -496,7 +495,7 @@ function shelfMeta(e, t){
 function renderLibrary(){
   const all = mine(), rows = libRows(); setCtx(rows);
   const counts = k => all.filter(e => inGroup(e, k)).length;
-  const chips = [["All",[],"All"]].concat(GROUPS).map(g => `<button class="chip" data-filter="${esc(g[0])}" aria-pressed="${S.filter === g[0]}">${esc(g[0] === "All" ? "All" : groupLabel(g, S.media))}<span class="n">${counts(g[0])}</span></button>`).join("");
+  const chips = [["All",[],"All"]].concat(GROUPS).map(g => `<button class="chip" data-filter="${esc(g[0])}" aria-pressed="${S.filter === g[0]}">${esc(g[0] === "All" ? "All" : groupLabel(g, S.media))}${g[0] === "All" ? "" : `<span class="n">${counts(g[0])}</span>`}</button>`).join("");
   let body;
   if (!rows.length) body = `<p class="empty">${S.loaded ? (S.q ? "No titles match that search." : all.length ? "No titles with this status yet." : "Nothing logged yet.") : "Reading your log…"}</p>`;
   else if (S.mode === "grid" || phone.matches) body = `<div class="shelf">${rows.map(e => { const t = titleOf(e), pct = (e["Status"] === "In Progress" || e["Status"] === "On Hold") ? progressPct(e, t) : null;
@@ -526,7 +525,7 @@ function reviewHTML(e){
     ${e["Recommended"] === "Recommended" ? `<span class="badge b-good">Recommended</span>` : e["Recommended"] ? `<span class="badge b-plain">Not recommended</span>` : ""}
     ${e["Review Date"] ? `<span class="type muted" style="font-size:13px">${esc(/^\d{4}$/.test(e["Review Date"]) ? e["Review Date"] : fmtDate(e["Review Date"]))}</span>` : ""}
     ${runs.length || (ns && ns.from !== "Original") ? `<button class="lnk" data-hist="${esc(e["Entry ID"])}">Score history</button>` : ""}
-    ${canEdit() ? `<button class="lnk" data-review="${esc(e["Entry ID"])}">Edit review</button><button class="lnk del" data-delreview="${esc(e["Entry ID"])}" aria-label="Delete review of ${esc(t["Title"])}">${TRASH}Delete review</button>` : ""}</div></article>`;
+    ${canEdit() ? `<button class="lnk" data-review="${esc(e["Entry ID"])}" aria-label="Edit review of ${esc(t["Title"])}">Edit review</button>` : ""}</div></article>`;
 }
 function renderReviews(){
   const all = mine().filter(e => e["Recommended"] || e["Review"] || e["Rating"] != null || runsOf(e).some(r => r["Updated Rating"] != null))
@@ -534,12 +533,12 @@ function renderReviews(){
   setCtx(all);
   const scores = all.map(newestScore).filter(Boolean).map(s => s.score);
   const avg = scores.length ? (scores.reduce((a, b) => a + b, 0) / scores.length).toFixed(1) : "—";
-  const rec = all.filter(e => e["Recommended"] === "Recommended").length, recd = all.filter(e => e["Recommended"]).length;
+  const rec = all.filter(e => e["Recommended"] === "Recommended").length, verdict = rec === all.length ? (rec === 1 ? "recommended" : "all recommended") : `${rec || "none"} recommended`;
   const dist = Array.from({length: 10}, (_, i) => scores.filter(s => Math.round(s) === i + 1).length), dmax = Math.max(1, ...dist);
   const byM = {}; all.forEach(e => { const ns = newestScore(e); if (!ns) return; const m = titleOf(e)["Media Type"]; (byM[m] = byM[m] || []).push(ns.score); });
   const waiting = mine().filter(e => (e["Status"] === "Finished" || e["Status"] === "Dropped") && !e["Recommended"] && !e["Review"] && e["Rating"] == null);
   $("v-reviews").innerHTML = `<div class="pad"><div class="rv-grid"><div>
-   <div class="headrow"><div><h1 class="h1">Reviews</h1><p class="lede">${all.length ? `${plural(all.length, "review")}${recd ? `, ${rec === recd ? (recd === 1 ? "recommended" : "all recommended") : rec + " of " + recd + " recommended"}` : ""}. Newest first.` : "No reviews yet."}</p></div>
+   <div class="headrow"><div><h1 class="h1">Reviews</h1><p class="lede">${all.length ? `${plural(all.length, "review")}${all.some(e => e["Recommended"]) ? ", " + verdict : ""}. Newest first.` : "No reviews yet."}</p></div>
     ${canEdit() ? `<button class="btn act" id="writeBtn">Write a review</button>` : ""}</div>
    ${mediaRow()}${waiting.length && canEdit() ? `<div class="waiting"><b>Waiting for a review:</b>${waiting.slice(0, 6).map(e => `<button data-review="${esc(e["Entry ID"])}">${esc(titleOf(e)["Title"])}</button>`).join("")}</div>` : ""}
    <div style="margin-top:26px">${all.length ? all.map(reviewHTML).join("") : `<p class="empty">${canEdit() ? "Finish something, or use Write a review, and it shows up here." : "Nothing reviewed here yet."}</p>`}</div></div>
@@ -582,7 +581,7 @@ function goalCard(g){
     const items = names.map(nm => { const e = s.mineE.find(x => simple(titleOf(x)["Title"]) === simple(nm)); const t = e && titleOf(e); const ok = e && e["Status"] === "Finished";
       return `<li class="${ok ? "done" : ""}"><span class="bx">[${ok ? "x" : "&nbsp;"}]</span><span class="nm">${e ? `<button class="lnk" style="color:inherit;font-weight:500;min-height:0;text-align:left" data-open="${esc(e["Entry ID"])}">${esc(t["Title"])}</button>` : esc(nm)}</span><span class="note">${ok ? (dateOnly(e["Finished"]) ? "done " + esc(shortDate(e["Finished"])) : "done") : e ? esc(progressText(e, t) === "—" ? label(e["Status"], t["Media Type"]) : progressText(e, t)) : "not logged"}</span></li>`; });
     title = title || `Finish ${plural(names.length, "picked title")}`; sub = `Challenge, by Dec 31, ${s.yr}`;
-    body = names.length ? `<ul class="checks">${items.join("")}</ul>` : `<p class="muted" style="margin:0">Add titles to this goal’s Details on the Goals tab, separated by semicolons.</p>`;
+    body = names.length ? `<ul class="checks">${items.join("")}</ul>` : `<p class="muted" style="margin:0">No titles in this goal yet. Choose Edit goal to add them.</p>`;
   } else if (type === "Variety") {
     const byMedia = String(g["Details"] || "").toLowerCase().includes("media");
     const got = [...new Set(s.done.flatMap(e => byMedia ? [mediaName(titleOf(e)["Media Type"])] : list(titleOf(e)["Genres"])))];
@@ -593,7 +592,7 @@ function goalCard(g){
   } else { title = title || type || "Goal"; body = `<p class="muted" style="margin:0">${esc(g["Progress"] || "")}</p>`; }
   return `<article class="goal"><div class="gh"><div><h2>${esc(title)}</h2><p class="sub">${esc(sub)}</p></div>
    <div class="right">${pace ? `<span class="badge ${paceClass(pace)}">${esc(pace)}</span>` : ""}</div></div>${body}
-   ${canEdit() ? `<div class="gfoot"><button class="lnk del" data-delgoal="${esc(g["Goal ID"])}" data-name="${esc(title)}" aria-label="Delete goal: ${esc(title)}">${TRASH}Delete goal</button></div>` : ""}</article>`;
+   ${canEdit() ? `<div class="gfoot"><button class="lnk" data-editgoal="${esc(g["Goal ID"])}" aria-label="Edit goal: ${esc(title)}">Edit goal</button></div>` : ""}</article>`;
 }
 function renderGoals(){
   const yrNow = thisYear(), goals = (S.goals || []).filter(g => g["Member"] === S.viewing);
@@ -846,6 +845,7 @@ function goalBrief(g){
   return {title, n, t, pct, note, color: pct >= 100 || /^on pace/i.test(g["Pace"] || "") ? "var(--good)" : "var(--primary)"};
 }
 const sinceText = (prof, all) => { const d = [prof["Since"], ...all.map(e => dateOnly(e["Added"]))].filter(Boolean).sort()[0]; return d ? "Keeping notes since " + new Date(d + "T12:00").toLocaleDateString(undefined, {month:"long", year:"numeric"}) + "." : "No notes yet."; };
+const NOTES_SHOWN = 5;   // on the profile, until "Show all" is chosen
 function renderProfile(){
   const who = S.viewing, all = mineAll(), me = who === S.me && canEdit();
   const prof = (S.profiles || []).find(p => p["Member"] === who) || {};
@@ -857,10 +857,8 @@ function renderProfile(){
     return {name, col, best};
   });
   const rot = [-2, 1.5, -1];
-  const reviews = all.filter(e => e["Review"] || e["Rating"] != null).sort((a, b) => String(b["Review Date"] || "").localeCompare(String(a["Review Date"] || "")));
-  const last = reviews[0], ev = logEvents(all).slice(0, 6);
-  const scored = all.map(scoreOf).filter(x => x != null), avg = scored.length ? (scored.reduce((a, b) => a + b, 0) / scored.length).toFixed(1) : "";
-  const yr = thisYear(), goals = (S.goals || []).filter(g => g["Member"] === who && String(g["Year"]) === yr);
+  const reviews = all.filter(e => e["Review"] || e["Rating"] != null);
+  const notes = all.filter(e => e["Notes"]).sort((a, b) => String(b["Updated"] || "").localeCompare(String(a["Updated"] || ""))), few = S.allNotes ? notes : notes.slice(0, NOTES_SHOWN);
   const others = (S.set ? S.set.members : []).filter(m => m !== who);
   setCtx(tops.filter(x => x.best).map(x => x.best));
   $("v-profile").innerHTML = `<div class="prof">
@@ -878,23 +876,15 @@ function renderProfile(){
     <p style="margin:4px 0 0;font-size:15px;color:var(--muted)">${me ? "Your" : esc(who) + "’s"} highest score on each shelf.</p>
     <div class="tops" data-row-key="tops">${tops.map((x, i) => { const e = x.best, t = e && titleOf(e), m = t && t["Media Type"];
       return `<div style="min-width:0"><p class="grp"><i style="background:${x.col}" aria-hidden="true"></i>${esc(x.name)}</p>${e ? `<button class="pc" data-open="${esc(e["Entry ID"])}"><span class="tilt" style="transform:rotate(${rot[i]}deg)">${coverBox(t)}<i class="tape" aria-hidden="true" style="background:${TAPE[m] || "rgba(207,213,222,.9)"};transform:rotate(${[-6, 5, -4][i]}deg)"></i></span><span class="t">${esc(t["Title"])}</span><span class="row"><span>${esc(MKEY[m] || m)}</span>${stamp(scoreOf(e))}</span></button>` : `<div class="none">Nothing rated yet</div>`}</div>`; }).join("")}</div>
-    ${last ? (() => { const t = titleOf(last), sc = scoreOf(last); return `<div class="phd" style="margin-top:52px"><h2>Latest review</h2><button class="lnk" data-tab="reviews">All ${plural(reviews.length, "review")}</button></div>
-    <article class="prev-rv"><button class="pc" data-open="${esc(last["Entry ID"])}" aria-label="Open ${esc(t["Title"])}">${coverBox(t)}</button>
-     <div style="min-width:0"><h3><button data-open="${esc(last["Entry ID"])}">${esc(t["Title"])}</button></h3><p class="muted" style="margin:4px 0 0;font-size:14px">${esc([MKEY[t["Media Type"]] || t["Media Type"], t["Creator"], t["Year"]].filter(Boolean).join(", "))}</p>${last["Review"] ? `<p class="q">${esc(last["Review"])}</p>` : ""}</div>
-     <div style="text-align:right">${sc != null ? `<span class="bs" aria-label="${esc(sc)} out of 10">${esc(sc)}/10</span>` : last["Recommended"] ? `<span class="badge b-good">${esc(last["Recommended"])}</span>` : ""}<div class="type muted" style="font-size:13px;margin-top:10px">${esc(shortDate(last["Review Date"]))}</div></div></article>`; })() : ""}
-    <h2 style="font-size:24px;font-weight:700;margin:52px 0 0">Recent notes</h2>
-    ${ev.length ? `<ol class="pnotes" aria-label="Recent notes">${ev.map(x => `<li><span class="d">${esc(shortDate(x.d))}</span><span class="e">${esc(x.text)} <button data-open="${esc(x.e["Entry ID"])}">${esc(titleOf(x.e)["Title"])}</button></span>${x.score != null ? stamp(x.score) : "<span></span>"}</li>`).join("")}</ol>` : `<p class="empty">Nothing logged yet.</p>`}
+    <h2 style="font-size:24px;font-weight:700;margin:52px 0 0">${me ? "Your notes" : "Notes"}</h2>
+    ${notes.length ? `<ul class="pnotes">${few.map(e => { const t = titleOf(e); return `<li><button class="pc" data-open="${esc(e["Entry ID"])}" aria-label="Open ${esc(t["Title"])}">${coverBox(t)}</button><div><h3><button data-open="${esc(e["Entry ID"])}">${esc(t["Title"])}</button></h3><p>${esc(e["Notes"])}</p></div></li>`; }).join("")}</ul>${few.length < notes.length ? `<button class="lnk" id="allNotes">Show all ${notes.length} notes</button>` : ""}` : `<p class="empty">No notes yet.${me ? " To add one, open a title and choose Update progress." : ""}</p>`}
    </div>
    <aside class="pside">
     <section class="nums"><h2>By the numbers</h2><dl>
      <div><dt>Titles</dt><dd>${all.length}</dd></div>
      <div><dt>Finished</dt><dd>${all.filter(e => e["Status"] === "Finished").length}</dd></div>
      <div><dt>In progress</dt><dd>${all.filter(e => e["Status"] === "In Progress").length}</dd></div>
-     <div><dt>Reviews</dt><dd>${reviews.length}</dd></div>
-     <div><dt>Average score</dt><dd style="color:var(--accent)">${avg || "none yet"}</dd></div></dl></section>
-    <section><h2>Goals</h2>
-     ${goals.length ? goals.map(g => { const b = goalBrief(g); return `<div class="pgoal"><div class="h"><span>${esc(b.title)}</span><span>${b.n}/${b.t}</span></div><div class="bar" aria-hidden="true"><i style="width:${b.pct}%;background:${b.color}"></i></div><p>${esc(b.note)}</p></div>`; }).join("") : `<p class="empty">No goals for ${yr}.${me ? ` <button class="lnk" data-tab="goals">Set one</button>` : ""}</p>`}
-</section>
+     <div><dt>Reviews</dt><dd>${reviews.length}</dd></div></dl></section>
     ${false ? `<section class="others"><h2>Also keeping notes here</h2>${others.map(m => `<button data-prof="${esc(m)}"><span class="av" aria-hidden="true">${esc(m.charAt(0).toUpperCase())}</span><span><b>${esc(m)}</b><small>Open ${m === S.me ? "your" : "their"} notebook</small></span></button>`).join("")}</section>` : ""}
    </aside>
   </div></div>`;
@@ -937,8 +927,8 @@ function render(){
 /* ---------- forms ---------- */
 const dlg = $("dlg");
 const openDlg = h => { ["role", "aria-labelledby", "aria-describedby"].forEach(a => dlg.removeAttribute(a)); dlg.classList.remove("tall"); dlg.innerHTML = h; if (!dlg.open) { dlg.classList.remove("pulled"); dlg.showModal(); routeDlg(); } };
-/* On a phone the less-used fields of a long form start folded away. Elsewhere they are always open. */
-const more = (what, inner) => `<details class="more" ${phone.matches ? "" : "open"}><summary>${esc(what)}</summary><div class="more-in">${inner}</div></details>`;
+/* The less-used fields of a long form start folded away: on every screen in Log It, and only on a phone when updating a title. */
+const more = (what, inner, always) => `<details class="more${always ? " always" : ""}" ${always || phone.matches ? "" : "open"}><summary>${esc(what)}</summary><div class="more-in">${inner}</div></details>`;
 const closeDlg = () => { if (dlg.open) dlg.close(); };
 /* The Log It and What’s next windows pull out of their buttons like an index card, and tuck back in when they close. */
 const cardVars = (el, b, r) => { el.style.setProperty("--dx", (b.left + b.width / 2 - (r.left + r.width / 2)) + "px"); el.style.setProperty("--dy", (b.top + b.height / 2 - r.top) + "px"); };
@@ -1018,7 +1008,6 @@ function ownershipFields(e, media, status){
     <label class="f">Copy<select id="f-copy">${opt(S.set.copy, e["Copy"] || "")}</select></label>
     <label class="f">Store<input id="f-store" list="storeList" value="${esc(e["Store"] || "")}"><datalist id="storeList">${S.set.store.map(s => `<option value="${esc(s)}">`).join("")}</datalist></label>
     <label class="f">Target price (private)<input id="f-target" inputmode="decimal" value="${esc(e["Target Price"] ?? "")}"></label>
-    <label class="f">Priority<select id="f-prio">${opt(S.set.priority, e["Priority"] || "", "None")}</select></label>
   </div>`;
 }
 
@@ -1236,8 +1225,8 @@ function addDialog(prefill){
    </div>
    ${more("Format, store, tags and notes", `<div id="own">${ownershipFields({}, media, "Planned")}</div>
    ${tagsField([], media)}
-   <label class="f">Your notes<textarea id="a-notes"></textarea></label>`)}
-   <details id="titleMore"><summary class="lab" style="cursor:pointer">Title details (filled in when you pick a match)</summary><div class="row2" style="margin-top:10px">
+   <label class="f">Your notes<textarea id="a-notes"></textarea></label>`, true)}
+   <details id="titleMore"><summary>Title details (filled in when you pick a match)</summary><div class="row2" style="margin-top:10px">
     <label class="f">Creator<input id="a-creator"></label><label class="f">Year<input id="a-year" inputmode="numeric"></label>
     <label class="f">Release date<input id="a-release" placeholder="YYYY-MM-DD or TBA"></label><label class="f">Genres<input id="a-genres" placeholder="RPG, Adventure"></label>
     <label class="f">Series<input id="a-series"></label><label class="f">Series order<input id="a-order" inputmode="decimal"></label>
@@ -1333,7 +1322,7 @@ async function saveAdd(){
   if (ex && S.entries.some(e => e["Member"] === S.me && e["Title ID"] === ex["Title ID"])) return toast(`“${ex["Title"]}” is already in your library.`);
   const titleId = ex ? ex["Title ID"] : rid("", 16);
   const entry = {"Entry ID": rid("e-", 6), "Member": S.me, "Title ID": titleId, "Format": v("f-format"), "Access": v("f-access"), "Copy": v("f-copy"),
-    "Store": v("f-store"), "Target Price": num(v("f-target")), "Status": status, "Priority": v("f-prio"), "Tags": tagsVal(), "Notes": v("a-notes"),
+    "Store": v("f-store"), "Target Price": num(v("f-target")), "Status": status, "Tags": tagsVal(), "Notes": v("a-notes"),
     "Added": new Date().toISOString(), "Started": status === "In Progress" ? today() : ""};
   if (status === "Finished" || status === "Dropped") {
     const rating = num(v("a-rating"));
@@ -1422,12 +1411,11 @@ function editDialog(e, finishing){
    ${end ? `<input class="ph-only" id="d-slide" type="range" min="0" max="${esc(end)}" step="${end % 1 ? 0.1 : 1}" value="${esc(hrs ? 0 : e["Progress"] ?? 0)}" aria-label="Progress">` : ""}
    <div class="row2 prog">
     <label class="f"><span id="d-plab">Progress (${esc(unit === "%" ? "percent complete" : unit)}${t["Total"] && unit !== "%" ? " of " + esc(t["Total"]) : ""})</span><input id="d-prog" inputmode="decimal" data-unit="${hrs ? "" : "%"}" value="${esc(e["Progress"] ?? "")}"></label>
-    <label class="f">Up next (queue number)<input id="d-next" inputmode="numeric" value="${esc(e["Up Next"] ?? "")}"></label>
     <label class="f">Started<input id="d-start" type="date" value="${esc(String(e["Started"]).slice(0,10))}"></label>
    </div>
    ${game ? `<p class="empty-note" id="d-hours" style="margin:-6px 0 0" hidden>${t["Hours (Main)"] ? `The main story takes about ${esc(t["Hours (Main)"])} hours. ` : ""}Set the status to Finished when you’re done.</p>` : ""}
    ${was ? `<div id="dfWrap">${when}</div>` : ""}
-   ${more("Up next, start date, format, store, tags and notes", `${ownershipFields(e, media, e["Status"])}
+   ${more("Start date, format, store, tags and notes", `${ownershipFields(e, media, e["Status"])}
    ${tagsField(list(e["Tags"]), media)}
    <label class="f">Your notes<textarea id="d-notes">${esc(e["Notes"])}</textarea></label>
    ${media === "Video Game" ? `<label class="f">DLC &amp; expansions<input id="d-dlc" value="${esc(e["DLC & Expansions"])}" placeholder="e.g. Shadow of the Erdtree: finished"></label>` : ""}`)}
@@ -1461,8 +1449,8 @@ function applyRules(before, after, total){
 }
 async function saveEdit(e){
   const t = titleOf(e), pu = t["Media Type"] === "Video Game" ? {"Progress Unit": segVal("punit") === "hours" ? "hours" : ""} : {}, total = endOf(pu, t);
-  const after = applyRules(e, {...pu, "Status": segVal("status"), "Progress": num(v("d-prog")), "Up Next": num(v("d-next")), "Started": v("d-start"), "Finished": segVal("status") === "Finished" || (num(v("d-prog")) != null && num(v("d-prog")) >= (total || Infinity)) ? whenVal("df") : e["Finished"],
-    "Format": v("f-format"), "Access": v("f-access"), "Copy": v("f-copy"), "Store": v("f-store"), "Target Price": num(v("f-target")), "Priority": v("f-prio"),
+  const after = applyRules(e, {...pu, "Status": segVal("status"), "Progress": num(v("d-prog")), "Started": v("d-start"), "Finished": segVal("status") === "Finished" || (num(v("d-prog")) != null && num(v("d-prog")) >= (total || Infinity)) ? whenVal("df") : e["Finished"],
+    "Format": v("f-format"), "Access": v("f-access"), "Copy": v("f-copy"), "Store": v("f-store"), "Target Price": num(v("f-target")),
     "Tags": tagsVal(), "Notes": v("d-notes"), ...(dlg.querySelector("#d-dlc") ? {"DLC & Expansions": v("d-dlc")} : {})}, total);
   const done = after["Status"] === "Finished" && e["Status"] !== "Finished";
   if (done) {
@@ -1483,6 +1471,7 @@ function reviewDialog(e){
   const pick = !e, opts = mine().slice().sort((a, b) => titleOf(a)["Title"].localeCompare(titleOf(b)["Title"]));
   if (pick && !opts.length) return toast("Add a title first, then try again.");
   e = e || opts[0];
+  const written = !pick && (e["Review"] || e["Recommended"] || newestScore(e));
   openDlg(`<form method="dialog">${dlgHead(pick ? "Write a review" : "Review: " + esc(titleOf(e)["Title"]), "Score it, recommend it, say a few words")}
   <div class="db">
    ${pick ? `<label class="f">Title<select id="r-entry">${opts.map(o => `<option value="${esc(o["Entry ID"])}">${esc(titleOf(o)["Title"])}</option>`).join("")}</select></label>` : `<input type="hidden" id="r-entry" value="${esc(e["Entry ID"])}">`}
@@ -1493,7 +1482,7 @@ function reviewDialog(e){
    ${tagsField(list(e["Tags"]), titleOf(e)["Media Type"])}
    <label style="display:flex;gap:10px;align-items:center;min-height:44px"><input type="checkbox" id="r-fin" style="width:20px;height:20px" ${e["Status"] === "Finished" ? "checked" : ""}> Mark as finished</label>
   </div>
-  <div class="df"><button class="btn ghost" value="cancel">Cancel</button><button type="button" class="btn" id="saveRev">Save review</button></div></form>`);
+  <div class="df">${written ? `<button type="button" class="lnk del first" data-delreview="${esc(e["Entry ID"])}">${TRASH}Delete review</button>` : ""}<button class="btn ghost" value="cancel">Cancel</button><button type="button" class="btn" id="saveRev">Save review</button></div></form>`);
   if (pick) { const sel = dlg.querySelector("#r-entry"); sel.onchange = () => { const o = S.entries.find(i => i["Entry ID"] === sel.value); dlg.querySelector("#r-rating").value = o["Rating"] ?? ""; dlg.querySelector("#r-text").value = o["Review"]; refreshTags(titleOf(o)["Media Type"], list(o["Tags"])); }; }
 }
 async function saveReview(btn){
@@ -2027,7 +2016,8 @@ function cardDialog(){
 const deal = () => { dlg.classList.remove("deal"); void dlg.offsetWidth; dlg.classList.add("deal"); };
 dlg.addEventListener("close", () => dlg.classList.remove("deal"));
 
-/* ----- the queue: planned titles in the order the person chose, then by priority and by when they were added ----- */
+/* ----- the queue: planned titles in the order the person chose, then by when they were added -----
+   Titles from before the queue window may still have a priority. It can't be set any more, but it keeps their place until they're moved. */
 const PRIO = {"High": 0, "Medium": 1, "Low": 2};
 const deskOf = all => all.filter(e => e["Status"] === "In Progress").sort((a, b) => String(b["Started"]).localeCompare(String(a["Started"])));
 const queueOf = all => all.filter(e => e["Status"] === "Planned").sort((a, b) => (a["Up Next"] ?? Infinity) - (b["Up Next"] ?? Infinity) || (PRIO[a["Priority"]] ?? 3) - (PRIO[b["Priority"]] ?? 3) || String(a["Added"]).localeCompare(String(b["Added"])));
@@ -2175,25 +2165,25 @@ async function savePass(btn){
   S.needsPass = false; paintGuestBar(); closeDlg(); toast("Password saved. Your log is yours to keep.");
 }
 /* ----- goals ----- */
-function goalDialog(){
+function goalDialog(g){
   if (!S.set) return toast("The library is still loading.");
-  const yr = new Date().getFullYear();
-  openDlg(`<form method="dialog">${dlgHead("New goal", "For " + esc(S.me) + ", saved on the Goals tab")}
+  const yr = g ? g["Year"] : new Date().getFullYear(), name = g && goalBrief(g).title, is = (k, val) => g && g[k] === val ? " selected" : "";
+  openDlg(`<form method="dialog">${g ? dlgHead("Edit goal", esc(name)) : dlgHead("New goal", "For " + esc(S.me) + ", saved on the Goals tab")}
   <div class="db">
-   <label class="f">Kind of goal<select id="g-type">${GOAL_TYPES.map(([k, l]) => `<option value="${esc(k)}">${esc(l)}</option>`).join("")}</select></label>
+   <label class="f">Kind of goal<select id="g-type">${GOAL_TYPES.map(([k, l]) => `<option value="${esc(k)}"${is("Goal Type", k)}>${esc(l)}</option>`).join("")}</select></label>
    <div class="row2">
-    <label class="f">Year<input id="g-year" inputmode="numeric" maxlength="4" value="${yr}"></label>
-    <label class="f">Medium<select id="g-media"><option value="All">Any medium</option>${MEDIA.slice(1).map(([k, l]) => `<option value="${esc(k)}">${esc(l)}</option>`).join("")}</select></label>
-    <label class="f" id="g-targetWrap"><span id="g-targetLab">How many to finish</span><input id="g-target" inputmode="numeric" value="24"></label>
+    <label class="f">Year<input id="g-year" inputmode="numeric" maxlength="4" value="${esc(yr)}"></label>
+    <label class="f">Medium<select id="g-media"><option value="All">Any medium</option>${MEDIA.slice(1).map(([k, l]) => `<option value="${esc(k)}"${is("Media Type", k)}>${esc(l)}</option>`).join("")}</select></label>
+    <label class="f" id="g-targetWrap"><span id="g-targetLab">How many to finish</span><input id="g-target" inputmode="numeric" value="${esc(g ? g["Target"] ?? "" : 24)}"></label>
    </div>
-   <label class="f" id="g-detailsWrap" hidden><span id="g-detailsLab">Titles, separated by semicolons</span><input id="g-details" placeholder="Dave the Diver; Persona 5 Royal"></label>
+   <label class="f" id="g-detailsWrap" hidden><span id="g-detailsLab">Titles, separated by semicolons</span><input id="g-details" placeholder="Dave the Diver; Persona 5 Royal" value="${esc(g ? g["Details"] || "" : "")}"></label>
    <p class="empty-note" id="g-help" style="margin:0"></p>
-
   </div>
-  <div class="df"><button class="btn ghost" value="cancel">Cancel</button><button type="button" class="btn" id="saveGoal">Save goal</button></div></form>`);
+  <div class="df">${g ? `<button type="button" class="lnk del first" data-delgoal="${esc(g["Goal ID"])}" data-name="${esc(name)}">${TRASH}Delete goal</button>` : ""}<button class="btn ghost" value="cancel">Cancel</button><button type="button" class="btn" id="saveGoal"${g ? ` data-id="${esc(g["Goal ID"])}"` : ""}>Save goal</button></div></form>`);
   goalTypeFields();
 }
-function goalTypeFields(){
+/* picked: the kind of goal was just changed, so a number nobody typed becomes the usual one for that kind. */
+function goalTypeFields(picked){
   const type = v("g-type"), show = (id, on) => { const el = dlg.querySelector("#" + id); if (el) el.hidden = !on; };
   const help = {"Finish Count": "Counts titles you finish with a date in that year.", "Backlog Cleanup": "Compares what you finish with what you add that year. The number is how many more to finish than add.",
     "Challenge": "Name the titles to finish. Ones already in your library get checked off as you finish them.", "Variety": "Counts different genres you finish. Type media in the box to count different media instead."}[type];
@@ -2201,7 +2191,8 @@ function goalTypeFields(){
   dlg.querySelector("#g-targetLab").textContent = {"Finish Count":"How many to finish","Backlog Cleanup":"How many more than you add","Variety":"How many different"}[type] || "Target";
   dlg.querySelector("#g-detailsLab").textContent = type === "Variety" ? "Genres or media (optional)" : "Titles, separated by semicolons";
   dlg.querySelector("#g-details").placeholder = type === "Variety" ? "Leave blank for genres, or type: media" : "Dave the Diver; Persona 5 Royal";
-  const tgt = dlg.querySelector("#g-target"); if (type === "Backlog Cleanup" && tgt.value === "24") tgt.value = "1"; if (type === "Variety" && tgt.value === "24") tgt.value = "5"; if (type === "Finish Count" && (tgt.value === "1" || tgt.value === "5")) tgt.value = "24";
+  const tgt = dlg.querySelector("#g-target"), usual = {"Finish Count": "24", "Backlog Cleanup": "1", "Variety": "5"};
+  if (picked && usual[type] && Object.values(usual).includes(tgt.value)) tgt.value = usual[type];
   dlg.querySelector("#g-help").textContent = help;
 }
 async function saveGoal(b){
@@ -2209,11 +2200,11 @@ async function saveGoal(b){
   if (!/^\d{4}$/.test(year)) return toast("Type a four-digit year.");
   if (type !== "Challenge" && !(target > 0)) return toast("The goal needs a number above zero.");
   if (type === "Challenge" && !details.trim()) return toast("Name at least one title for the challenge.");
-  const row = {"Goal ID": rid("g-", 6), "Member": S.me, "Year": year, "Goal Type": type, "Media Type": v("g-media") || "All",
-    "Target": type === "Challenge" ? (details.split(";").filter(x => x.trim()).length) : target, "Details": details, "Visibility": "Private"};
+  const row = {"Year": year, "Goal Type": type, "Media Type": v("g-media") || "All", "Target": type === "Challenge" ? (details.split(";").filter(x => x.trim()).length) : target, "Details": details};
   b.disabled = true; b.textContent = "Saving…";
   try {
-    await appendRow("Goals", row);
+    if (b.dataset.id) await updateRow("Goals", b.dataset.id, row);
+    else await appendRow("Goals", {...row, "Goal ID": rid("g-", 6), "Member": S.me, "Visibility": "Private"});
     S.goalYear = year; closeDlg(); S.view = "goals"; route(); render();
     toast("Goal saved.");
   } catch (e) { toast(errText(e)); b.disabled = false; b.textContent = "Save goal"; }
@@ -2242,6 +2233,8 @@ document.addEventListener("click", ev => {
   if (d.recap) { S.recapYear = d.recap; if (S.view !== "recap") return setView("recap"); route(); return renderRecap(); }
   if (t.id === "saveCard") return saveCard(t);
   if (t.id === "newGoal") return goalDialog();
+  if (d.editgoal) { const g = S.goals.find(g => g["Goal ID"] === d.editgoal); if (g) goalDialog(g); return; }
+  if (t.id === "allNotes") { S.allNotes = true; renderProfile(); document.querySelectorAll(".pnotes h3 button")[NOTES_SHOWN].focus(); return; }
   if (t.id === "saveGoal") return saveGoal(t);
   if (d.edit) { const e = byId(d.edit); if (e) editDialog(e); return; }
   if (d.step) { const e = byId(d.step); if (e) stepProgress(e); return; }
@@ -2317,7 +2310,7 @@ document.addEventListener("click", ev => {
   }
 });
 dlg.addEventListener("change", ev => { const t = ev.target; if (t.id === "impFile" && t.files.length) importFiles(t.dataset.from, [...t.files]); if (t.dataset.item) importPick(t); });
-document.addEventListener("change", ev => { if (ev.target.id === "sortSel" || ev.target.id === "phSort") { S.sort = ev.target.value; renderLibrary(); } if (ev.target.id === "phStatus") { S.filter = ev.target.value; S.userFilter = true; renderLibrary(); } if (ev.target.id === "g-type") goalTypeFields(); if (ev.target.name === "p-vis") $("visNotes").hidden = ev.target.value !== "public"; });
+document.addEventListener("change", ev => { if (ev.target.id === "sortSel" || ev.target.id === "phSort") { S.sort = ev.target.value; renderLibrary(); } if (ev.target.id === "phStatus") { S.filter = ev.target.value; S.userFilter = true; renderLibrary(); } if (ev.target.id === "g-type") goalTypeFields(true); if (ev.target.name === "p-vis") $("visNotes").hidden = ev.target.value !== "public"; });
 dlg.addEventListener("submit", ev => { if (!ev.submitter || ev.submitter.value !== "cancel") ev.preventDefault(); });
 phone.addEventListener("change", () => { if (S.loaded) render(); });
 dlg.addEventListener("input", ev => { slideProgress(ev.target); if (ev.target.id === "d-prog") autoFinish(); if (ev.target.id === "d-prog" || ev.target.id === "d-review") paintFinish(); });
