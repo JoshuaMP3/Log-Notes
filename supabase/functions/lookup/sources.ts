@@ -107,7 +107,7 @@ export async function game(q: string): Promise<Found | null> {
 /* ---------- anime and manga: AniList (no key needed) ---------- */
 export type AniType = "ANIME" | "MANGA";
 export const ANI_FIELDS = `id title { english romaji } startDate { year month day } episodes chapters genres
-    studios(isMain: true) { nodes { name } } staff(perPage: 4) { edges { role node { name { full } } } }
+    studios(isMain: true) { nodes { name } } staff(perPage: 12) { edges { role node { name { full } } } }
     coverImage { extraLarge large }`;
 export async function ani(query: string, variables: Record<string, unknown>): Promise<any> {
   const r = await reach("https://graphql.anilist.co", {
@@ -123,11 +123,12 @@ export async function anilist(q: string, type: AniType): Promise<Found | null> {
   return m ? aniTitle(m, type) : null;
 }
 export function aniTitle(m: any, type: AniType): Found {
-  const story = (m.staff?.edges ?? []).filter((e: any) => /story|art|original/i.test(e.role)).map((e: any) => e.node?.name?.full);
+  const story = (m.staff?.edges ?? []).filter((e: any) => /^(story\b|art( \(.*)?$|original (story|creator|work))/i.test(e.role))   // not letterers, translators or assistants
+    .map((e: any) => String(e.node?.name?.full ?? "").replace(/\s+/g, " ").trim()).filter(Boolean);
   const sd = m.startDate ?? {};
   return {
     title: m.title?.english || m.title?.romaji,
-    creator: type === "ANIME" ? (m.studios?.nodes ?? []).map((s: any) => s.name).slice(0, 2).join(", ") || null : story.slice(0, 2).join(", ") || null,
+    creator: type === "ANIME" ? (m.studios?.nodes ?? []).map((s: any) => s.name).slice(0, 2).join(", ") || null : [...new Set(story)].slice(0, 2).join(", ") || null,
     year: sd.year ?? null, releaseDate: isoDay(sd.year, sd.month, sd.day) ?? (sd.year ? null : "TBA"),
     genres: (m.genres ?? []).slice(0, 3), series: null,
     total: type === "ANIME" ? m.episodes ?? null : m.chapters ?? null, unit: type === "ANIME" ? "episodes" : "chapters",

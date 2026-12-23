@@ -121,14 +121,15 @@ window.LNImport = (() => {
   function myanimelist(files){
     const lists = files.map(f => new DOMParser().parseFromString(f.text.replace(/[\x00-\x08\x0b\x0c\x0e-\x1f]/g, ""), "text/xml")).filter(d => d.documentElement.nodeName === "myanimelist");
     if (!lists.length) throw sorry("That doesn’t look like a MyAnimeList export. The file’s name usually starts with animelist or mangalist.");
-    const read = (doc, tag, media, id, name, count) => [...doc.getElementsByTagName(tag)].map(el => {
+    const read = (doc, tag, media, id, name, count, books) => [...doc.getElementsByTagName(tag)].map(el => {
       const get = k => { const x = el.getElementsByTagName(k)[0]; return x ? x.textContent.trim() : ""; };
       const status = MAL_STATUS[get("my_status").toLowerCase()] || "Planned", finished = dayOrYear(get("my_finish_date")), rating = score(get("my_score"), 1);
+      const volumes = books && status !== "Finished" && !whole(get(count)) && whole(get(books));   // progress here is in chapters, so a volume count goes in the notes
       return {media, title: get(name), malId: whole(get(id)),
         entry: {status, progress: whole(get(count)) || null, started: day(get("my_start_date")), finished: status === "Finished" ? finished : null, rating,
-          review_date: rating ? finished : null, notes: get("my_comments") || null}};
+          review_date: rating ? finished : null, notes: [get("my_comments"), volumes ? `Read ${volumes} volume${volumes === 1 ? "" : "s"}.` : ""].filter(Boolean).join("\n\n") || null}};
     }).filter(x => x.malId);
-    return lists.flatMap(d => [...read(d, "anime", "Anime", "series_animedb_id", "series_title", "my_watched_episodes"), ...read(d, "manga", "Manga", "manga_mangadb_id", "manga_title", "my_read_chapters")]);
+    return lists.flatMap(d => [...read(d, "anime", "Anime", "series_animedb_id", "series_title", "my_watched_episodes"), ...read(d, "manga", "Manga", "manga_mangadb_id", "manga_title", "my_read_chapters", "my_read_volumes")]);
   }
 
   /* ---------- a Log Notes backup, made by download.js ---------- */

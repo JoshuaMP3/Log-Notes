@@ -1743,7 +1743,7 @@ async function importAdd(btn){
       const e = x.entry, d = x.use, days = daysUntil(d.releaseDate); x.id = x.id || rid("e-", 6);
       return {...e, id: x.id, title_id: d.id, ...by, imported_at: im.at,
         ...(e.status === "Planned" && (d.releaseDate === "TBA" || days > 0) ? {status: "Coming Soon"} : {}),
-        ...(e.status === "Finished" && !e.progress && d.total ? {progress: d.total} : {})};
+        ...(e.status === "Finished" && d.total ? {progress: d.total} : {})};   // sites count chapters differently, and finished means all of it
     }), "profile_id,title_id");
     const added = new Set((await allRows(() => SB.from("entries").select("id", EXACT).eq("profile_id", by.profile_id).eq("import_id", im.id).order("id"))).map(r => r.id)), mine = use.filter(x => added.has(x.id));
     await saveNew("replays", mine.flatMap(x => (x.runs || []).map(r => ({...r, entry_id: x.id}))), "entry_id,run_no");
