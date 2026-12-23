@@ -362,7 +362,28 @@ function mediaCount(list){
 const dateOnly = s => /^\d{4}-\d\d-\d\d/.test(s || "") ? String(s).slice(0, 10) : "";
 const shortDate = s => { const d = dateOnly(s); if (!d) return ""; const [y, m, dd] = d.split("-").map(Number); return new Date(y, m - 1, dd).toLocaleDateString(undefined, {month:"short", day:"numeric"}); };
 const coverBox = (t, extra = "", wide) => `<span class="pp">${extra}<span class="pic" data-pic-of="${esc(t["Title ID"])}">${picHTML(t, wide)}</span></span>`;
-const hl = (pct, color) => pct == null ? "" : `<span class="hl" aria-hidden="true"><i style="width:${pct}%;background:${color || "var(--primary)"}"></i></span>`;
+/* On Home and in the Library a cover also says where a title stands: a ribbon as long as the progress, or a stamp once it's over.
+   Without a known total there's no telling how long the ribbon should be, so then there is none. */
+const ribbonAt = (e, t) => { const p = progressPct({...e, "Progress": e["Progress"] ?? 0}, t); return p == null ? null : p / 100; };
+const stampDay = s => /^\d{4}$/.test(s || "") ? s : !dateOnly(s) ? "" : s.startsWith(thisYear()) ? shortDate(s) : new Date(dateOnly(s) + "T12:00").toLocaleDateString(undefined, {month:"short", year:"numeric"});
+function markedCover(e, extra){
+  const t = titleOf(e), st = e["Status"], id = esc(e["Entry ID"]), word = label(st, t["Media Type"]);
+  let mark = "";
+  if (st === "In Progress" || st === "On Hold") {
+    const p = ribbonAt(e, t);
+    if (p != null) mark = `<span class="rib${st === "On Hold" ? " hold" : ""}" data-rib="${id}" style="--p:${p}" aria-hidden="true"><i></i></span>`;
+  } else if (st === "Finished" || st === "Dropped") {
+    const ns = newestScore(e), day = stampDay(e["Finished"]);
+    mark = `<span class="cstamp${st === "Dropped" ? " drop" : ""}" data-ink="${id}"><span aria-hidden="true">${esc(word)}</span>${ns ? `<small aria-label="${esc(ns.score)} out of 10">${esc(ns.score)}/10</small>` : day ? `<small aria-label="${esc(word)} ${esc(day)}">${esc(day)}</small>` : ""}</span>`;
+  }
+  return `<span class="cv">${coverBox(t, extra)}${mark}</span>`;
+}
+/* The stamp of a title that was just finished or dropped lands the next time its cover is in sight. */
+function landStamp(){
+  if (!S.inked || S.view !== "library" || !$("detail").hidden) return;
+  const x = document.querySelector(`#v-library [data-ink="${CSS.escape(S.inked)}"]`);
+  if (x) { x.classList.add("land"); S.inked = ""; }
+}
 const setCtx = arr => { S.ctx = arr.map(e => e["Entry ID"]); };
 const byId = id => S.entries.find(e => e["Entry ID"] === id);
 const thisYear = () => String(new Date().getFullYear());
@@ -407,7 +428,6 @@ const STEPS = {"%": [5, "+5%"], minutes: [10, "+10 minutes"], chapters: [1, "+1 
 const stepOf = (e, t) => inHours(e, t) ? [1, "+1 hour"] : STEPS[t["Unit"] || S.set.units[t["Media Type"]]] || [1, "+1"];
 const deskSaid = e => { const p = progressText(e, titleOf(e)); return p === "—" ? "Just started" : p; };
 const deskLine = e => deskSaid(e) + (e["Started"] ? ", started " + shortDate(e["Started"]) : "");
-const deskBar = e => { const t = titleOf(e); return `<span data-bar="${esc(e["Entry ID"])}">${hl(progressPct(e, t), mcol(t["Media Type"]))}</span>`; };
 const deskText = (e, kind) => `<span data-said="${esc(e["Entry ID"])}" data-kind="${kind}">${esc(kind === "line" ? deskLine(e) : deskSaid(e))}</span>`;
 function quickButtons(e){
   if (!canEdit()) return "";
@@ -415,20 +435,20 @@ function quickButtons(e){
   return `<div class="quick"><button class="btn act" data-step="${id}" aria-label="${step}, ${name}">${step}</button>${outNow(t) ? `<button class="btn" data-catchup="${id}" aria-label="Caught up, ${name}">Caught up</button>` : `<button class="btn" data-finish="${id}" aria-label="Finish, ${name}">Finish</button>`}</div>`;
 }
 function deskHTML(desk){
-  const cover = e => coverBox(titleOf(e)), id = e => esc(e["Entry ID"]), name = e => esc(titleOf(e)["Title"]);
-  if (desk.length > DESK_COVERS) return `<ul class="going" data-row-key="desk">${desk.slice(0, DESK_ROWS).map(e => `<li><button class="pc" data-open="${id(e)}" aria-label="Open ${name(e)}">${cover(e)}</button>
-    <div class="gt"><button data-open="${id(e)}">${name(e)}</button><span class="m">${deskText(e, "line")}</span>${deskBar(e)}</div>${quickButtons(e)}</li>`).join("")}</ul>${desk.length > DESK_ROWS ? `<button class="lnk" data-see="In Progress">See all ${desk.length} in progress</button>` : ""}`;
+  const id = e => esc(e["Entry ID"]), name = e => esc(titleOf(e)["Title"]);
+  if (desk.length > DESK_COVERS) return `<ul class="going" data-row-key="desk">${desk.slice(0, DESK_ROWS).map(e => `<li><button class="pc" data-open="${id(e)}" aria-label="Open ${name(e)}">${markedCover(e)}</button>
+    <div class="gt"><button data-open="${id(e)}">${name(e)}</button><span class="m">${deskText(e, "line")}</span></div>${quickButtons(e)}</li>`).join("")}</ul>${desk.length > DESK_ROWS ? `<button class="lnk" data-see="In Progress">See all ${desk.length} in progress</button>` : ""}`;
   /* a phone shows the newest one large and the others as short rows */
   const [e, ...rest] = desk;
-  return `<div class="ph-only ph-desk" data-row-key="desk"><div class="ph-lead"><button class="pc" data-open="${id(e)}" aria-label="Open ${name(e)}">${cover(e)}</button>
-    <div><h3>${name(e)}</h3>${e["Started"] ? `<p>Started ${esc(shortDate(e["Started"]))}</p>` : ""}${deskBar(e)}<p class="type">${deskText(e, "said")}</p></div>${quickButtons(e)}</div>
-   ${rest.map(x => `<div class="ph-going"><button class="ph-row" data-open="${id(x)}">${cover(x)}<span><span class="ln"><b>${name(x)}</b>${deskText(x, "said")}</span>${deskBar(x)}</span></button>${quickButtons(x)}</div>`).join("")}</div>
-   <div class="desk" data-row-key="desk">${desk.map(x => `<div class="deskone"><button class="pc" data-open="${id(x)}">${cover(x)}<span class="t">${name(x)}</span>${deskBar(x)}<span class="m">${deskText(x, "line")}</span></button>${quickButtons(x)}</div>`).join("")}</div>`;
+  return `<div class="ph-only ph-desk" data-row-key="desk"><div class="ph-lead"><button class="pc" data-open="${id(e)}" aria-label="Open ${name(e)}">${markedCover(e)}</button>
+    <div><h3>${name(e)}</h3>${e["Started"] ? `<p>Started ${esc(shortDate(e["Started"]))}</p>` : ""}<p class="type">${deskText(e, "said")}</p></div>${quickButtons(e)}</div>
+   ${rest.map(x => `<div class="ph-going"><button class="ph-row" data-open="${id(x)}">${markedCover(x)}<span><span class="ln"><b>${name(x)}</b>${deskText(x, "said")}</span></span></button>${quickButtons(x)}</div>`).join("")}</div>
+   <div class="desk" data-row-key="desk">${desk.map(x => `<div class="deskone"><button class="pc" data-open="${id(x)}">${markedCover(x)}<span class="t">${name(x)}</span><span class="m">${deskText(x, "line")}</span></button>${quickButtons(x)}</div>`).join("")}</div>`;
 }
-/* Redraws one title's numbers in place, so the bar slides and the button keeps its focus. */
+/* Redraws one title's numbers in place, so the ribbon slides and the button keeps its focus. */
 function paintDesk(e){
-  const t = titleOf(e), pct = progressPct(e, t), of = k => document.querySelectorAll(`#v-home [data-${k}="${CSS.escape(e["Entry ID"])}"]`);
-  of("bar").forEach(b => { const i = b.querySelector("i"); if (i && pct != null) i.style.width = pct + "%"; else b.innerHTML = hl(pct, mcol(t["Media Type"])); });
+  const at = ribbonAt(e, titleOf(e)), of = k => document.querySelectorAll(`#v-home [data-${k}="${CSS.escape(e["Entry ID"])}"]`);
+  if (at != null) of("rib").forEach(x => x.style.setProperty("--p", at));
   of("said").forEach(x => { x.textContent = x.dataset.kind === "line" ? deskLine(e) : deskSaid(e); });
 }
 /* Quick taps show at once and save one after another. Reloading the log (refresh) keeps the numbers still waiting to save.
@@ -465,9 +485,9 @@ function catchUp(e, to){
 /* Nothing in progress. Up next is only suggested when there's something in it. */
 function emptyDesk(queued){
   if (!canEdit() || !S.loaded) return `<p class="empty">Nothing in progress.</p>`;
-  if (queued) return `<p class="empty">Nothing in progress. Pick something from Up next.</p>`;
+  if (queued) return `<p class="empty">The desk is clear. Pick something from Up next.</p>`;
   const brandNew = !mineAll().length;
-  return `<p class="empty">${brandNew ? "Start with something you’re playing, watching or reading." : "Nothing in progress. Log something you’re playing, watching or reading."}</p>
+  return `<p class="empty">${brandNew ? "Start with something you’re playing, watching or reading." : "The desk is clear. Log something you’re playing, watching or reading."}</p>
    <div class="firsts"><button class="btn act" data-add>Log It</button>${brandNew && !S.guest ? `<button class="btn" data-import>Import a log</button>` : ""}</div>`;
 }
 function renderHome(){
@@ -526,7 +546,7 @@ function libRows(){
 }
 function shelfMeta(e, t){
   const ns = newestScore(e), st = e["Status"];
-  if (ns && (st === "Finished" || st === "Dropped")) return stamp(ns.score);
+  if (st === "Finished" || st === "Dropped") return "";   // the stamp on the cover has the score
   if (st === "In Progress" || st === "On Hold") return `<span class="type">${esc(seasonsOf(t).length ? progressText(e, t).replace(/ of \d+$/, "") : progressText(e, t))}</span>`;
   if (st === "Coming Soon") { const d = daysUntil(t["Release Date"]); return `<span class="type">${d != null && d >= 0 ? "in " + plural(d, "day") : "TBA"}</span>`; }
   if (st === "Wishlist" && canEdit() && e["Target Price"] != null) return `<span class="type">Target ${esc(money(e["Target Price"]))}</span>`;
@@ -540,9 +560,9 @@ function renderLibrary(){
   const groups = GROUPS.filter(g => counts(g[0]) || S.filter === g[0]);   // the picked one stays, even when it empties
   const chips = !groups.length ? "" : [["All",[],"All"]].concat(groups).map(g => `<button class="chip" data-filter="${esc(g[0])}" aria-pressed="${S.filter === g[0]}">${esc(g[0] === "All" ? "All" : groupLabel(g, S.media))}${g[0] === "All" ? "" : `<span class="n">${counts(g[0])}</span>`}</button>`).join("");
   let body;
-  if (!rows.length) body = `<p class="empty">${S.loaded ? (S.q ? "No titles match that search." : all.length ? "No titles with this status yet." : "Nothing logged yet.") : "Reading your log…"}</p>`;
-  else if (S.mode === "grid" || phone.matches) body = `<div class="shelf">${rows.map(e => { const t = titleOf(e), pct = (e["Status"] === "In Progress" || e["Status"] === "On Hold") ? progressPct(e, t) : null;
-    return `<button class="pc" data-open="${esc(e["Entry ID"])}">${coverBox(t, `<span class="strip" style="background:${mcol(t["Media Type"])}"></span>`)}<span class="t">${esc(t["Title"])}</span><span class="by">${esc([t["Creator"], t["Year"]].filter(Boolean).join(", "))}</span>${hl(pct, mcol(t["Media Type"]))}<span class="st${pct == null ? "" : " going"}${seasonsOf(t).length ? " show" : ""}"><span>${esc(label(e["Status"], t["Media Type"]))}</span>${shelfMeta(e, t)}</span></button>`; }).join("")}</div>`;
+  if (!rows.length) body = `<p class="empty">${S.loaded ? (S.q ? "Flipped every page. No titles match that search." : all.length ? "No titles with this status yet." : canEdit() && !mineAll().length ? "First page, nothing on it. Log the last thing you loved." : "Nothing logged yet.") : "Reading your log…"}</p>`;
+  else if (S.mode === "grid" || phone.matches) body = `<div class="shelf">${rows.map(e => { const t = titleOf(e);
+    return `<button class="pc" data-open="${esc(e["Entry ID"])}">${markedCover(e, `<span class="strip" style="background:${mcol(t["Media Type"])}"></span>`)}<span class="t">${esc(t["Title"])}</span><span class="by">${esc([t["Creator"], t["Year"]].filter(Boolean).join(", "))}</span><span class="st${seasonsOf(t).length ? " show" : ""}"><span>${esc(label(e["Status"], t["Media Type"]))}</span>${shelfMeta(e, t)}</span></button>`; }).join("")}</div>`;
   else body = `<div class="scroll"><table class="ix"><thead><tr><th style="width:56px"><span hidden>Cover</span></th><th>Title</th><th>Status</th><th>Progress</th><th>Score</th><th>Length</th></tr></thead><tbody>${rows.map(e => { const t = titleOf(e), ns = newestScore(e);
     return `<tr data-row="${esc(e["Entry ID"])}" tabindex="0"><td><div class="th" data-thumb-of="${esc(t["Title ID"])}">${thumbHTML(t)}</div></td><td><div class="tt">${esc(t["Title"])}</div><div class="sub">${esc([mediaName(t["Media Type"]).replace(/s$/, ""), t["Creator"], t["Year"]].filter(Boolean).join(", "))}</div></td><td>${esc(label(e["Status"], t["Media Type"]))}${e["Status"] === "Finished" && e["Finished"] ? " " + esc(/^\d{4}$/.test(e["Finished"]) ? e["Finished"] : shortDate(e["Finished"])) : ""}</td><td>${esc(progressText(e, t))}</td><td>${ns ? stamp(ns.score) : '<span class="muted">none yet</span>'}</td><td>${esc(lengthText(t))}</td></tr>`; }).join("")}</tbody></table></div>`;
   $("v-library").innerHTML = `<div class="pad">
@@ -554,6 +574,7 @@ function renderLibrary(){
     <select id="phSort" aria-label="Sort by"><option value="added">Recently added</option><option value="title">Title A to Z</option><option value="score">Highest score</option><option value="progress">Most progress</option><option value="release">Release date</option></select></div>
    ${chips && `<div class="filters" role="group" aria-label="Status">${chips}</div>`}${body}</div>`;
   $("sortSel").value = $("phSort").value = S.sort; $("phStatus").value = S.filter;
+  landStamp();
 }
 
 /* ---------- reviews ---------- */
@@ -585,7 +606,7 @@ function renderReviews(){
    <div class="headrow"><div><h1 class="h1">Reviews</h1><p class="lede">${all.length ? `${plural(all.length, "review")}${all.some(e => e["Recommended"]) ? ", " + verdict : ""}. Newest first.` : "No reviews yet."}</p></div>
     ${canEdit() ? `<button class="btn act" id="writeBtn">Write a review</button>` : ""}</div>
    ${mediaRow()}${waiting.length && canEdit() ? `<div class="waiting"><b>Waiting for a review:</b>${waiting.slice(0, 6).map(e => `<button data-review="${esc(e["Entry ID"])}">${esc(titleOf(e)["Title"])}</button>`).join("")}</div>` : ""}
-   <div style="margin-top:26px">${all.length ? all.map(reviewHTML).join("") : `<p class="empty">${canEdit() ? "Finish something, or use Write a review, and it shows up here." : "Nothing reviewed here yet."}</p>`}</div></div>
+   <div style="margin-top:26px">${all.length ? all.map(reviewHTML).join("") : `<p class="empty">${canEdit() ? "No reviews yet. Finish something, or use Write a review." : "Nothing reviewed here yet."}</p>`}</div></div>
    <aside style="display:flex;flex-direction:column;gap:30px;padding-top:6px">
     <div><h2 style="font-size:18px">Average score</h2><p style="margin:2px 0 0;display:flex;align-items:baseline;gap:8px"><span class="type" style="font-weight:700;font-size:44px;color:var(--accent)">${avg}</span><span class="muted" style="font-size:15px">${scores.length ? "from " + plural(scores.length, "score") : ""}</span></p></div>
     <div><h2 style="font-size:18px;margin-bottom:12px">How you score</h2><div class="dist" role="img" aria-label="${dist.map((n, i) => n ? n + " scored " + (i + 1) : "").filter(Boolean).join(", ") || "No scores yet"}">${dist.map((n, i) => `<div><span class="bar"><i class="${n ? "on" : ""}" style="height:${n ? 8 + n / dmax * 56 : 4}px"></i></span><span>${i + 1}</span></div>`).join("")}</div></div>
@@ -861,6 +882,7 @@ function hideEntry(){
   const d = $("detail"); if (d.hidden) return;
   d.hidden = true; d.innerHTML = ""; S.cur = null; document.body.style.overflow = "";
   if (lastFocus && document.contains(lastFocus)) lastFocus.focus({preventScroll:true});
+  landStamp();
 }
 function stepEntry(k){ const i = S.ctx.indexOf(S.cur) + k; if (i >= 0 && i < S.ctx.length) openEntry(S.ctx[i], k); }
 
@@ -1327,7 +1349,7 @@ async function postAnimation(o){
   const cTxt = stamps.length ? "" : label(o.status || "Planned", media);
   $("noteImg").innerHTML = `<span class="pp">${o.t ? `<span class="pic">${picHTML(t)}</span>` : `<span class="ph">${esc(b)}</span>`}</span>`;
   tape.style.background = TAPE[media] || "rgba(207,213,222,.9)";
-  done.textContent = o.kind === "reviewed" ? "Review saved" : o.kind === "finished" ? (o.score != null || o.rated ? "Finished and rated" : "Marked finished") : "Saved to your library";
+  done.textContent = o.kind === "reviewed" ? "Review saved." : o.kind === "finished" ? (o.score != null || o.rated ? "Stamped and scored." : "Marked finished.") : "Added to your log, in ink.";
   const stampEl = ([txt, ink, tint]) => `<span class="note-st" style="color:${ink};border-color:${ink};background:${tint}">${esc(txt)}</span>`;
   const els = [post, pg, cv, tape, C, done, car];
   els.forEach(n => n.getAnimations().forEach(x => x.cancel()));
@@ -1541,6 +1563,7 @@ async function saveEdit(e){
   const b = dlg.querySelector("#saveEdit"); b.disabled = true; b.textContent = "Saving…";
   try {
     await updateRow("Library", e["Entry ID"], after);
+    if (after["Status"] !== e["Status"] && ["Finished", "Dropped"].includes(after["Status"])) S.inked = e["Entry ID"];
     Object.assign(e, after); render();
     if (done) { closeDlg(); await postAnimation({t, title: t["Title"], media: t["Media Type"], kind: "finished", score: after["Rating"], rated: !!after["Review Date"]}); nextPart(e); }
     else { toast("Saved."); closeDlg(); }
@@ -1578,8 +1601,9 @@ async function saveReview(btn){
   }
   btn.disabled = true; btn.textContent = "Saving…";
   try {
-    await updateRow("Library", e["Entry ID"], fields); Object.assign(e, fields); render();
-    closeDlg();
+    await updateRow("Library", e["Entry ID"], fields); Object.assign(e, fields);
+    if (finishing) S.inked = e["Entry ID"];
+    render(); closeDlg();
     const t = titleOf(e), sc = newestScore(e);
     await postAnimation({t, title: t["Title"], media: t["Media Type"], kind: finishing ? "finished" : "reviewed", score: rating ?? (sc ? sc.score : null), rec, rated: true});
     if (finishing) nextPart(e);
