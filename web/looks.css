@@ -10,6 +10,10 @@ html[data-look],[data-look] body{background:var(--tex) 0 0/256px,var(--back)}
 [data-look] .rib{transition:height .7s cubic-bezier(.3,1.5,.5,1),transform .3s}
 [data-look] .rib.hold{--ribbon:#76859A}
 
+/* page headings are the same size in all three */
+[data-look] .home-in>.h1{font-size:60px!important}
+[data-look] .pad .h1{font-size:52px}
+
 /* covers get a lit edge and a soft shadow */
 :is([data-look=paper],[data-look=cloth]) :is(.cv,.dposter)>.pp:has(img){box-shadow:0 1px 1px rgba(9,23,38,.35),0 10px 18px -10px rgba(9,23,38,.6)}
 :is([data-look=paper],[data-look=cloth]) .pp:has(img)::after{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;box-shadow:inset 0 1px 0 rgba(255,255,255,.35),inset 0 -1px 0 rgba(9,23,38,.35)}
@@ -34,8 +38,6 @@ html[data-look],[data-look] body{background:var(--tex) 0 0/256px,var(--back)}
 [data-look=paper] .sidetabs button[aria-pressed=true]{box-shadow:inset 3px 0 0 var(--ink),0 1px 2px rgba(9,23,38,.3)}
 [data-look=paper] :is(.yearcard,.scorecard){background-color:#E3EAF4;background-image:var(--grain);box-shadow:inset 0 2px 3px rgba(9,23,38,.2),inset 0 -1px 0 #fff}
 [data-look=paper] :is(.home-in>.h1,.pad .h1,.dmain h1){color:#1B2C42;text-shadow:0 1.5px 0 #fff,0 -1px 0 rgba(9,23,38,.55)}
-[data-look=paper] .home-in>.h1,[data-look=cloth] .home-in>.h1{font-size:60px!important}
-[data-look=paper] .pad .h1,[data-look=cloth] .pad .h1{font-size:52px}
 [data-look=paper] .rib i{background:linear-gradient(90deg,rgba(60,8,8,.2),rgba(255,255,255,.16) 32%,transparent 60%,rgba(60,8,8,.22)),var(--ribbon)}
 [data-look=paper] :is(.dnav .type,.dtop .btn.plain){color:var(--ink)}
 /* at night */
@@ -107,16 +109,12 @@ html[data-look],[data-look] body{background:var(--tex) 0 0/256px,var(--back)}
 [data-look=print]:not([data-theme=dark]){--desk:#E3EAF6;--strip:var(--print)}
 [data-look=print] :is(.sheet,.dsheet){border-radius:4px;box-shadow:none}
 [data-look=print] .tabs{gap:0}
-[data-look=print] .tabs button{color:var(--ink);background:none;border-radius:4px 4px 0 0;font-weight:600;font-size:17px}
+[data-look=print] .tabs button{color:var(--ink);background:none;border-radius:4px 4px 0 0;font-weight:600}
 [data-look=print] .tabs button[aria-selected=true]{background:var(--paper)}
 [data-look=print] #app :is(.sync,.foot,.foot a),[data-look=print] :is(.dnav .type,.dtop .btn.plain){color:var(--ink)}
 [data-look=print] .sidetabs button{background-image:var(--specks);border-radius:0 4px 4px 0}
 [data-look=print] .sidetabs button[aria-pressed=false]{transform:none}
 [data-look=print] .sidetabs .m-All{background-image:none}
-[data-look=print] .home-in>.h1{font-size:104px!important;line-height:.9;letter-spacing:-.055em;overflow-wrap:anywhere}
-[data-look=print] .pad .h1{font-size:92px;line-height:.9;letter-spacing:-.055em}
-[data-look=print] .lede{font-size:19px;margin-top:16px}
-[data-look=print] :is(.sec,.log h2){font-size:26px;font-weight:700;letter-spacing:-.025em}
 [data-look=print] :is(.cv,.dposter){position:relative;isolation:isolate}
 [data-look=print] :is(.cv,.dposter)::before{content:"";position:absolute;z-index:-1;left:10px;top:10px;right:-10px;bottom:-10px;border-radius:2px;background:var(--specks) 0 0/256px,var(--m,#7964AE)}
 [data-look=print] .dposter::before{bottom:auto;aspect-ratio:2/3;right:-14px;left:14px;top:14px}
@@ -174,11 +172,7 @@ html[data-look],[data-look] body{background:var(--tex) 0 0/256px,var(--back)}
 
  [data-look=print] #app>.foot,[data-look=print] #app>.foot a{color:var(--muted)}
  [data-look=print] .tabs{background:var(--specks) 0 0/256px,var(--print)}
- [data-look=print] .tabs button{border-radius:0 0 4px 4px;box-shadow:none;font-size:15px;color:var(--ink)}
- [data-look=print] .home-in>.h1{font-size:62px!important}
- [data-look=print] .pad .h1{font-size:58px!important}
- [data-look=print] :is(.sec,.log h2){font-size:22px}
- [data-look=print] .lede{font-size:17px}
+ [data-look=print] .tabs button{border-radius:0 0 4px 4px;box-shadow:none;color:var(--ink)}
  [data-look=print] .home-side{background:none;border-radius:0}
  [data-look=print] .cv::before{left:7px;top:7px;right:-7px;bottom:-7px}
  [data-look=print] .ph-row .cv::before{left:4px;top:4px;right:-4px;bottom:-4px}
