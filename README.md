@@ -9,7 +9,7 @@ Log Notes is a notebook-style tracker for the games, movies, books, manga and an
 | `supabase/migrations/` | The database, in the order it was built: tables, access rules, the catalog refresh setup and its schedule. |
 | `web/` | The website: one page (`index.html`) plus the Supabase library and its settings (`config.js`). No build step. |
 | `supabase/functions/refresh-catalog/` | The daily job that stocks the shared catalog with movies (TMDB) and games (IGDB). |
-| `supabase/functions/lookup/` | The **Look up** button: finds one title on TMDB, IGDB, AniList or Open Library. |
+| `supabase/functions/lookup/` | The **Look up** button: finds one title on TMDB, IGDB, AniList or Open Library. Imports use it too, to match many titles at once (`batch.ts`). |
 
 ## The website
 
@@ -19,6 +19,7 @@ Log Notes is a notebook-style tracker for the games, movies, books, manga and an
 - **Look up** calls the `lookup` Edge Function. If the title is already in the catalog, the entry links to it.
 - **The yearly recap** opens on December 31, with a note on Home until the end of January. `recap.js` draws the card as one picture, so the saved or shared copy matches the page. Covers from sites that don't allow copying show on the page, but the saved picture uses the title instead.
 - **Downloading a log** is in the Settings window on the profile. `download.js` makes a spreadsheet or a full backup in the browser. The backup's `version` number says what shape it has; raise it if that changes.
+- **Bringing in a log** is in the same window. `import.js` reads a Goodreads, Letterboxd or MyAnimeList export, or a Log Notes backup, in the browser; the file is never uploaded. Only what's needed to find each title goes to the `lookup` function. A title already in the log is never changed. Everything an import adds carries its `import_id`, which is how Undo removes it, and `imported_at`, which keeps it out of Latest in the log and backlog goals. Guests need an account first, because they can't add titles to the catalog.
 - **Sharing a log**: `?log=name` shows someone's public log, read only and without logging in. It comes from the `shared_log()` database function, which leaves out goals, target prices, stores and copies, and includes notes only if the person allows it. A private log and a name nobody uses give the same answer. To show something new on that page, add it to the function.
 - `web/phone.css`: the phone layout (screens up to 700px wide). Pieces marked `ph-only` in `app.js` show only there.
 - `config.js` holds the project URL and the *publishable* key. That key is meant to be public; the row-level security rules decide what each person can read or change.
