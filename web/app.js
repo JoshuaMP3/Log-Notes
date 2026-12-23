@@ -467,7 +467,7 @@ function nudgeLater(id){
 let sendoff = null;   // {id, before, landed, slam}
 const sentOff = e => !!sendoff && sendoff.id === e["Entry ID"] && e["Status"] === "Finished";
 const clearedStamp = e => sentOff(e) && sendoff.landed ? `<span class="cleared${sendoff.slam ? " slam" : ""}" aria-hidden="true">Cleared</span>` : "";
-const lastWords = () => mineAll().some(inBacklog) ? "one fewer in the backlog!" : "the backlog is empty!";
+const lastWords = () => mineAll().some(inBacklog) ? "One fewer in the backlog!" : "The backlog is empty!";
 const deskCover = e => ribbonCover(e, "", clearedStamp(e));
 /* Under a title on the desk: the nudge and the buttons, or the last words once it's finished. A row has the stamp where its buttons were. */
 const deskNote = e => !sentOff(e) ? nudgeHTML(e) : sendoff.landed ? `<p class="nudge thanks">↳ ${lastWords()}</p>` : "";
@@ -1497,7 +1497,7 @@ async function postAnimation(o){
   const cTxt = stamps.length ? "" : label(o.status || "Planned", media);
   $("noteImg").innerHTML = `<span class="pp">${o.t ? `<span class="pic">${picHTML(t)}</span>` : `<span class="ph">${esc(b)}</span>`}</span>`;
   tape.style.background = TAPE[media] || "rgba(207,213,222,.9)";
-  done.textContent = o.kind === "reviewed" ? "Review saved." : o.waited ? lastWords()[0].toUpperCase() + lastWords().slice(1) : o.kind === "finished" ? (o.score != null || o.rated ? "Stamped and scored." : "Marked finished.") : "Added to your log, in ink.";
+  done.textContent = o.kind === "reviewed" ? "Review saved." : o.waited ? lastWords() : o.kind === "finished" ? (o.score != null || o.rated ? "Stamped and scored." : "Marked finished.") : "Added to your log, in ink.";
   const stampEl = ([txt, ink, tint]) => `<span class="note-st" style="color:${ink};border-color:${ink};background:${tint}">${esc(txt)}</span>`;
   const els = [post, pg, cv, tape, C, done, car];
   els.forEach(n => n.getAnimations().forEach(x => x.cancel()));
@@ -2531,7 +2531,7 @@ function goalHelp(type){
     return `Counts ${many} you finish after more than a year in your log.${so} ${ready ? `${ready} waiting now ${ready === 1 ? "reaches" : "reach"} that by the end of ${s.yr}.` : `Nothing waiting now reaches that by the end of ${s.yr}.`}`;
   }
   if (type === "One a Month") return `Counts the months with something finished${b.t === 1 ? `. Only December is left in ${s.yr}, so ${Number(s.yr) + 1} may suit this goal better.` : b.t < 12 ? `, from ${monthName(13 - b.t)} to December.` : "."}`;
-  if (type === "Finish the Series") return v("g-series") ? "Counts everything from the series in your log, except titles you dropped or that aren’t out yet." : NO_SERIES;
+  if (type === "Finish the Series") return v("g-series") ? "Counts every title from the series that’s in your log, except ones you dropped or that aren’t out yet." : NO_SERIES;
   return `Counts ${s.media === "Movie" ? "every movie" : s.media ? `${many} that take under 10 hours` : "movies, and anything that takes under 10 hours"}.${so}`;
 }
 const NO_SERIES = "This needs a series with at least two titles in your log and one left to finish.";
