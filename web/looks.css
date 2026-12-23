@@ -1,0 +1,202 @@
+/* Log Notes materials: Cloth, Paper and Print. look.js puts data-look on the page; without it, none of this applies.
+   The textures are see-through pictures laid over a color, so one file works for every color and in the dark. */
+[data-look]{--grain:url(textures/paper.webp);--weave:url(textures/cloth.webp);--specks:url(textures/print.webp);--tex:var(--grain);--back:var(--desk);--page:#F5F8FD;--ribbon:#C04F46}
+[data-look]:not([data-theme=dark]){--paper:var(--page)}
+html[data-look],[data-look] body{background:var(--tex) 0 0/256px,var(--back)}
+[data-look] body{background:none}
+[data-look] :is(.sheet,.dsheet,.tabs button,.sidetabs button,.yearcard,.scorecard){background-size:256px}
+
+/* the ribbon: it swings a little when progress moves it */
+[data-look] .rib{transition:height .7s cubic-bezier(.3,1.5,.5,1),transform .3s}
+[data-look] .rib.hold{--ribbon:#76859A}
+
+/* page headings are the same size in all three */
+[data-look] .home-in>.h1{font-size:60px!important}
+[data-look] .pad .h1{font-size:52px}
+
+/* covers get a lit edge and a soft shadow */
+:is([data-look=paper],[data-look=cloth]) :is(.cv,.dposter)>.pp:has(img){box-shadow:0 1px 1px rgba(9,23,38,.35),0 10px 18px -10px rgba(9,23,38,.6)}
+:is([data-look=paper],[data-look=cloth]) .pp:has(img)::after{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;box-shadow:inset 0 1px 0 rgba(255,255,255,.35),inset 0 -1px 0 rgba(9,23,38,.35)}
+
+/* behind an open title: its cover, blurred until only the colors are left, under the texture.
+   The filters squeeze every cover into a range the words on top stay readable on. */
+.tint{display:none}
+[data-look] .tint:not([hidden]){display:block;position:fixed;inset:0;z-index:39;overflow:hidden;background:var(--back);animation:dopen .25s ease-out}
+.tint>*{position:absolute;left:-30%;top:-30%;width:160%;height:160%;object-fit:cover;opacity:0;filter:blur(80px) var(--squeeze);transition:opacity .8s ease-in-out}
+.tint>.on{opacity:1}
+@media (max-aspect-ratio:1/1){.tint>*{filter:blur(150px) var(--squeeze)}} /* upright tablets see the whole cover, so its colors need more mixing */
+[data-look] .tint::after{content:"";position:absolute;inset:0;background:var(--tex) 0 0/256px;z-index:1}
+[data-look] .detail{background:none}
+
+/* 1. Paper */
+[data-look=paper]{--squeeze:saturate(1.2) contrast(.3) brightness(1.45)}
+[data-look=paper]:not([data-theme=dark]){--desk:#D0DAE8;--tab:#DFE6F0;--strip:#C3CFDF;--muted:#4C5867}
+[data-look=paper] :is(.sheet,.dsheet){background-image:var(--grain);box-shadow:inset 0 1px 0 #fff,0 1px 0 #B4C0D1,0 4px 0 -1px #EDF2F9,0 5px 0 -1px #B4C0D1,0 8px 0 -2px #E6ECF5,0 9px 0 -2px #AEBBCD,0 28px 40px -26px rgba(9,23,38,.55)}
+[data-look=paper] .tabs button{background-image:var(--grain);box-shadow:inset 0 1px 0 rgba(255,255,255,.9),inset 0 -7px 7px -7px rgba(9,23,38,.35)}
+[data-look=paper] .tabs button[aria-selected=true]{box-shadow:inset 0 1px 0 #fff}
+[data-look=paper] .sidetabs button{background-image:var(--grain);box-shadow:inset 7px 0 7px -7px rgba(9,23,38,.45),0 1px 2px rgba(9,23,38,.3)}
+[data-look=paper] .sidetabs button[aria-pressed=true]{box-shadow:inset 3px 0 0 var(--ink),0 1px 2px rgba(9,23,38,.3)}
+[data-look=paper] :is(.yearcard,.scorecard){background-color:#E3EAF4;background-image:var(--grain);box-shadow:inset 0 2px 3px rgba(9,23,38,.2),inset 0 -1px 0 #fff}
+[data-look=paper] :is(.home-in>.h1,.pad .h1,.dmain h1){color:#1B2C42;text-shadow:0 1.5px 0 #fff,0 -1px 0 rgba(9,23,38,.55)}
+[data-look=paper] .rib i{background:linear-gradient(90deg,rgba(60,8,8,.2),rgba(255,255,255,.16) 32%,transparent 60%,rgba(60,8,8,.22)),var(--ribbon)}
+[data-look=paper] :is(.dnav .type,.dtop .btn.plain){color:var(--ink)}
+/* at night */
+[data-look=paper][data-theme=dark]{--squeeze:saturate(1.8) contrast(.5) brightness(.42)}
+[data-look=paper][data-theme=dark] :is(.sheet,.dsheet){box-shadow:inset 0 1px 0 rgba(255,255,255,.1),0 4px 0 -1px #1E3044,0 5px 0 -1px #0B1521,0 8px 0 -2px #1B2C3F,0 9px 0 -2px #0B1521,0 30px 40px -18px rgba(0,0,0,.8)}
+[data-look=paper][data-theme=dark] .tabs button{box-shadow:inset 0 1px 0 rgba(255,255,255,.08),inset 0 -7px 7px -7px #000}
+[data-look=paper][data-theme=dark] .tabs button[aria-selected=true]{box-shadow:inset 0 1px 0 rgba(255,255,255,.1)}
+[data-look=paper][data-theme=dark] :is(.yearcard,.scorecard){background-color:#0F1C2A;box-shadow:inset 0 2px 3px rgba(0,0,0,.5),inset 0 -1px 0 rgba(255,255,255,.08)}
+[data-look=paper][data-theme=dark] :is(.home-in>.h1,.pad .h1,.dmain h1){color:var(--ink);text-shadow:0 -1px 0 #000}
+
+/* 2. Cloth: a page lying on book cloth. Light comes from the upper left; there are four heights: cloth, page, covers and buttons. */
+[data-look=cloth]{--tex:var(--weave);--cloth:var(--dye,#3B4078);--back:var(--cloth);--squeeze:saturate(1.9) contrast(.62) brightness(.46);--e1:#F4F7FB;--e2:#BCC7D6;--e3:#93A1B6}
+[data-look=cloth]:not([data-theme=dark]){--desk:#E3E9F3}
+[data-look=cloth] :is(.sheet,.dsheet){background-image:var(--grain);box-shadow:inset 1px 1px 0 #fff,1px 1px 0 var(--e2),2px 2px 0 var(--e1),3px 3px 0 var(--e2),4px 4px 0 var(--e1),5px 5px 0 var(--e3),9px 12px 14px -4px rgba(5,8,30,.48),18px 28px 42px -12px rgba(5,8,30,.55)}
+[data-look=cloth] .tabs button{background-color:color-mix(in srgb,var(--cloth) 78%,#fff);background-image:var(--weave);color:#fff}
+[data-look=cloth] .tabs button[aria-selected=false]{box-shadow:inset 0 1px 0 rgba(255,255,255,.35),inset 0 -10px 10px -9px rgba(5,8,30,.7),2px 0 5px -2px rgba(5,8,30,.35)}
+[data-look=cloth] .tabs button[aria-selected=true]{position:relative;z-index:1;background-color:var(--paper);background-image:var(--grain);color:var(--ink);box-shadow:inset 1px 1px 0 #fff,3px -1px 7px -2px rgba(5,8,30,.4)}
+[data-look=cloth] .sidetabs button{background-image:var(--weave)}
+[data-look=cloth] .sidetabs .m-All{background-image:var(--grain)}
+[data-look=cloth] #app :is(.sync,.foot,.foot a),[data-look=cloth] :is(.dnav .type,.dtop .btn.plain){color:#fff}
+[data-look=cloth] .dnav .sq{border-color:transparent}
+[data-look=cloth] .foot{position:relative;z-index:1;margin-top:34px}
+[data-look=cloth] .rib{filter:drop-shadow(2px 3px 2px rgba(5,8,30,.42))}
+[data-look=cloth] .rib i{background:linear-gradient(90deg,rgba(60,8,8,.35),rgba(255,255,255,.28) 32%,rgba(255,255,255,0) 55%,rgba(60,8,8,.38)),repeating-linear-gradient(0deg,rgba(255,255,255,.13) 0 1px,transparent 1px 3px),var(--ribbon)}
+@media (min-width:901px){
+ /* the medium tabs are tucked under the page */
+ [data-look=cloth] #main{z-index:0}
+ [data-look=cloth] #main>section{position:relative}
+ [data-look=cloth] .sidetabs{right:-50px;z-index:-1}
+ [data-look=cloth] .sidetabs button{padding-left:16px;box-shadow:inset 13px 0 9px -7px rgba(5,8,30,.6),inset 0 1px 0 rgba(255,255,255,.3),3px 4px 6px -2px rgba(5,8,30,.42)}
+ [data-look=cloth] .sidetabs button[aria-pressed=true]{box-shadow:inset 6px 0 0 var(--paper),inset 9px 0 0 var(--ink),3px 4px 6px -2px rgba(5,8,30,.42)}
+}
+/* covers are blocks; the edge on the right and below has the color of the medium (--m) */
+[data-look=cloth] :is(.cv,.dposter,.ph-head,.ph-next .pc)>.pp{--edge:var(--m,#76859A);--deep:color-mix(in srgb,var(--edge) 74%,#091726);overflow:visible;border-radius:4px;box-shadow:1px 1px 0 var(--edge),2px 2px 0 var(--edge),3px 3px 0 var(--deep),7px 9px 10px -3px rgba(5,8,30,.42),14px 18px 24px -10px rgba(5,8,30,.38)!important}
+[data-look=cloth] .pp .pic{border-radius:inherit;overflow:hidden}
+[data-look=cloth] .pp .ph.card{box-shadow:none}
+[data-look=cloth] .shelf{gap:44px 32px}
+[data-look=cloth] .shelf .t{margin-top:20px}
+[data-look=cloth] .queue li{gap:16px}
+[data-look=cloth] .queue .th{overflow:visible;border-radius:2px;box-shadow:1px 1px 0 var(--m,#76859A),2px 2px 0 color-mix(in srgb,var(--m,#76859A) 74%,#091726),4px 5px 6px -2px rgba(5,8,30,.36)}
+/* the covers on the desk turn toward the pointer: --tx and --ty run from -1 to 1 (tiltCover in app.js) */
+[data-look=cloth] .turns{touch-action:pan-y}
+[data-look=cloth] .turns .cv{--tx:0;--ty:0;--lift:0;transition:transform .55s cubic-bezier(.3,1.5,.5,1)}
+[data-look=cloth] .turns .cv>.pp{--ex:calc(1px - var(--tx)*1.5px);--ey:calc(1px - var(--ty)*1.5px);transition:box-shadow .45s;box-shadow:var(--ex) var(--ey) 0 var(--edge),calc(var(--ex)*2) calc(var(--ey)*2) 0 var(--edge),calc(var(--ex)*3) calc(var(--ey)*3) 0 var(--deep),calc(7px - var(--tx)*9px) calc(9px - var(--ty)*5px + var(--lift)*2px) calc(10px + var(--lift)*4px) -3px rgba(5,8,30,.42),calc(14px - var(--tx)*14px) calc(18px - var(--lift)*4px) 24px -10px rgba(5,8,30,.38)!important}
+[data-look=cloth] .turns .pic::after{content:"";position:absolute;inset:-50%;pointer-events:none;background:radial-gradient(closest-side,rgba(255,255,255,.2),transparent);transform:translate(calc(var(--tx)*30%),calc(var(--ty)*30%));opacity:var(--lift);transition:opacity .35s,transform .12s linear}
+[data-look=cloth] .turns[data-turning] .cv{transform-style:preserve-3d;transform:perspective(760px) rotateX(calc(var(--ty)*-13deg)) rotateY(calc(var(--tx)*17deg)) translateZ(calc(var(--lift)*14px));transition:transform .12s ease-out}
+[data-look=cloth] .turns[data-turning] .cv>.pp{transition:box-shadow .12s ease-out}
+[data-look=cloth] .turns[data-turning] .rib{transform:translateZ(12px)}
+@media (prefers-reduced-motion:reduce){[data-look=cloth] .turns .cv{transform:none!important}}
+/* trays pressed into the page */
+[data-look=cloth] :is(.yearcard,.scorecard){background-color:#DCE4F0;background-image:var(--grain);box-shadow:inset 3px 4px 7px rgba(9,23,38,.17),inset 1px 1px 1px rgba(9,23,38,.24),1px 1px 0 #fff}
+[data-look=cloth] .ctl input{box-shadow:inset 2px 2px 4px rgba(9,23,38,.12)}
+/* buttons stand up, and go down when pressed */
+[data-look=cloth] :is(#app,.detail) .btn:not(.plain,.del,.ghost){--side:var(--e3);border-width:1px;box-shadow:inset 0 1px 0 rgba(255,255,255,.4),0 2px 0 var(--side),2px 5px 6px -2px rgba(9,23,38,.3)}
+[data-look=cloth] :is(#app,.detail) .btn:is(.act,.logit){--side:#1B3E70}
+[data-look=cloth] :is(#app,.detail) .btn.ink{--side:#000}
+[data-look=cloth] :is(#app,.detail) .btn:not(.plain,.del,.ghost):active{transform:translateY(2px);box-shadow:inset 0 1px 0 rgba(255,255,255,.3),0 0 0 var(--side)}
+[data-look=cloth] #app .btn.logit{border:0;box-shadow:inset 0 0 0 1px rgba(255,255,255,.5),0 3px 0 var(--side),3px 8px 9px -2px rgba(5,8,30,.55)}
+/* at night */
+[data-look=cloth][data-theme=dark]{--cloth:color-mix(in srgb,var(--dye,#3B4078) 46%,#04061A);--squeeze:saturate(1.8) contrast(.6) brightness(.32);--desk:#101D2B;--e1:#22364B;--e2:#0B1521;--e3:#050B12}
+[data-look=cloth][data-theme=dark] :is(.sheet,.dsheet){box-shadow:inset 1px 1px 0 rgba(255,255,255,.1),1px 1px 0 var(--e2),2px 2px 0 var(--e1),3px 3px 0 var(--e2),4px 4px 0 var(--e1),5px 5px 0 var(--e3),9px 12px 14px -4px rgba(0,0,0,.6),18px 28px 42px -12px rgba(0,0,0,.7)}
+[data-look=cloth][data-theme=dark] .tabs button[aria-selected=false]{background-color:color-mix(in srgb,var(--cloth) 88%,#fff)}
+[data-look=cloth][data-theme=dark] .tabs button[aria-selected=true]{box-shadow:inset 1px 1px 0 rgba(255,255,255,.1),3px -1px 7px -2px rgba(0,0,0,.5)}
+[data-look=cloth][data-theme=dark] :is(.yearcard,.scorecard){background-color:#0F1C2A;box-shadow:inset 3px 4px 7px rgba(0,0,0,.45),inset 1px 1px 1px rgba(0,0,0,.6),1px 1px 0 rgba(255,255,255,.07)}
+[data-look=cloth][data-theme=dark] :is(#app,.detail) .btn:not(.plain,.del,.ghost,.act,.logit,.ink){box-shadow:inset 0 1px 0 rgba(255,255,255,.12),0 2px 0 var(--side),2px 5px 6px -2px rgba(0,0,0,.5)}
+
+/* 3. Print: flat ink on paper, with tiny specks the ink missed */
+[data-look=print]{--tex:var(--specks);--print:#B3A6DE;--back:var(--print);--squeeze:saturate(1.8) contrast(.34) brightness(1.56)}
+[data-look=print]:not([data-theme=dark]){--desk:#E3EAF6;--strip:var(--print)}
+[data-look=print] :is(.sheet,.dsheet){border-radius:4px;box-shadow:none}
+[data-look=print] .tabs{gap:0}
+[data-look=print] .tabs button{color:var(--ink);background:none;border-radius:4px 4px 0 0;font-weight:600}
+[data-look=print] .tabs button[aria-selected=true]{background:var(--paper)}
+[data-look=print] #app :is(.sync,.foot,.foot a),[data-look=print] :is(.dnav .type,.dtop .btn.plain){color:var(--ink)}
+[data-look=print] .sidetabs button{background-image:var(--specks);border-radius:0 4px 4px 0}
+[data-look=print] .sidetabs button[aria-pressed=false]{transform:none}
+[data-look=print] .sidetabs .m-All{background-image:none}
+[data-look=print] :is(.cv,.dposter){position:relative;isolation:isolate}
+[data-look=print] :is(.cv,.dposter)::before{content:"";position:absolute;z-index:-1;left:10px;top:10px;right:-10px;bottom:-10px;border-radius:2px;background:var(--specks) 0 0/256px,var(--m,#7964AE)}
+[data-look=print] .dposter::before{bottom:auto;aspect-ratio:2/3;right:-14px;left:14px;top:14px}
+[data-look=print] .going .cv::before{left:5px;top:5px;right:-5px;bottom:-5px}
+[data-look=print] .pp{border-radius:2px}
+[data-look=print] :is(.cv,.dposter) .strip{display:none}
+[data-look=print] .desk{gap:36px}
+[data-look=print] .desk .t{margin-top:24px}
+[data-look=print] .shelf{gap:40px 34px}
+[data-look=print] .shelf .t{margin-top:20px}
+[data-look=print] .dposter .tagrow{margin-top:30px!important}
+[data-look=print] .rib{filter:none}
+[data-look=print] .rib i{background:var(--specks) 0 0/256px,var(--ribbon)}
+[data-look=print] .home-side{border:0;background:var(--desk);border-radius:0 4px 4px 0}
+[data-look=print] .yearcard{background:var(--specks) 0 0/256px,#6A549F;color:#fff;border-radius:4px}
+[data-look=print] .yearcard :is(.muted,.type,.sec,h2,p,span,.lnk){color:#fff!important}
+[data-look=print] .yearcard .ticks i{background:rgba(255,255,255,.3)}
+[data-look=print] .yearcard .ticks i.on{background:#fff}
+[data-look=print] .scorecard{background:var(--atint);border-radius:4px}
+[data-look=print] .btn{border-radius:6px}
+/* at night */
+[data-look=print][data-theme=dark]{--print:#2B2650;--specks:none;--strip:var(--print);--squeeze:saturate(1.8) contrast(.5) brightness(.46)}
+
+/* phones: the page fills the screen, so the material moves to the top and the bottom */
+@media (max-width:700px){
+ html[data-look]{background:var(--tex) 0 0/256px,var(--back)}
+ [data-look] :is(.home-in>.h1,.pad .h1){font-size:38px!important}
+ [data-look] #main{min-height:calc(100vh - 150px)}
+ [data-look] #app>.foot{background:var(--paper);margin:0;padding-top:8px}
+ [data-look] #app{padding-bottom:0}
+ [data-look] #app>.foot{padding-bottom:calc(var(--bar) + 28px)}
+ [data-look] :is(#main,.dsheet){background:var(--grain) 0 0/256px,var(--paper)}
+ [data-look] header.top{padding-bottom:12px}
+ /* a title: a strip in the cover's colors, then the page */
+ .tint>*{top:-40px;height:190px;object-fit:fill;filter:blur(38px) var(--squeeze)}
+ [data-look] .detail .wrap{padding-bottom:0!important}
+ [data-look] .detail .dsheet{margin:0 calc(var(--edge)*-1);padding:22px var(--edge) calc(var(--bar) + 100px);min-height:calc(100vh - 66px);border-radius:0}
+ [data-look] .dtop .btn.plain{text-decoration-color:currentColor}
+
+ html[data-look=paper]{--back:var(--strip)}
+ [data-look=paper] :is(#main,.dsheet){box-shadow:0 -1px 0 rgba(255,255,255,.6),0 -4px 8px -3px rgba(9,23,38,.3)}
+ [data-look=paper] .tabs{background:var(--grain) 0 0/256px,var(--strip);box-shadow:inset 0 2px 3px rgba(9,23,38,.2)}
+
+ [data-look=cloth] :is(#main,.detail .dsheet){border-radius:20px 20px 0 0;box-shadow:inset 0 1px 0 #fff,0 -3px 0 -1px #B4C0D1,0 -9px 15px -4px rgba(5,8,30,.55)}
+ [data-look=cloth] #main{padding-top:10px}
+ [data-look=cloth] #app>.foot,[data-look=cloth] #app>.foot a{color:var(--muted)}
+ [data-look=cloth] .tabs{background:var(--weave) 0 0/256px,var(--cloth);box-shadow:0 -6px 12px -4px rgba(5,8,30,.42)}
+ [data-look=cloth] .tabs button[aria-selected=true]{box-shadow:2px 4px 6px -2px rgba(5,8,30,.42)}
+ [data-look=cloth] #app .btn.logit{box-shadow:inset 0 0 0 1px rgba(255,255,255,.5),0 3px 0 var(--side),2px 8px 8px -2px rgba(5,8,30,.55)}
+ [data-look=cloth] #app .btn.logit:active{transform:none}
+ [data-look=cloth] .ph-lead{gap:18px 24px}
+ [data-look=cloth] .shelf{gap:30px 20px}
+ [data-look=cloth] .shelf .t{margin-top:16px}
+ [data-look=cloth][data-theme=dark] :is(#main,.detail .dsheet){box-shadow:inset 0 1px 0 rgba(255,255,255,.12),0 -3px 0 -1px #0B1521,0 -9px 15px -4px rgba(0,0,0,.7)}
+
+ [data-look=print] #app>.foot,[data-look=print] #app>.foot a{color:var(--muted)}
+ [data-look=print] .tabs{background:var(--specks) 0 0/256px,var(--print)}
+ [data-look=print] .tabs button{border-radius:0 0 4px 4px;box-shadow:none;color:var(--ink)}
+ [data-look=print] .home-side{background:none;border-radius:0}
+ [data-look=print] .cv::before{left:7px;top:7px;right:-7px;bottom:-7px}
+ [data-look=print] .ph-row .cv::before{left:4px;top:4px;right:-4px;bottom:-4px}
+ [data-look=print] .dposter::before{display:none}
+ [data-look=print] .dposter .tagrow{margin-top:0!important}
+ [data-look=print] .shelf{gap:26px 18px}
+ [data-look=print] .shelf .t{margin-top:14px}
+}
+
+/* picking a material in Settings */
+.mats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
+.mats label,.dyes label{position:relative;display:grid;gap:8px;justify-items:center;font:500 15px var(--sans);cursor:pointer;padding-bottom:4px}
+.mats input,.dyes input{position:absolute;inset:0;width:100%;height:100%;opacity:0;margin:0;cursor:pointer}
+.mats i,.dyes i{position:relative;display:block;width:100%;height:72px;border-radius:10px;overflow:hidden;box-shadow:inset 0 0 0 1px rgba(9,23,38,.25)}
+.mats i::after{content:"";position:absolute;left:22%;right:22%;top:20px;bottom:0;border-radius:5px 5px 0 0;background:#F5F8FD}
+.mats .mat-plain{background:#DCE3ED}
+.mats .mat-cloth,.dyes i{background:url(textures/cloth.webp) 0 0/256px,var(--dye,#3B4078)}
+.mats .mat-paper{background:url(textures/paper.webp) 0 0/256px,#C3CFDF}
+.mats .mat-paper::after{background:url(textures/paper.webp) 0 0/256px,#F5F8FD;box-shadow:0 1px 3px rgba(9,23,38,.4)}
+.mats .mat-print{background:url(textures/print.webp) 0 0/256px,#B3A6DE}
+.mats .mat-print::after{border-radius:0}
+.dyes{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:12px}
+.dyes i{height:48px}
+:is(.mats,.dyes) label:has(:checked){font-weight:700}
+:is(.mats,.dyes) :checked+i{box-shadow:0 0 0 3px var(--paper),0 0 0 6px var(--ink)}
+:is(.mats,.dyes) :focus-visible+i{outline:3px solid var(--action);outline-offset:7px}
+@media (max-width:520px){.dyes{grid-template-columns:repeat(3,minmax(0,1fr))}.mats{gap:8px}}
