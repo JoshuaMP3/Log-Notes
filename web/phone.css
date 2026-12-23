@@ -76,6 +76,8 @@
  .log h2{height:auto;line-height:1.25;padding:0;margin:0 0 4px}
  .log .empty{padding-left:0!important}
  .logrows{grid-template-columns:52px minmax(0,1fr);font-size:15px}
+ .mnote{grid-column:2;padding:0 0 10px 12px;border-bottom:1px solid var(--line);font-size:16px;line-height:1.3;white-space:normal}
+ .logrows .d.noted{grid-row:span 2}.logrows .e.noted{border-bottom:0}
  .logrows .d{font:14px/43px var(--sans);text-align:left;padding:0;border-bottom:1px solid var(--line);white-space:nowrap}
  .logrows .e{padding-left:12px;gap:6px;min-height:44px;border-bottom:1px solid var(--line)}
  .logrows .e button{min-height:43px}
@@ -149,7 +151,7 @@
 
  /* profile */
  .plate{border:0;padding:0}
- .plate-in{border:0;padding:0;display:grid;grid-template-columns:76px minmax(0,1fr);gap:0 18px;align-items:center}
+ .plate-in{padding:20px 16px;display:grid;grid-template-columns:76px minmax(0,1fr);gap:0 18px;align-items:center}
  .mono{grid-row:1/3}
  .plate-tx{display:contents}
  .plate-tx>*{grid-column:2}
@@ -169,6 +171,16 @@
  .nums{background:none;border-radius:0;padding:0}
  .tops .grp{min-height:44px;margin-bottom:18px;align-items:flex-start;font-size:14px;line-height:1.3}
  .tops .grp i{margin-top:3px}
+ .favs{grid-column:1/-1;margin-top:26px}
+ .shared .plate{margin-top:14px}
+ .shared .mono{grid-row:auto}.shared .plate-tx>h1{align-self:center}.shared .plate-tx>p:not(:first-child){grid-column:1/-1}
+ .favrow.none-yet{grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}.favrow.none-yet .none{padding:2px;font-size:13px;line-height:1.25}
+ .favpick{padding-top:8px!important}
+ #lookPrev .plate-in{display:flex;padding:14px 12px;gap:14px}
+ .phd .lnk{min-height:44px}
+ .favrow{grid-template-columns:repeat(2,minmax(0,1fr));gap:30px 22px;margin-top:26px}
+ .favrow .t{margin-top:12px;font-size:15px}
+ .favgrid{grid-template-columns:repeat(3,minmax(0,1fr))}
  .pnotes li{gap:14px;padding:14px 0}
  .pnotes h3 button{min-height:44px}
  .pnotes p{margin-top:0}

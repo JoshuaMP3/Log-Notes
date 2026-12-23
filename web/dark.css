@@ -5,7 +5,7 @@
  --ink:#E9F0F9;--muted:#A3B2C5;--line:#34475C;
  --primary:#77A3D8;--ptext:#94BDEB;--secondary:#A1CCDB;--accent:#B3A2E6;--atint:#2B2A4C;
  --good:#86C79A;--gtint:#1D3B2E;--warn:#DDB26C;--caution:#DDB26C;--wtint:#40331C;--bad:#E58A80;--action:#3A6DB8;--danger:#B5433F;
- --stamp:#B3A2E6;--pad:#2B2A4C}
+ --stamp:#B3A2E6;--pad:#2B2A4C;--grid:#25384C;--dot:#4B6079}
 [data-theme=dark] :focus-visible{outline-color:#94BDEB}
 /* do-something buttons: still the action blue, with a quieter edge */
 [data-theme=dark] .btn.act,[data-theme=dark] .df .btn[type=button]:not(.ghost):not(.stay){border-color:#6C98D6}
@@ -54,3 +54,5 @@
 [data-theme=dark] dialog:has(.wn),[data-theme=dark] .cardface,[data-theme=dark] .ghostcard{border-top-color:#C25E55}
 [data-theme=dark] .wn .seg button[aria-pressed=false]{border-color:#5C7089}
 [data-theme=dark] .wn-l .stamp{color:var(--good);border-color:var(--good)}
+/* the ink and paper someone picked */
+[data-theme=dark] .ink-blue{--accent:#8FB8EC;--atint:#1C3352}[data-theme=dark] .ink-green{--accent:#8FD0A3;--atint:#1D3B2E}[data-theme=dark] .ink-red{--accent:#F0A29A;--atint:#43262A}
