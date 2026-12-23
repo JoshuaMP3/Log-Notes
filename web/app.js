@@ -917,7 +917,7 @@ const NOTES_SHOWN = 5;   // on the profile, until "Show all" is chosen
 /* ----- the look of a profile and its public page. The first choice of each is the standard one ----- */
 const PAGE = {
   tape: [["match", "Match the medium"], ["coral", "Coral"], ["gold", "Gold"], ["mint", "Mint"], ["kraft", "Kraft"]],
-  paper: [["ruled", "Ruled"], ["grid", "Grid"], ["dots", "Dots"], ["plain", "Plain"]],
+  paper: [["ruled", "Lined"], ["grid", "Grid"], ["dots", "Dots"], ["plain", "Plain"]],
   ink: [["violet", "Violet"], ["blue", "Blue"], ["green", "Green"], ["red", "Red"]],
   shape: [["round", "Round"], ["square", "Square"]]
 };
@@ -1809,9 +1809,9 @@ function profileDialog(){
   openDlg(`<form method="dialog">${dlgHead("Edit profile")}
   <div class="db"><label class="f">About you<textarea id="p-bio" maxlength="240" placeholder="What you play, watch and read. It shows under your name." style="min-height:84px;font-family:var(--type)">${esc(p["Bio"] || "")}</textarea></label>
    <div class="looks"><div id="lookPrev" aria-hidden="true"></div>
-    ${pick("tape", "Tape", v => `<i class="tp" style="background:${TAPES[v] || "linear-gradient(90deg,#77A3D8 0 33%,#7964AE 33% 66%,#DE8F84 66%)"}"></i>`)}
-    ${pick("paper", "Paper", v => `<i class="pa paper-${v}"></i>`)}
-    ${pick("ink", "Stamp ink", v => `<i class="dot ink-${v}"></i>`)}
+    ${pick("tape", "Tape color", v => `<i class="tp" style="background:${TAPES[v] || "linear-gradient(90deg,#77A3D8 0 33%,#7964AE 33% 66%,#DE8F84 66%)"}"></i>`)}
+    ${pick("paper", "Paper style", v => `<i class="pa paper-${v}"></i>`)}
+    ${pick("ink", "Stamp color", v => `<i class="dot ink-${v}"></i>`)}
     <div class="swt-row"><label class="f">Initials<input id="s-initials" maxlength="2" autocomplete="off" autocapitalize="characters" spellcheck="false" value="${esc(st.initials)}"></label>${pick("shape", "Stamp shape", v => `<i class="dot ${v === "square" ? "sq" : ""}"></i>`)}</div>
     <button type="button" class="lnk under" id="resetLook">Go back to the standard look</button></div></div>
   <div class="df"><button class="btn ghost" value="cancel">Cancel</button><button type="button" class="btn" id="saveProf">Save profile</button></div></form>`);
@@ -1847,7 +1847,7 @@ function favsDialog(at = 0){
   FV = {spots: Array.from({length: FAVS}, (_, i) => ids[i] || null), at, list: mineAll().sort((a, b) => score(b) - score(a) || String(b["Finished"] || "").localeCompare(String(a["Finished"] || "")) || titleOf(a)["Title"].localeCompare(titleOf(b)["Title"]))};
   openDlg(`<form method="dialog">${dlgHead("Pick your favorites", DB.prof.is_public ? "Up to four, at the top of your profile and your public page." : "Up to four, at the top of your profile. Your log is private, so only you see them.")}
   <div class="db favpick"><div class="spots" id="favSpots" role="group" aria-label="Your four spots"></div>
-   <div class="phd"><p class="lab" id="favSay" aria-live="polite"></p><button type="button" class="lnk" id="favOff">Take it off</button></div>
+   <div class="phd"><p class="lab" id="favSay" aria-live="polite"></p><button type="button" class="lnk" id="favOff">Remove from favorites</button></div>
    <label><span hidden>Search your log</span><input id="favQ" type="search" placeholder="Search your log" autocomplete="off" enterkeyhint="search"></label>
    <div class="favgrid" id="favGrid" role="group" aria-label="Titles in your log"></div><p class="empty-note" id="favMore" role="status"></p></div>
   <div class="df"><button class="btn ghost" value="cancel">Cancel</button><button type="button" class="btn" id="saveFavs">Save favorites</button></div></form>`);
@@ -1856,7 +1856,7 @@ function favsDialog(at = 0){
 function drawSpots(){
   const {spots, at} = FV, name = id => S.titles.get(id)["Title"];
   $("favSpots").innerHTML = spots.map((id, i) => `<button type="button" data-spot="${i}" aria-pressed="${i === at}" aria-label="Spot ${i + 1}: ${id ? esc(name(id)) : "empty"}">${id ? coverBox(S.titles.get(id)) : `<span class="none" aria-hidden="true">${i + 1}</span>`}</button>`).join("");
-  $("favSay").textContent = spots[at] ? `Swap ${name(spots[at])} for` : `Pick a title for spot ${at + 1}`;
+  $("favSay").textContent = spots[at] ? `Replace ${name(spots[at])} with` : `Pick a title for spot ${at + 1}`;
   $("favOff").hidden = !spots[at];
   dlg.querySelectorAll("[data-fav]").forEach(b => b.setAttribute("aria-pressed", spots.includes(b.dataset.fav)));
 }
