@@ -1852,7 +1852,7 @@ function importCheck(im){
     ${count(im.goals.length, im.goals.length === 1 ? "goal to add too" : "goals to add too")}</div>
    ${none.length ? `<details><summary>See what wasn’t found</summary><ul class="imp-none">${none.map(x => `<li>${esc(x.title)}${x.year ? ` (${esc(x.year)})` : ""}</li>`).join("")}</ul></details>` : ""}
    ${pick.map(x => { const i = im.items.indexOf(x), card = (v, b, d) => `<label><input type="radio" name="i-pick-${i}" data-item="${i}" value="${v}"><span><b>${b}</b>${d ? `<span>${d}</span>` : ""}</span></label>`;
-     return `<fieldset class="vis"><legend>Which ${im.noun} is ${esc(x.title)}${x.year ? ` (${esc(x.year)})` : ""}?</legend><div class="vis-row">${x.choices.map((c, n) => card(n, esc(c.title), esc([c.year, c.creator, inLog.has(c.id) && "in your log"].filter(Boolean).join(", ")))).join("")}${card("", "None of these", "Leave it out")}</div></fieldset>`; }).join("")}</div>
+     return `<fieldset class="vis"><legend>Which ${im.noun} is ${esc(x.title)}${x.year ? ` (${esc(x.year)})` : ""}?</legend><div class="vis-row">${x.choices.map((c, n) => card(n, esc(c.title), esc([c.year, c.creator].filter(Boolean).join(", ") + (inLog.has(c.id) ? " (already in your log)" : "")))).join("")}${card("", "None of these", "Leave it out")}</div></fieldset>`; }).join("")}</div>
   <div class="df"><button class="btn ghost" value="cancel">Cancel</button><button type="button" class="btn" id="impAdd"${nothingToAdd(im) ? " disabled" : ""}>${addLabel(im)}</button></div></form>`);
 }
 function importPick(input){
