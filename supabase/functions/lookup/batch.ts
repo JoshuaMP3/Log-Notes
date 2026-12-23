@@ -76,13 +76,20 @@ async function movies(db: SupabaseClient, items: Item[]): Promise<Result[]> {
 /* ---------- books: by ISBN, then by title and author ---------- */
 /* "J.R.R. Tolkien" and "John Ronald Reuel Tolkien" are the same person, so only the last name is compared. */
 const surname = (s: unknown) => simple(String(s ?? "").trim().replace(/,?\s+(jr|sr|ii|iii|phd|md)\.?$/i, "").split(/\s+/).pop());
-export function pickBooks(docs: any[], title: string, author: string): { sure: boolean; hits: any[] } {
+export function pickBooks(docs: any[], title: string, author: string, year: number | null = null): { sure: boolean; hits: any[] } {
   const by = docs.filter((d) => (d.author_name ?? []).some((a: string) => surname(a) === surname(author)));
-  const named = by.filter((d) => [d.title, `${d.title} ${d.subtitle ?? ""}`].some((t) => simple(t) === simple(title)));
+  const named = by.filter((d) => [d.title, `${d.title} ${d.subtitle ?? ""}`].some((t) => simple(t) === simple(title))
+    || (!d.subtitle && year && Math.abs(d.first_publish_year - year) <= 1 && simple(d.title) === lead(title)));   // listed without its subtitle
   /* Open Library often lists one book twice. The entry with the most editions is the real one. */
   if (named.length) return { sure: true, hits: [named.sort((a, b) => (b.edition_count ?? 0) - (a.edition_count ?? 0))[0]] };
   /* The same up to the subtitle comes first: it could be this book, or a graphic novel or a guide to it. */
   return { sure: false, hits: [...by].sort((a, b) => Number(lead(b.title) === lead(title)) - Number(lead(a.title) === lead(title))).slice(0, 3) };
+}
+/* Open Library names a book in its first language, often without capitals, and may list a translator or a foreword first.
+   The person's own file has the name they know it by, so that one is kept, without its subtitle where Open Library leaves it out too. */
+function asFiled(d: any, i: Item): Found {
+  const b = bookTitle(d), short = i.title.split(":")[0].trim(), author = i.author.trim();
+  return { ...b, title: simple(b.title) === simple(short) ? short : i.title, creator: (b.creator ?? "").split(", ").some((a) => surname(a) === surname(author)) ? b.creator : author || b.creator };
 }
 async function books(db: SupabaseClient, items: Item[]): Promise<Result[]> {
   const known = await catalog(db, "Book", items.map((i) => i.title));
@@ -95,15 +102,15 @@ async function books(db: SupabaseClient, items: Item[]): Promise<Result[]> {
     const docs = await openLibrary({ q: `isbn:(${isbns.join(" OR ")})`, limit: "50", fields: BOOK_FIELDS + ",isbn" });
     items.forEach((i, n) => {
       const d = out[n] ? null : docs.find((x) => i.isbn.some((b) => (x.isbn ?? []).includes(b)));
-      if (d) out[n] = { match: bookTitle(d) };
+      if (d) out[n] = { match: asFiled(d, i) };
     });
   }
   for (const [n, i] of items.entries()) {
     if (out[n]) continue;
     await wait(1100);   // Open Library allows one request a second
     const docs = await openLibrary({ title: i.title.split(":")[0], author: i.author, limit: "10", fields: BOOK_FIELDS + ",subtitle,edition_count" });
-    const { sure, hits } = pickBooks(docs, i.title, i.author), full = hits.map(bookTitle);
-    out[n] = sure ? { match: full[0] } : full.length ? { choices: full } : {};
+    const { sure, hits } = pickBooks(docs, i.title, i.author, i.year);
+    out[n] = sure ? { match: asFiled(hits[0], i) } : hits.length ? { choices: hits.map(bookTitle) } : {};
   }
   return out as Result[];
 }

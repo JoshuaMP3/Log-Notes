@@ -5,6 +5,13 @@ const TMDB_TOKEN = Deno.env.get("TMDB_READ_TOKEN");
 const TWITCH_ID = Deno.env.get("TWITCH_CLIENT_ID");
 const TWITCH_SECRET = Deno.env.get("TWITCH_CLIENT_SECRET");
 
+/* These sites drop a connection now and then, so one that fails is tried twice more. */
+async function reach(url: string | URL, options?: RequestInit): Promise<Response> {
+  for (let tries = 1; ; tries++) {
+    try { return await fetch(url, options); }
+    catch (e) { if (tries === 3) throw e; await new Promise((r) => setTimeout(r, tries * 1500)); }
+  }
+}
 /* The site asked us to slow down. */
 export class Busy extends Error {
   seconds: number;
@@ -31,7 +38,7 @@ async function tmdb(path: string, params: Record<string, string> = {}) {
   Object.entries(params).forEach(([k, v]) => u.searchParams.set(k, v));
   const headers: Record<string, string> = { accept: "application/json" };
   if (TMDB_TOKEN) headers.Authorization = "Bearer " + TMDB_TOKEN; else u.searchParams.set("api_key", TMDB_KEY!);
-  const r = await fetch(u, { headers });
+  const r = await reach(u, { headers });
   check(r, "TMDB");
   return r.json();
 }
@@ -63,11 +70,11 @@ async function igdb(endpoint: string, body: string) {
   if (!TWITCH_ID || !TWITCH_SECRET) throw new Error("Twitch keys missing");
   if (!igdbToken) {
     const u = `https://id.twitch.tv/oauth2/token?client_id=${encodeURIComponent(TWITCH_ID)}&client_secret=${encodeURIComponent(TWITCH_SECRET)}&grant_type=client_credentials`;
-    const r = await fetch(u, { method: "POST" });
+    const r = await reach(u, { method: "POST" });
     if (!r.ok) throw new Error(`Twitch sign-in: HTTP ${r.status}`);
     igdbToken = (await r.json()).access_token;
   }
-  const r = await fetch("https://api.igdb.com/v4/" + endpoint, {
+  const r = await reach("https://api.igdb.com/v4/" + endpoint, {
     method: "POST", body, headers: { "Client-ID": TWITCH_ID, Authorization: "Bearer " + igdbToken, accept: "application/json" },
   });
   if (!r.ok) throw new Error(`IGDB: HTTP ${r.status}`);
@@ -103,7 +110,7 @@ export const ANI_FIELDS = `id title { english romaji } startDate { year month da
     studios(isMain: true) { nodes { name } } staff(perPage: 4) { edges { role node { name { full } } } }
     coverImage { extraLarge large }`;
 export async function ani(query: string, variables: Record<string, unknown>): Promise<any> {
-  const r = await fetch("https://graphql.anilist.co", {
+  const r = await reach("https://graphql.anilist.co", {
     method: "POST", headers: { "Content-Type": "application/json", accept: "application/json" },
     body: JSON.stringify({ query, variables }),
   });
@@ -133,7 +140,7 @@ export const BOOK_FIELDS = "key,title,author_name,first_publish_year,cover_i,sub
 export async function openLibrary(params: Record<string, string>): Promise<any[]> {
   const u = new URL("https://openlibrary.org/search.json");
   Object.entries(params).forEach(([k, v]) => u.searchParams.set(k, v));
-  const r = await fetch(u, { headers: { accept: "application/json", "User-Agent": "LogNotes/1.0" } });
+  const r = await reach(u, { headers: { accept: "application/json", "User-Agent": "LogNotes/1.0" } });
   check(r, "Open Library");
   return (await r.json())?.docs ?? [];
 }
@@ -143,7 +150,7 @@ export async function book(q: string): Promise<Found | null> {
 }
 export function bookTitle(d: any): Found {
   return {
-    title: d.title, creator: (d.author_name ?? []).slice(0, 2).join(", ") || null,
+    title: d.title, creator: [...new Set(d.author_name ?? [])].slice(0, 2).join(", ") || null,
     year: d.first_publish_year ?? null, releaseDate: null,
     genres: (d.subject ?? []).filter((s: string) => s.length < 25).slice(0, 3), series: null,
     total: null, unit: "chapters", source: "Open Library", sourceId: String(d.key || "").replace("/works/", ""),
