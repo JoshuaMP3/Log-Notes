@@ -152,6 +152,8 @@ async function refresh(){
   const {data: prof, error: pe} = await SB.from("profiles").select("*").eq("user_id", S.uid).maybeSingle();
   if (pe) throw pe;
   DB.prof = prof || null;
+  LNLook.keep(prof && prof.page_style);
+  if (!dlg.querySelector("[name=p-mat]")) LNLook.wear(LNLook.keptMaterial());   // the Settings window is showing a choice of its own
   if (prof) {
     const [ents, gls, reps] = await Promise.all([
       allRows(() => SB.from("entries").select("*, titles(*), entry_private(target_price)", EXACT).eq("profile_id", prof.id).order("id")),
@@ -363,13 +365,13 @@ function mediaCount(list){
 }
 const dateOnly = s => /^\d{4}-\d\d-\d\d/.test(s || "") ? String(s).slice(0, 10) : "";
 const shortDate = s => { const d = dateOnly(s); if (!d) return ""; const [y, m, dd] = d.split("-").map(Number); return new Date(y, m - 1, dd).toLocaleDateString(undefined, {month:"short", day:"numeric"}); };
-const coverBox = (t, extra = "", wide) => `<span class="pp">${extra}<span class="pic" data-pic-of="${esc(t["Title ID"])}">${picHTML(t, wide)}</span></span>`;
+const coverBox = (t, extra = "", wide) => `<span class="pp" style="--m:${mcol(t["Media Type"])}">${extra}<span class="pic" data-pic-of="${esc(t["Title ID"])}">${picHTML(t, wide)}</span></span>`;
 /* On Home and in the Library, a ribbon on the cover is as long as the progress. Without a known total there's no telling how long
    it should be, so then there is none. */
 const ribbonAt = (e, t) => { const p = progressPct({...e, "Progress": e["Progress"] ?? 0}, t); return p == null ? null : p / 100; };
 function ribbonCover(e, extra){
   const t = titleOf(e), st = e["Status"], p = st === "In Progress" || st === "On Hold" ? ribbonAt(e, t) : null;
-  return `<span class="cv">${coverBox(t, extra)}${p == null ? "" : `<span class="rib${st === "On Hold" ? " hold" : ""}" data-rib="${esc(e["Entry ID"])}" style="--p:${p}" aria-hidden="true"><i></i></span>`}</span>`;
+  return `<span class="cv" style="--m:${mcol(t["Media Type"])}">${coverBox(t, extra)}${p == null ? "" : `<span class="rib${st === "On Hold" ? " hold" : ""}" data-rib="${esc(e["Entry ID"])}" style="--p:${p}" aria-hidden="true"><i></i></span>`}</span>`;
 }
 const setCtx = arr => { S.ctx = arr.map(e => e["Entry ID"]); };
 const byId = id => S.entries.find(e => e["Entry ID"] === id);
@@ -436,20 +438,45 @@ function quickButtons(e){
 }
 function deskHTML(desk){
   const id = e => esc(e["Entry ID"]), name = e => esc(titleOf(e)["Title"]);
-  if (desk.length > DESK_COVERS) return `<ul class="going" data-row-key="desk">${desk.slice(0, DESK_ROWS).map(e => `<li><button class="pc" data-open="${id(e)}" aria-label="Open ${name(e)}">${ribbonCover(e)}</button>
+  if (desk.length > DESK_COVERS) return `<ul class="going" data-row-key="desk">${desk.slice(0, DESK_ROWS).map(e => `<li><button class="pc turns" data-open="${id(e)}" aria-label="Open ${name(e)}">${ribbonCover(e)}</button>
     <div class="gt"><button data-open="${id(e)}">${name(e)}</button><span class="m">${deskText(e, "line")}</span></div>${quickButtons(e)}</li>`).join("")}</ul>${desk.length > DESK_ROWS ? `<button class="lnk" data-see="In Progress">See all ${desk.length} in progress</button>` : ""}`;
   /* a phone shows the newest one large and the others as short rows */
   const [e, ...rest] = desk;
-  return `<div class="ph-only ph-desk" data-row-key="desk"><div class="ph-lead"><button class="pc" data-open="${id(e)}" aria-label="Open ${name(e)}">${ribbonCover(e)}</button>
+  return `<div class="ph-only ph-desk" data-row-key="desk"><div class="ph-lead"><button class="pc turns" data-open="${id(e)}" aria-label="Open ${name(e)}">${ribbonCover(e)}</button>
     <div><h3>${name(e)}</h3>${e["Started"] ? `<p>Started ${esc(shortDate(e["Started"]))}</p>` : ""}<p class="type">${deskText(e, "said")}</p></div>${quickButtons(e)}</div>
-   ${rest.map(x => `<div class="ph-going"><button class="ph-row" data-open="${id(x)}">${ribbonCover(x)}<span><span class="ln"><b>${name(x)}</b>${deskText(x, "said")}</span></span></button>${quickButtons(x)}</div>`).join("")}</div>
-   <div class="desk" data-row-key="desk">${desk.map(x => `<div class="deskone"><button class="pc" data-open="${id(x)}">${ribbonCover(x)}<span class="t">${name(x)}</span><span class="m">${deskText(x, "line")}</span></button>${quickButtons(x)}</div>`).join("")}</div>`;
+   ${rest.map(x => `<div class="ph-going"><button class="ph-row turns" data-open="${id(x)}">${ribbonCover(x)}<span><span class="ln"><b>${name(x)}</b>${deskText(x, "said")}</span></span></button>${quickButtons(x)}</div>`).join("")}</div>
+   <div class="desk" data-row-key="desk">${desk.map(x => `<div class="deskone"><button class="pc turns" data-open="${id(x)}">${ribbonCover(x)}<span class="t">${name(x)}</span><span class="m">${deskText(x, "line")}</span></button>${quickButtons(x)}</div>`).join("")}</div>`;
 }
 /* Redraws one title's numbers in place, so the ribbon slides and the button keeps its focus. */
 function paintDesk(e){
   const at = ribbonAt(e, titleOf(e)), of = k => document.querySelectorAll(`#v-home [data-${k}="${CSS.escape(e["Entry ID"])}"]`);
   if (at != null) of("rib").forEach(x => x.style.setProperty("--p", at));
   of("said").forEach(x => { x.textContent = x.dataset.kind === "line" ? deskLine(e) : deskSaid(e); });
+}
+/* With the Cloth look on, a cover on the desk turns toward the mouse or finger, and lies flat again after. looks.css does the drawing. */
+function tiltCover(ev){
+  const b = ev.target.closest && ev.target.closest(".turns"), was = document.querySelector("[data-turning]");
+  if (was && was !== b) flatCover(was);
+  if (!b || document.documentElement.dataset.look !== "cloth") return;
+  const c = b.querySelector(".cv"), r = b.getBoundingClientRect(), part = n => Math.max(-1, Math.min(1, n * 2 - 1)).toFixed(2);
+  b.dataset.turning = "";
+  c.style.setProperty("--tx", part((ev.clientX - r.left) / r.width)); c.style.setProperty("--ty", part((ev.clientY - r.top) / c.offsetHeight)); c.style.setProperty("--lift", 1);
+}
+function flatCover(b = document.querySelector("[data-turning]")){
+  if (!b) return;
+  delete b.dataset.turning; ["--tx", "--ty", "--lift"].forEach(k => b.querySelector(".cv").style.setProperty(k, 0));
+}
+["pointerdown", "pointermove"].forEach(k => $("v-home").addEventListener(k, tiltCover));
+["pointerleave", "pointercancel"].forEach(k => $("v-home").addEventListener(k, () => flatCover()));
+$("v-home").addEventListener("pointerup", ev => { if (ev.pointerType !== "mouse") flatCover(); });
+/* Ribbons keep moving when the page is drawn again: each starts from the length it had. Only with a material on. */
+const ribbons = () => [...document.querySelectorAll("#main section:not([hidden]) [data-rib]")].filter(x => x.offsetHeight);
+const ribbonLengths = () => document.documentElement.dataset.look ? new Map(ribbons().map(x => [S.view + x.dataset.rib, x.offsetHeight])) : new Map();
+function slideRibbons(had){
+  const moved = had.size ? ribbons().map(x => [x, had.get(S.view + x.dataset.rib), x.offsetHeight]).filter(([, a, b]) => a && Math.abs(a - b) > 1) : [];
+  moved.forEach(([x, a]) => { x.style.transition = "none"; x.style.height = a + "px"; });
+  if (moved.length) void moved[0][0].offsetHeight;
+  moved.forEach(([x]) => { x.style.transition = ""; x.style.height = ""; });
 }
 /* Quick taps show at once and save one after another. Reloading the log (refresh) keeps the numbers still waiting to save.
    A new status can come along, which takes the title off the desk or puts it back. */
@@ -520,7 +547,7 @@ function renderHome(){
   <aside class="home-side">
    <div><div class="next-h"><h2 class="sec">Up next</h2>${canEdit() ? `<button class="btn" id="nextBtn">What’s next?</button>` : ""}</div>
     ${canEdit() && next.length > 1 ? `<p class="next-n">Want a different order? <button class="lnk" id="queueBtn">Drag titles in your queue</button>.</p>` : ""}
-    ${next.length ? `<div class="ph-only ph-next" data-row-key="next">${next.slice(0, 3).map(e => `<button class="pc" data-open="${esc(e["Entry ID"])}" aria-label="Open ${esc(titleOf(e)["Title"])}">${coverBox(titleOf(e))}</button>`).join("")}</div>` : ""}${next.length ? `<ol class="queue">${next.slice(0, 5).map((e, i) => { const t = titleOf(e); return `<li><span class="no">${i + 1}</span><button data-open="${esc(e["Entry ID"])}" data-row-key="next" aria-label="${esc(t["Title"])}"><span class="th" data-thumb-of="${esc(t["Title ID"])}">${thumbHTML(t)}</span><span><b>${esc(t["Title"])}</b><small>${esc(kindOf(t))}</small></span></button></li>`; }).join("")}</ol>` : `<p class="empty">Your queue is empty.</p>`}
+    ${next.length ? `<div class="ph-only ph-next" data-row-key="next">${next.slice(0, 3).map(e => `<button class="pc" data-open="${esc(e["Entry ID"])}" aria-label="Open ${esc(titleOf(e)["Title"])}">${coverBox(titleOf(e))}</button>`).join("")}</div>` : ""}${next.length ? `<ol class="queue">${next.slice(0, 5).map((e, i) => { const t = titleOf(e); return `<li><span class="no">${i + 1}</span><button data-open="${esc(e["Entry ID"])}" data-row-key="next" aria-label="${esc(t["Title"])}"><span class="th" style="--m:${mcol(t["Media Type"])}" data-thumb-of="${esc(t["Title ID"])}">${thumbHTML(t)}</span><span><b>${esc(t["Title"])}</b><small>${esc(kindOf(t))}</small></span></button></li>`; }).join("")}</ol>` : `<p class="empty">Your queue is empty.</p>`}
    </div>
    <div class="yearcard"><h2 style="font-size:18px">This year</h2>
     ${target ? `<p class="muted" style="margin:4px 0 12px;font-size:15px">Goal: finish ${target} in ${yr}.</p>
@@ -781,7 +808,7 @@ function detailHTML(e){
    ${n > 1 && i >= 0 ? `<div class="dnav"><button class="sq" id="dPrev" ${i <= 0 ? "disabled" : ""} aria-label="Previous title"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M10 3 5 8l5 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button><span class="type">${i + 1} of ${n}</span><button class="sq" id="dNext" ${i >= n - 1 ? "disabled" : ""} aria-label="Next title"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="m6 3 5 5-5 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button></div>` : ""}</div>
   <div class="dsheet dstep ${S.dir < 0 ? "back" : ""}">
    <div class="ph-only ph-head">${coverBox(t, "", 191)}<div><p>${esc([t["Creator"], t["Year"]].filter(Boolean).join(", "))}</p><h1>${esc(t["Title"])}</h1>${ns ? `<span class="ph-score" aria-label="${esc(ns.score)} out of 10">${esc(ns.score)}/10</span>` : `<p>Not scored yet</p>`}</div></div>
-   <div class="dposter">${coverBox(t, `<span class="strip" style="background:${mcol(media)}"></span>`, 300)}
+   <div class="dposter" style="--m:${mcol(media)}">${coverBox(t, `<span class="strip" style="background:${mcol(media)}"></span>`, 300)}
     <div class="tagrow" style="margin-top:14px"><span style="background:${mcol(media)};color:${media === "Movie" ? "#fff" : "#091726"};font-weight:600">${esc(mediaName(media).replace(/s$/, ""))}</span>${tags}</div>
     ${own ? `<button class="lnk" data-pic="${esc(e["Entry ID"])}" style="margin-top:10px">Change cover</button>` : ""}</div>
    <div class="dmain">
@@ -860,13 +887,33 @@ window.addEventListener("popstate", ev => {
 });
 
 let lastFocus = null;
+/* With a material on, the page behind an open title takes its colors from the cover: a small copy, blurred by looks.css. The next
+   title's colors fade in over the last ones. Without a cover, or when it won't load, it's the medium's color. */
+function paintTint(t){
+  const box = $("tint"), s = artSrc(t), small = (artSet(s) || s).split(" ")[0], key = t["Title ID"] + " " + s;
+  box.hidden = false;
+  if (!document.documentElement.dataset.look || box.dataset.of === key) return;
+  box.dataset.of = key;
+  const lay = el => {
+    if (box.dataset.of !== key) return;   // another title was opened while this cover was loading
+    const under = [...box.children];
+    box.append(el); void el.offsetWidth; el.classList.add("on");
+    Promise.all(el.getAnimations().map(x => x.finished)).then(() => under.forEach(x => x.remove()), () => {});   // stopped early: the page was closed
+  };
+  const plain = () => { const i = document.createElement("i"); i.style.background = mcol(t["Media Type"]); lay(i); };
+  if (!s) return plain();
+  const pic = new Image(); pic.alt = "";
+  pic.onload = () => lay(pic); pic.onerror = () => { if (pic.src !== s) pic.src = s; else plain(); };
+  pic.src = small;
+}
+function clearTint(){ const box = $("tint"); box.hidden = true; box.dataset.of = ""; box.replaceChildren(); }
 function openEntry(id, dir = 0){ if (!byId(id)) return; showEntry(id, dir); route(dir !== 0); }
 function showEntry(id, dir = 0){
   const e = byId(id); if (!e) return;
   if (!S.ctx.includes(id)) S.ctx = [id];
   const d = $("detail");
   if (d.hidden) lastFocus = document.activeElement;
-  S.cur = id; S.dir = dir;
+  S.cur = id; S.dir = dir; paintTint(titleOf(e));
   d.innerHTML = detailHTML(e); d.hidden = false; d.scrollTop = 0;
   document.body.style.overflow = "hidden";
   $("dClose").focus({preventScroll:true});
@@ -880,7 +927,7 @@ function closeEntry(){
 }
 function hideEntry(){
   const d = $("detail"); if (d.hidden) return;
-  d.hidden = true; d.innerHTML = ""; S.cur = null; document.body.style.overflow = "";
+  d.hidden = true; d.innerHTML = ""; S.cur = null; clearTint(); document.body.style.overflow = "";
   if (lastFocus && document.contains(lastFocus)) lastFocus.focus({preventScroll:true});
 }
 function stepEntry(k){ const i = S.ctx.indexOf(S.cur) + k; if (i >= 0 && i < S.ctx.length) openEntry(S.ctx[i], k); }
@@ -1017,10 +1064,12 @@ function welcomeHTML(){
    <div class="stack" aria-hidden="true">${covers.map((t, i) => `<span style="left:${[10, 90, 40][i]}px;top:${[0, 40, 110][i]}px;transform:rotate(${[-6, 5, -2][i]}deg);background:var(--desk) url('${esc(artSrc(t))}') center/cover"></span>`).join("")}</div></div>`;
 }
 function render(){
+  const had = ribbonLengths();
   renderHeader();
   if (!S.me) { ["home","library","reviews","goals","profile","recap"].forEach(k => { $("v-" + k).innerHTML = ""; }); $("v-" + S.view).innerHTML = welcomeHTML(); $("main").classList.remove("first"); return; }
   if (S.view === "home") renderHome(); else if (S.view === "library") renderLibrary(); else if (S.view === "reviews") renderReviews(); else if (S.view === "profile") renderProfile(); else if (S.view === "recap") renderRecap(); else renderGoals();
-  if (S.cur) { const e = byId(S.cur); if (e) { const d = $("detail"), y = d.scrollTop; d.innerHTML = detailHTML(e); d.querySelector(".dsheet").classList.remove("dstep"); d.scrollTop = y; } }
+  slideRibbons(had);
+  if (S.cur) { const e = byId(S.cur); if (e) { const d = $("detail"), y = d.scrollTop; paintTint(titleOf(e)); d.innerHTML = detailHTML(e); d.querySelector(".dsheet").classList.remove("dstep"); d.scrollTop = y; } }
 }
 /* ---------- forms ---------- */
 const dlg = $("dlg");
@@ -1778,29 +1827,47 @@ function settingsDialog(sharing){
   const row = (text, id, label) => `<div class="set-row"><p>${text}</p><button type="button" class="btn" id="${id}">${label}</button></div>`;
   openDlg(`<form method="dialog">${dlgHead("Settings")}
   <div class="db">${S.guest ? `<p class="empty-note" style="margin:0">Guest logs are always private. To make yours public, add an email to keep it first.</p>` : visHTML()}
+   ${matHTML()}
    ${lookHTML()}
    <div>${row("<b>Your data</b>Keep a copy of your log.", "getData", "Download")}
    ${row(`<b>Bring in a log</b>${S.guest ? "To import one, add an email to keep this log first." : "From another app or a backup."}`, "getLog", S.guest ? "Keep my log" : "Import")}
    ${row(S.guest ? "<b>Guest log</b>You’re trying Log Notes as a guest." : `<b>Account</b>You’re logged in as ${esc(S.me)}.`, "logoutBtn", "Log out")}</div></div>
   <div class="df"><button class="btn ghost" value="cancel">Cancel</button><button type="button" class="btn" id="saveSet"${sharing ? " data-sharing" : ""}>Save changes</button></div></form>`);
 }
+/* The material of the whole site, saved with the account. Picking one shows it straight away, like light and dark below. */
+function matHTML(){
+  const now = LNLook.known(DB.prof.page_style), pick = (name, v, on, label, i) => `<label><input type="radio" name="${name}" value="${v}"${on ? " checked" : ""}>${i}${label}</label>`;
+  return `<fieldset class="vis"><legend>What should Log Notes look like?</legend>
+    <div class="mats">${[["", "Standard", "plain"], ["cloth", "Cloth", "cloth"], ["paper", "Paper", "paper"], ["print", "Print", "print"]].map(([v, l, k]) => pick("p-mat", v, now.look === v, l, `<i class="mat-${k}"></i>`)).join("")}</div></fieldset>
+   <fieldset class="vis" id="dyes"${now.look === "cloth" ? "" : " hidden"}><legend>Cloth color</legend>
+    <div class="dyes">${Object.entries(LNLook.CLOTHS).map(([k, c]) => pick("p-dye", k, now.cloth === k, k[0].toUpperCase() + k.slice(1), `<i style="--dye:${c}"></i>`)).join("")}</div></fieldset>
+   <p class="empty-note" style="margin:0">With Cloth, Paper or Print, a title’s page takes its color from the cover. Your public page keeps the standard look.</p>`;
+}
+const matPicked = () => { const on = n => (dlg.querySelector(`input[name=${n}]:checked`) || {}).value; return LNLook.known({look: on("p-mat"), cloth: on("p-dye")}); };
+const matChanged = () => { if (!dlg.querySelector("[name=p-mat]")) return false; const a = matPicked(), b = LNLook.known(DB.prof.page_style); return a.look !== b.look || (a.look === "cloth" && a.cloth !== b.cloth); };
+/* The page's style with another material in it. The standard one isn't written down. */
+const withMaterial = (style, m) => { const {look, cloth, ...rest} = style || {}; return {...rest, ...(m.look ? {look: m.look} : {}), ...(m.look === "cloth" ? {cloth: m.cloth} : {})}; };
 /* Light or dark, kept in this browser. Picking one shows it straight away; closing without saving puts the saved one back. */
 function lookHTML(){
   const now = LNLook.saved(), pick = (val, title) => visRadio("p-look", val, now === val, title);
   return `<fieldset class="vis"><legend>Light or dark?</legend><div class="vis-row three">${pick("light", "Light")}${pick("dark", "Dark")}${pick("auto", "Auto")}</div><p class="empty-note" style="margin:10px 0 0">Auto matches your device. Your choice is saved in this browser only.</p></fieldset>`;
 }
 const lookPicked = () => (dlg.querySelector("input[name=p-look]:checked") || {value: LNLook.saved()}).value;
-const settingsChanged = () => visChanged() || lookPicked() !== LNLook.saved();   // another window would lose these
-dlg.addEventListener("change", ev => { if (ev.target.name === "p-look") LNLook.show(ev.target.value); });
-dlg.addEventListener("close", () => LNLook.show(LNLook.saved()));
+const settingsChanged = () => visChanged() || matChanged() || lookPicked() !== LNLook.saved();   // another window would lose these
+dlg.addEventListener("change", ev => {
+  if (ev.target.name === "p-look") LNLook.show(ev.target.value);
+  if (/^p-(mat|dye)$/.test(ev.target.name)) { const m = matPicked(); $("dyes").hidden = m.look !== "cloth"; LNLook.wear(m); }
+});
+dlg.addEventListener("close", () => { LNLook.show(LNLook.saved()); if (!$("app").hidden) LNLook.wear(LNLook.keptMaterial()); });
 /* Whether the window holds a choice that hasn't been saved. */
 const visChanged = () => { const x = visVals(); return "Public" in x && (x["Public"] !== !!DB.prof.is_public || (x["Public"] && x["Notes Public"] !== !!DB.prof.notes_public)); };
 async function saveSettings(btn){
   const done = () => "sharing" in btn.dataset ? shareDialog() : closeDlg();
   LNLook.save(lookPicked());
-  if (!visChanged()) return done();
+  const vis = visChanged(), mat = matChanged();
+  if (!vis && !mat) return done();
   const was = DB.prof; btn.disabled = true; btn.textContent = "Saving…";
-  try { await saveMember(visVals()); done(); const said = visSaid(was); if (said) toast(said); }
+  try { await saveMember({...(vis ? visVals() : {}), ...(mat ? {"Page Style": withMaterial(was.page_style, matPicked())} : {})}); done(); const said = visSaid(was); if (said) toast(said); }
   catch (err) { toast(errText(err)); btn.disabled = false; btn.textContent = "Save changes"; }
 }
 function profileDialog(){
@@ -1810,10 +1877,10 @@ function profileDialog(){
   <div class="db"><label class="f">About you<textarea id="p-bio" maxlength="240" placeholder="What you play, watch and read. It shows under your name." style="min-height:84px;font-family:var(--type)">${esc(p["Bio"] || "")}</textarea></label>
    <div class="looks"><div id="lookPrev" aria-hidden="true"></div>
     ${pick("tape", "Tape color", v => `<i class="tp" style="background:${TAPES[v] || "linear-gradient(90deg,#77A3D8 0 33%,#7964AE 33% 66%,#DE8F84 66%)"}"></i>`)}
-    ${pick("paper", "Paper style", v => `<i class="pa paper-${v}"></i>`)}
+    ${pick("paper", "Card paper", v => `<i class="pa paper-${v}"></i>`)}
     ${pick("ink", "Stamp color", v => `<i class="dot ink-${v}"></i>`)}
     <div class="swt-row"><label class="f">Initials<input id="s-initials" maxlength="2" autocomplete="off" autocapitalize="characters" spellcheck="false" value="${esc(st.initials)}"></label>${pick("shape", "Stamp shape", v => `<i class="dot ${v === "square" ? "sq" : ""}"></i>`)}</div>
-    <button type="button" class="lnk under" id="resetLook">Go back to the standard look</button></div></div>
+    <button type="button" class="lnk under" id="resetLook">Reset card styles</button></div></div>
   <div class="df"><button class="btn ghost" value="cancel">Cancel</button><button type="button" class="btn" id="saveProf">Save profile</button></div></form>`);
   drawLook();
 }
@@ -1822,7 +1889,7 @@ function lookChoices(){
   const out = {}, first = pageStyle({}, S.me).initials, ini = twoLetters(v("s-initials"));
   for (const k in PAGE) { const x = dlg.querySelector(`input[name=s-${k}]:checked`); if (x && x.value !== PAGE[k][0][0]) out[k] = x.value; }
   if (ini && ini !== first) out.initials = ini;
-  return out;
+  return withMaterial(out, LNLook.known(DB.prof.page_style));   // the material is picked in Settings, so it stays
 }
 /* A small copy of the page that follows each choice. */
 function drawLook(){
@@ -2550,7 +2617,7 @@ const A = {view: "login", email: "", msg: "", kind: "bad", user: ""};
 
 function showAuth(view, msg = "", kind = "bad"){
   A.view = view; A.msg = msg; A.kind = kind;
-  $("app").hidden = true; $("auth").hidden = false;
+  $("app").hidden = true; $("auth").hidden = false; LNLook.wear();   // the log-in pages keep the standard look
   const sw = $("authSwitch"), body = $("authBody");
   /* A guest who came here to log in can go back; signing up from here would leave the guest log behind. */
   const guest = S.guest && !!S.uid;
@@ -2619,7 +2686,7 @@ function showAuth(view, msg = "", kind = "bad"){
   </div></div>`;
   const first = body.querySelector("input:not([type=radio])"); if (first && view !== "check") first.focus();
 }
-function hideAuth(){ $("auth").hidden = true; $("app").hidden = false; }
+function hideAuth(){ $("auth").hidden = true; $("app").hidden = false; LNLook.wear(LNLook.keptMaterial()); }
 
 function authErr(e){
   const m = String((e && e.message) || "");
@@ -2664,7 +2731,7 @@ document.addEventListener("click", async ev => {
   }
   if (ev.target.closest("#logoutBtn")) {
     if (S.guest && !confirm("You’re using a guest log. If you log out, you can’t get back into it. Log out anyway?")) return;
-    await SB.auth.signOut(); location.hash = ""; location.reload();
+    LNLook.keep(); await SB.auth.signOut(); location.hash = ""; location.reload();
   }
 });
 document.addEventListener("submit", async ev => {
