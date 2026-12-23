@@ -1785,6 +1785,8 @@ function addPlace(){
   if (same && (PLACED.includes(st) || atEnd(place) === st)) return;
   place = null; box.innerHTML = seasonsOf(t).length && PLACED.includes(st) ? placeField(t, 0, addPicked) : "";
 }
+/* The question sits below the notes, so on a small screen it scrolls into view when the status brings it up. */
+function showPlace(){ const box = dlg.querySelector("#placeWrap"); if (box && place && box.firstChild) box.scrollIntoView({block: "nearest", behavior: reduce ? "auto" : "smooth"}); }
 const atEnd = ({t, p}) => p && p >= (outNow(t) || t["Total"]) ? stillOn(t) ? "Caught Up" : "Finished" : "";
 /* The last episode finishes the show, as it does in Update. An earlier one takes that back. */
 function addPicked(){
@@ -2922,7 +2924,7 @@ document.addEventListener("click", ev => {
     if (sg.dataset.seg === "season") return pickSeason(Number(d.v));
     if (sg.dataset.seg.endsWith("when")) showWhen(sg.dataset.seg.slice(0, -4));
     if (dlg.querySelector("#saveEdit")) { if (sg.dataset.seg === "status") autoFrom = ""; paintFinish(); }
-    if (sg.dataset.seg === "status") { doneFields(d.v); addPlace(); }
+    if (sg.dataset.seg === "status") { doneFields(d.v); addPlace(); if (PLACED.includes(d.v)) showPlace(); }
   }
 });
 dlg.addEventListener("change", ev => { const t = ev.target; if (t.id === "impFile" && t.files.length) importFiles(t.dataset.from, [...t.files]); if (t.dataset.item) importPick(t); if (t.id === "d-season") pickSeason(Number(t.value)); });
