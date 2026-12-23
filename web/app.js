@@ -1526,21 +1526,32 @@ function visSaid(was){
   if (now.is_public && now.notes_public !== was.notes_public) return now.notes_public ? "Anyone can now see your notes." : "Only you can see your notes now.";
   return "";
 }
-/* The settings window: who can see the log, a copy of it to download, and logging out.
+/* The settings window: who can see the log, light or dark, a copy of the log to download, and logging out.
    sharing: opened from the Share window, so saving goes back there. */
 function settingsDialog(sharing){
   const row = (text, id, label) => `<div class="set-row"><p>${text}</p><button type="button" class="btn" id="${id}">${label}</button></div>`;
   openDlg(`<form method="dialog">${dlgHead("Settings")}
   <div class="db">${S.guest ? `<p class="empty-note" style="margin:0">Guest logs are always private. To make yours public, add an email to keep it first.</p>` : visHTML()}
+   ${lookHTML()}
    <div>${row("<b>Your data</b>Keep a copy of your log.", "getData", "Download")}
    ${row(`<b>Bring in a log</b>${S.guest ? "To import one, add an email to keep this log first." : "From another app or a backup."}`, "getLog", S.guest ? "Keep my log" : "Import")}
    ${row(S.guest ? "<b>Guest log</b>You’re trying Log Notes as a guest." : `<b>Account</b>You’re logged in as ${esc(S.me)}.`, "logoutBtn", "Log out")}</div></div>
-  <div class="df">${S.guest ? `<button class="btn" value="cancel">Close</button>` : `<button class="btn ghost" value="cancel">Cancel</button><button type="button" class="btn" id="saveSet"${sharing ? " data-sharing" : ""}>Save changes</button>`}</div></form>`);
+  <div class="df"><button class="btn ghost" value="cancel">Cancel</button><button type="button" class="btn" id="saveSet"${sharing ? " data-sharing" : ""}>Save changes</button></div></form>`);
 }
+/* Light or dark, kept in this browser. Picking one shows it straight away; closing without saving puts the saved one back. */
+function lookHTML(){
+  const now = LNLook.saved(), pick = (val, title) => visRadio("p-look", val, now === val, title);
+  return `<fieldset class="vis"><legend>Light or dark?</legend><div class="vis-row three">${pick("light", "Light")}${pick("dark", "Dark")}${pick("auto", "Auto")}</div><p class="empty-note" style="margin:10px 0 0">Auto matches your device. Your choice is saved in this browser only.</p></fieldset>`;
+}
+const lookPicked = () => (dlg.querySelector("input[name=p-look]:checked") || {value: LNLook.saved()}).value;
+const settingsChanged = () => visChanged() || lookPicked() !== LNLook.saved();   // another window would lose these
+dlg.addEventListener("change", ev => { if (ev.target.name === "p-look") LNLook.show(ev.target.value); });
+dlg.addEventListener("close", () => LNLook.show(LNLook.saved()));
 /* Whether the window holds a choice that hasn't been saved. */
 const visChanged = () => { const x = visVals(); return "Public" in x && (x["Public"] !== !!DB.prof.is_public || (x["Public"] && x["Notes Public"] !== !!DB.prof.notes_public)); };
 async function saveSettings(btn){
   const done = () => "sharing" in btn.dataset ? shareDialog() : closeDlg();
+  LNLook.save(lookPicked());
   if (!visChanged()) return done();
   const was = DB.prof; btn.disabled = true; btn.textContent = "Saving…";
   try { await saveMember(visVals()); done(); const said = visSaid(was); if (said) toast(said); }
@@ -1924,14 +1935,13 @@ document.addEventListener("click", ev => {
   if (t.id === "saveSet") return saveSettings(t);
   if (t.id === "copyLink") return copyLink();
   if (t.id === "getData") {
-    if (visChanged()) { toast("Save your changes first, then download."); return $("saveSet").focus(); }
+    if (settingsChanged()) { toast("Save your changes first, then download."); return $("saveSet").focus(); }
     return downloadDialog();
   }
   if (t.id === "saveData") return saveData(t);
   if (t.id === "getLog") {
-    if (S.guest) return keepDialog();
-    if (visChanged()) { toast("Save your changes first, then import."); return $("saveSet").focus(); }
-    return importDialog();
+    if (settingsChanged()) { toast(`Save your changes first, then ${S.guest ? "keep your log" : "import"}.`); return $("saveSet").focus(); }
+    return S.guest ? keepDialog() : importDialog();
   }
   if (t.id === "impNext") return importSteps(dlg.querySelector("input[name=i-from]:checked").value);
   if (t.id === "impBack") return importDialog(d.from);
@@ -2047,7 +2057,7 @@ function showAuth(view, msg = "", kind = "bad"){
     <button class="go" type="submit">Save password</button>
    </form></div></section>${AUTH_SIDE}</main>`;
   else if (view === "check") body.innerHTML = `<div class="auth-solo"><div class="auth-note"><span class="tape" aria-hidden="true"></span>
-   <svg width="56" height="44" viewBox="0 0 56 44" aria-hidden="true"><rect x="2" y="2" width="52" height="40" rx="5" fill="#FFFFFF" stroke="#091726" stroke-width="2"/><path d="M4 6l24 19L52 6" fill="none" stroke="#7964AE" stroke-width="2.2" stroke-linejoin="round"/></svg>
+   <svg width="56" height="44" viewBox="0 0 56 44" aria-hidden="true"><rect x="2" y="2" width="52" height="40" rx="5" style="fill:var(--white);stroke:var(--ink)" stroke-width="2"/><path d="M4 6l24 19L52 6" fill="none" style="stroke:var(--accent)" stroke-width="2.2" stroke-linejoin="round"/></svg>
    <h1>Check your email</h1>
    <p>We sent a confirmation link to <b class="type">${esc(A.email)}</b>.${A.user ? ` Open it to finish setting up <b>@${esc(A.user)}</b>.` : ""}</p>
    <p style="font-size:15px;color:var(--muted)">Nothing after a few minutes? Check spam, or send it again.</p>
