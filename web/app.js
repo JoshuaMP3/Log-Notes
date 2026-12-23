@@ -367,14 +367,18 @@ const coverBox = (t, extra = "", wide) => `<span class="pp">${extra}<span class=
 /* On Home and in the Library, a ribbon on the cover is as long as the progress. Without a known total there's no telling how long
    it should be, so then there is none. */
 const ribbonAt = (e, t) => { const p = progressPct({...e, "Progress": e["Progress"] ?? 0}, t); return p == null ? null : p / 100; };
-function ribbonCover(e, extra){
+function ribbonCover(e, extra, over = ""){
   const t = titleOf(e), st = e["Status"], p = st === "In Progress" || st === "On Hold" ? ribbonAt(e, t) : null;
-  return `<span class="cv">${coverBox(t, extra)}${p == null ? "" : `<span class="rib${st === "On Hold" ? " hold" : ""}" data-rib="${esc(e["Entry ID"])}" style="--p:${p}" aria-hidden="true"><i></i></span>`}</span>`;
+  return `<span class="cv">${coverBox(t, extra)}${p == null ? "" : `<span class="rib${st === "On Hold" ? " hold" : ""}" data-rib="${esc(e["Entry ID"])}" style="--p:${p}" aria-hidden="true"><i></i></span>`}${over}</span>`;
 }
 const setCtx = arr => { S.ctx = arr.map(e => e["Entry ID"]); };
 const byId = id => S.entries.find(e => e["Entry ID"] === id);
 const thisYear = () => String(new Date().getFullYear());
 const finishedIn = (e, yr) => e["Status"] === "Finished" && String(e["Finished"] || "").startsWith(yr);
+/* The backlog is everything someone has but hasn't finished: planned, on the desk or on hold. A wishlist title isn't theirs yet, one that's
+   coming soon can't be started, and after catching up there's nothing left to watch or read. */
+const inBacklog = e => ["Planned", "In Progress", "On Hold"].includes(e["Status"]);
+const addedDay = e => e["Added"] ? dayOf(new Date(e["Added"])) : "";
 
 /* ---------- header ---------- */
 function renderHeader(){
@@ -427,29 +431,70 @@ const DESK_COVERS = 3, DESK_ROWS = 6;
 const STEPS = {"%": [5, "+5%"], minutes: [10, "+10 minutes"], chapters: [1, "+1 chapter"], episodes: [1, "+1 episode"], pages: [10, "+10 pages"]};
 const stepOf = (e, t) => inHours(e, t) ? [1, "+1 hour"] : STEPS[t["Unit"] || S.set.units[t["Media Type"]]] || [1, "+1"];
 const deskSaid = e => { const p = progressText(e, titleOf(e)); return p === "—" ? "Just started" : p; };
-const deskLine = e => deskSaid(e) + (e["Started"] ? ", started " + shortDate(e["Started"]) : "");
+const startedOn = e => (dateOnly(e["Started"]).slice(0, 4) === today().slice(0, 4) ? shortDate : fmtDate)(e["Started"]);
+const deskLine = e => deskSaid(e) + (e["Started"] ? ", started " + startedOn(e) : "");
+/* ----- a nudge: one title that has sat on the desk for a month, untouched for a week -----
+   Without a start date it goes by the day the title was added, and says so. There's at most one a week. "Not now" also keeps that title quiet for a month. It's remembered in this browser. */
+const NUDGE = {later: {}, id: "", thanks: ""};   // id: the title being nudged. thanks: the one that just got a step.
+try { NUDGE.later = JSON.parse(localStorage.getItem("ln-later")) || {}; } catch {}
+const daysAgo = s => s ? Math.floor((Date.now() - new Date(/^\d{4}-\d\d-\d\d$/.test(s) ? s + "T12:00" : s)) / 864e5) : 0;
+const deskDays = e => daysAgo(dateOnly(e["Started"]) || e["Added"]);
+const quietFor = k => (NUDGE.later[k] || 0) > Date.now();
+function pickNudge(desk){
+  const due = canEdit() && !quietFor("any") ? desk.filter(e => e["Status"] === "In Progress" && deskDays(e) >= 30 && daysAgo(e["Updated"]) >= 7 && !quietFor(e["Entry ID"])) : [];
+  NUDGE.id = due.length ? due.reduce((a, e) => deskDays(e) > deskDays(a) ? e : a)["Entry ID"] : "";
+}
+const ONE_MORE = {"%": "One more session?", minutes: "Finish it tonight?", chapters: "One more chapter?", episodes: "One more episode?", pages: "A few more pages?"};
+function nudgeHTML(e){
+  const id = e["Entry ID"], t = titleOf(e), days = deskDays(e), months = Math.floor(days / 30);
+  if (NUDGE.thanks === id) return `<p class="nudge thanks">That’s the spirit.</p>`;
+  if (NUDGE.id !== id) return "";
+  const more = inHours(e, t) ? "One more hour?" : ONE_MORE[t["Unit"] || S.set.units[t["Media Type"]]] || "One more go?";
+  return `<p class="nudge" data-nudge="${esc(id)}">${dateOnly(e["Started"]) ? "On your desk" : "In your log"} for ${days >= 365 ? "over a year" : months === 1 ? "a month" : months + " months"}. ${more}</p>`;
+}
+const notNow = e => NUDGE.id === e["Entry ID"] && NUDGE.thanks !== NUDGE.id ? `<button class="lnk" data-later="${esc(e["Entry ID"])}" aria-label="Not now, ${esc(titleOf(e)["Title"])}">Not now</button>` : "";
+function quietNudges(days){   // days by title, or "any" for all of them. 0 ends it.
+  const now = Date.now(); Object.entries(days).forEach(([k, n]) => { NUDGE.later[k] = now + n * 864e5; });
+  NUDGE.later = Object.fromEntries(Object.entries(NUDGE.later).filter(x => x[1] > now));
+  try { localStorage.setItem("ln-later", JSON.stringify(NUDGE.later)); } catch {}
+}
+function nudgeLater(id){
+  quietNudges({any: 7, [id]: 30}); render();
+  const b = [...document.querySelectorAll(`#v-home [data-step="${CSS.escape(id)}"]`)].find(x => x.offsetParent); if (b) b.focus({preventScroll: true});
+}
+/* ----- a title finished from the desk stays there with a stamp until the person leaves Home -----
+   before: the numbers on the meter until the stamp lands. */
+let sendoff = null;   // {id, before, landed, slam}
+const sentOff = e => !!sendoff && sendoff.id === e["Entry ID"] && e["Status"] === "Finished";
+const clearedStamp = e => sentOff(e) && sendoff.landed ? `<span class="cleared${sendoff.slam ? " slam" : ""}" aria-hidden="true">Cleared</span>` : "";
+const lastWords = () => mineAll().some(inBacklog) ? "one fewer in the backlog!" : "the backlog is empty!";
+const deskCover = e => ribbonCover(e, "", clearedStamp(e));
+/* Under a title on the desk: the nudge and the buttons, or the last words once it's finished. A row has the stamp where its buttons were. */
+const deskNote = e => !sentOff(e) ? nudgeHTML(e) : sendoff.landed ? `<p class="nudge thanks">↳ ${lastWords()}</p>` : "";
+const deskButtons = (e, row) => !sentOff(e) ? quickButtons(e) : row ? clearedStamp(e) : "";
 const deskText = (e, kind) => `<span data-said="${esc(e["Entry ID"])}" data-kind="${kind}">${esc(kind === "line" ? deskLine(e) : deskSaid(e))}</span>`;
 function quickButtons(e){
   if (!canEdit()) return "";
   const t = titleOf(e), id = esc(e["Entry ID"]), name = esc(t["Title"]), step = stepOf(e, t)[1];
-  return `<div class="quick"><button class="btn act" data-step="${id}" aria-label="${step}, ${name}">${step}</button>${outNow(t) ? `<button class="btn" data-catchup="${id}" aria-label="Caught up, ${name}">Caught up</button>` : `<button class="btn" data-finish="${id}" aria-label="Finish, ${name}">Finish</button>`}</div>`;
+  return `<div class="quick"><button class="btn act" data-step="${id}" aria-label="${step}, ${name}">${step}</button>${outNow(t) ? `<button class="btn" data-catchup="${id}" aria-label="Caught up, ${name}">Caught up</button>` : `<button class="btn" data-finish="${id}" aria-label="Finish, ${name}">Finish</button>`}${notNow(e)}</div>`;
 }
 function deskHTML(desk){
   const id = e => esc(e["Entry ID"]), name = e => esc(titleOf(e)["Title"]);
   if (desk.length > DESK_COVERS) return `<ul class="going" data-row-key="desk">${desk.slice(0, DESK_ROWS).map(e => `<li><button class="pc" data-open="${id(e)}" aria-label="Open ${name(e)}">${ribbonCover(e)}</button>
-    <div class="gt"><button data-open="${id(e)}">${name(e)}</button><span class="m">${deskText(e, "line")}</span></div>${quickButtons(e)}</li>`).join("")}</ul>${desk.length > DESK_ROWS ? `<button class="lnk" data-see="In Progress">See all ${desk.length} in progress</button>` : ""}`;
+    <div class="gt"><button data-open="${id(e)}">${name(e)}</button><span class="m">${deskText(e, "line")}</span>${deskNote(e)}</div>${deskButtons(e, true)}</li>`).join("")}</ul>${desk.length > DESK_ROWS ? `<button class="lnk" data-see="In Progress">See all ${desk.length} in progress</button>` : ""}`;
   /* a phone shows the newest one large and the others as short rows */
   const [e, ...rest] = desk;
-  return `<div class="ph-only ph-desk" data-row-key="desk"><div class="ph-lead"><button class="pc" data-open="${id(e)}" aria-label="Open ${name(e)}">${ribbonCover(e)}</button>
-    <div><h3>${name(e)}</h3>${e["Started"] ? `<p>Started ${esc(shortDate(e["Started"]))}</p>` : ""}<p class="type">${deskText(e, "said")}</p></div>${quickButtons(e)}</div>
-   ${rest.map(x => `<div class="ph-going"><button class="ph-row" data-open="${id(x)}">${ribbonCover(x)}<span><span class="ln"><b>${name(x)}</b>${deskText(x, "said")}</span></span></button>${quickButtons(x)}</div>`).join("")}</div>
-   <div class="desk" data-row-key="desk">${desk.map(x => `<div class="deskone"><button class="pc" data-open="${id(x)}">${ribbonCover(x)}<span class="t">${name(x)}</span><span class="m">${deskText(x, "line")}</span></button>${quickButtons(x)}</div>`).join("")}</div>`;
+  return `<div class="ph-only ph-desk" data-row-key="desk"><div class="ph-lead"><button class="pc" data-open="${id(e)}" aria-label="Open ${name(e)}">${deskCover(e)}</button>
+    <div><h3>${name(e)}</h3>${e["Started"] ? `<p>Started ${esc(startedOn(e))}</p>` : ""}<p class="type">${deskText(e, "said")}</p></div>${deskNote(e)}${deskButtons(e)}</div>
+   ${rest.map(x => `<div class="ph-going"><button class="ph-row" data-open="${id(x)}">${ribbonCover(x)}<span><span class="ln"><b>${name(x)}</b>${deskText(x, "said")}</span></span></button>${deskNote(x)}${deskButtons(x, true)}</div>`).join("")}</div>
+   <div class="desk" data-row-key="desk">${desk.map(x => `<div class="deskone"><button class="pc" data-open="${id(x)}">${deskCover(x)}<span class="t">${name(x)}</span><span class="m">${deskText(x, "line")}</span></button>${deskNote(x)}${deskButtons(x)}</div>`).join("")}</div>`;
 }
 /* Redraws one title's numbers in place, so the ribbon slides and the button keeps its focus. */
 function paintDesk(e){
   const at = ribbonAt(e, titleOf(e)), of = k => document.querySelectorAll(`#v-home [data-${k}="${CSS.escape(e["Entry ID"])}"]`);
   if (at != null) of("rib").forEach(x => x.style.setProperty("--p", at));
   of("said").forEach(x => { x.textContent = x.dataset.kind === "line" ? deskLine(e) : deskSaid(e); });
+  if (NUDGE.thanks === e["Entry ID"]) { of("nudge").forEach(x => { x.outerHTML = nudgeHTML(e); }); of("later").forEach(x => x.remove()); }
 }
 /* Quick taps show at once and save one after another. Reloading the log (refresh) keeps the numbers still waiting to save.
    A new status can come along, which takes the title off the desk or puts it back. */
@@ -473,8 +518,9 @@ function stepProgress(e){
   const t = titleOf(e), was = e["Progress"], to = Math.round(((was || 0) + stepOf(e, t)[0]) * 100) / 100, end = num(endOf(e, t)), id = e["Entry ID"];
   if (end && to >= end) return editDialog(e, true);
   if (outNow(t) && to >= outNow(t)) return catchUp(e, to);
+  if (NUDGE.id === id) { NUDGE.thanks = id; quietNudges({any: 7}); }
   setProgress(id, to);
-  toast(`${t["Title"]}: ${deskSaid(byId(id))}`, () => setProgress(id, was));
+  toast(`${t["Title"]}: ${deskSaid(byId(id))}`, () => { if (NUDGE.thanks === id) { NUDGE.thanks = ""; quietNudges({any: 0}); } setProgress(id, was); });
 }
 /* The newest episode of a show that's still running: it leaves the desk until more come out. */
 function catchUp(e, to){
@@ -490,12 +536,27 @@ function emptyDesk(queued){
   return `<p class="empty">${brandNew ? "Start with something you’re playing, watching or reading." : "The desk is clear. Log something you’re playing, watching or reading."}</p>
    <div class="firsts"><button class="btn act" data-add>Log It</button>${brandNew && !S.guest ? `<button class="btn" data-import>Import a log</button>` : ""}</div>`;
 }
+/* The backlog meter. "Cleared" is what was finished this month, counted as in the "Finish more than you add" goal. The pile is shrinking when
+   more of what was already waiting got finished than was added since the month began. */
+function backlogNow(all){
+  const ym = today().slice(0, 7), waiting = all.filter(inBacklog);
+  const cleared = all.filter(e => e["Status"] === "Finished" && dateOnly(e["Finished"]).startsWith(ym) && sinceImport(e, dateOnly(e["Finished"])));
+  return {waiting: waiting.length, cleared: cleared.length, shrinking: cleared.filter(e => addedDay(e) < ym).length > waiting.filter(e => !e["Imported"] && addedDay(e).startsWith(ym)).length};
+}
+const meterShare = m => m.cleared + m.waiting ? Math.round(m.cleared / (m.cleared + m.waiting) * 100) : 0;
+const meterHTML = (m, cls, from) => `<section class="yearcard meter ${cls}"><h2>Your backlog</h2>
+    <p class="big"><span class="type">${m.waiting}</span> <span class="muted">${m.waiting === 1 ? "title" : "titles"} waiting</span></p>
+    <div class="mbar" aria-hidden="true"><i data-to="${meterShare(m)}" style="width:${from ?? meterShare(m)}%"></i></div>
+    <p>${m.cleared ? `<b>${m.cleared} cleared this month.</b>${m.waiting ? m.shrinking ? " The pile is shrinking." : "" : " Nothing left in the pile."}` : "Nothing cleared yet this month."}</p></section>`;
 function renderHome(){
-  const all = mine(), yr = thisYear(), ym = new Date().toISOString().slice(0, 7);
+  if (sendoff && (!byId(sendoff.id) || sendoff.landed && !sentOff(byId(sendoff.id)))) sendoff = null;
+  const all = mine(), yr = thisYear();
   const by = st => all.filter(e => (Array.isArray(st) ? st : [st]).includes(e["Status"]));
-  const desk = deskOf(all), next = queueOf(all);
+  const desk = deskOf(all), next = queueOf(all), shown = sendoff ? deskOf(all, sendoff.id) : desk;
+  const now = backlogNow(all), from = sendoff && !sendoff.landed ? sendoff.before : now, meter = canEdit() && S.loaded && (now.waiting || now.cleared) ? from : null;
+  const slide = meter && sendoff && sendoff.landed && sendoff.slam ? meterShare(sendoff.before) : null;   // the meter moves as the stamp lands
+  pickNudge(shown.length > DESK_COVERS ? shown.slice(0, DESK_ROWS) : shown);
   const soon = by("Coming Soon").sort((a, b) => String(titleOf(a)["Release Date"] || "9").localeCompare(String(titleOf(b)["Release Date"] || "9")));
-  const doneMonth = all.filter(e => e["Status"] === "Finished" && String(e["Finished"]).startsWith(ym)).length;
   const doneYear = all.filter(e => finishedIn(e, yr)).length;
   const ev = logEvents(all), weekAgo = new Date(Date.now() - 7 * 864e5).toISOString().slice(0, 10);
   let rows = ev.filter(x => x.d >= weekAgo), logTitle = "This week in the log";
@@ -505,19 +566,21 @@ function renderHome(){
   const goal = (S.goals || []).find(g => g["Member"] === S.viewing && String(g["Year"]) === yr && g["Goal Type"] === "Finish Count" && (medium() === "All" || g["Media Type"] === medium() || !g["Media Type"] || g["Media Type"] === "All"));
   const target = goal ? num(goal["Target"]) : null;
   const summary = !all.length ? (S.loaded ? (canEdit() ? "Nothing logged yet. Click Log It to add your first game, movie, TV show, book, manga or anime." : "Nothing logged here yet.") : "Reading your log…")
-    : `${desk.length ? mediaCount(desk)[0].toUpperCase() + mediaCount(desk).slice(1) + " on the desk" : "Nothing coming soon"}, ${plural(doneMonth, "title")} finished this month${soon.length ? `, and ${esc(titleOf(soon[0])["Title"])} coming ${titleOf(soon[0])["Release Date"] && titleOf(soon[0])["Release Date"] !== "TBA" ? shortDate(titleOf(soon[0])["Release Date"]) : "soon"}` : ""}.`;
-  const at = document.activeElement, held = at && at.closest(".quick") ? ["step", "finish", "catchup"].filter(k => at.dataset[k]).map(k => `[data-${k}="${CSS.escape(at.dataset[k])}"]`).join("") : "";
+    : `${desk.length ? mediaCount(desk)[0].toUpperCase() + mediaCount(desk).slice(1) + " on the desk" : plural(all.length, "title") + " in your log"}${soon.length ? `, and ${esc(titleOf(soon[0])["Title"])} coming ${titleOf(soon[0])["Release Date"] && titleOf(soon[0])["Release Date"] !== "TBA" ? shortDate(titleOf(soon[0])["Release Date"]) : "soon"}` : ""}.`;
+  const at = document.activeElement, held = at && at.closest(".quick") ? ["step", "finish", "catchup", "later"].filter(k => at.dataset[k]).map(k => `[data-${k}="${CSS.escape(at.dataset[k])}"]`).join("") : "";
   $("v-home").innerHTML = `<div class="home">
   <div class="home-main"><div class="margin" aria-hidden="true"></div><div class="home-in">
    ${recapNote()}<h1 class="h1" style="font-size:44px">${esc(S.viewing ? S.viewing + "’s log" : "Log Notes")}</h1>
    <p class="lede">${summary}</p>
    <h2 class="sec" style="margin-top:38px">On the desk</h2>
-   ${desk.length ? deskHTML(desk) : emptyDesk(next.length)}
+   ${shown.length ? deskHTML(shown) : emptyDesk(next.length)}
+   ${meter ? meterHTML(meter, "ph-only", slide) : ""}
   </div>
   <div class="log"><h2>${logTitle}</h2>
    ${rows.length ? `<div class="logrows">${rows.map(x => { const t = titleOf(x.e), mark = markOf(x); return `<div class="d${mark ? " noted" : ""}">${esc(shortDate(x.d))}</div><div class="e${mark ? " noted" : ""}">${esc(x.text)} <button data-open="${esc(x.e["Entry ID"])}">${esc(t["Title"])}</button>${x.score != null ? " " + stamp(x.score) : ""}${x.quote ? ` <span class="q">“${esc(x.quote.length > 60 ? x.quote.slice(0, 58).trim() + "…" : x.quote)}”</span>` : ""}</div>${mark ? `<div class="mnote"><span>${esc(mark)}</span></div>` : ""}`; }).join("")}</div>` : `<p class="empty" style="padding-left:128px;line-height:44px;margin:0">Nothing logged yet.</p>`}
   </div></div>
   <aside class="home-side">
+   ${meter ? meterHTML(meter, "wide", slide) : ""}
    <div><div class="next-h"><h2 class="sec">Up next</h2>${canEdit() ? `<button class="btn" id="nextBtn">What’s next?</button>` : ""}</div>
     ${canEdit() && next.length > 1 ? `<p class="next-n">Want a different order? <button class="lnk" id="queueBtn">Drag titles in your queue</button>.</p>` : ""}
     ${next.length ? `<div class="ph-only ph-next" data-row-key="next">${next.slice(0, 3).map(e => `<button class="pc" data-open="${esc(e["Entry ID"])}" aria-label="Open ${esc(titleOf(e)["Title"])}">${coverBox(titleOf(e))}</button>`).join("")}</div>` : ""}${next.length ? `<ol class="queue">${next.slice(0, 5).map((e, i) => { const t = titleOf(e); return `<li><span class="no">${i + 1}</span><button data-open="${esc(e["Entry ID"])}" data-row-key="next" aria-label="${esc(t["Title"])}"><span class="th" data-thumb-of="${esc(t["Title ID"])}">${thumbHTML(t)}</span><span><b>${esc(t["Title"])}</b><small>${esc(kindOf(t))}</small></span></button></li>`; }).join("")}</ol>` : `<p class="empty">Your queue is empty.</p>`}
@@ -532,7 +595,8 @@ function renderHome(){
     ${soon.length ? `<ul style="list-style:none;margin:0;padding:0;display:grid;gap:10px">${soon.slice(0, 4).map(e => { const t = titleOf(e), d = daysUntil(t["Release Date"]); return `<li style="display:flex;justify-content:space-between;gap:10px"><button class="lnk" style="color:var(--ink);text-align:left" data-open="${esc(e["Entry ID"])}">${esc(t["Title"])}</button><span class="type muted" style="font-size:14px;white-space:nowrap">${d != null && d >= 0 ? "in " + plural(d, "day") : "TBA"}</span></li>`; }).join("")}</ul>` : `<p class="muted" style="margin:0;font-size:15px;line-height:1.5"><b style="color:var(--ink)">Nothing dated yet.</b> Titles with a future release date show here with a countdown.</p>`}
    </div>
   </aside></div>`;
-  S.rows = {desk, next};
+  S.rows = {desk: shown, next};
+  if (slide != null) { sendoff.slam = false; void $("v-home").offsetWidth; document.querySelectorAll("#v-home .mbar i").forEach(x => { x.style.width = x.dataset.to + "%"; }); }
   if (held) { const b = [...document.querySelectorAll("#v-home " + held)].find(x => x.offsetParent); if (b) b.focus({preventScroll: true}); }
 }
 
@@ -615,7 +679,10 @@ function renderReviews(){
 }
 
 /* ---------- goals ---------- */
-const GOAL_TYPES = [["Finish Count","Finish a number of titles"],["Backlog Cleanup","Finish more than you add"],["Challenge","Finish a list you pick"],["Variety","Try different genres or media"]];
+const GOAL_TYPES = [["Finish Count","Finish a number of titles","Counts titles you finish in the year."],["Backlog Cleanup","Finish more than you add","Shrink the pile overall."],
+  ["Challenge","Finish a list you pick","Choose the exact titles."],["Variety","Try different genres or media","Branch out."],
+  ["Oldest First","Oldest first","Finish titles that have waited over a year."],["One a Month","One a month","Finish at least one title every month."],
+  ["Finish the Series","Finish the series","Clear every entry in a series you started."],["Quick Wins","Quick wins","Finish a few short titles, to build momentum."]];
 function goalStats(g){
   const yr = String(g["Year"]), media = g["Media Type"] && g["Media Type"] !== "All" ? g["Media Type"] : "", target = num(g["Target"]);
   const mineE = S.entries.filter(e => e["Member"] === g["Member"] && (!media || titleOf(e)["Media Type"] === media));
@@ -625,11 +692,55 @@ function goalStats(g){
   return {yr, media, target, mineE, done, frac, daysLeft: Math.max(0, Math.ceil((end - now) / 864e5)), past: now >= end, future: now < start};
 }
 const backlogOf = s => ({added: s.mineE.filter(e => !e["Imported"] && String(e["Added"] || "").startsWith(s.yr)).length, done: s.done.filter(e => sinceImport(e, dateOnly(e["Finished"]))).length});
+/* ----- the four goals that clear the backlog: how far each one is, and one line about where it stands -----
+   on: the squares to fill in. note: HTML. */
+const nextYear = day => Number(day.slice(0, 4)) + 1 + day.slice(4);
+/* Finished more than a year after it was added. A finish with only a year counts from January 1, so it has to have waited that long by then. */
+function waitedYear(e){
+  const f = e["Finished"], day = dateOnly(f) || (/^\d{4}$/.test(f) ? f + "-01-01" : ""), from = addedDay(e);
+  return !!day && !!from && day >= nextYear(from);
+}
+const isShort = t => t["Media Type"] === "Movie" || (hoursLeft(t) ?? 10) < 10;
+const inSeries = (e, name) => simple(titleOf(e)["Series"]) === simple(name) && !["Dropped", "Coming Soon"].includes(e["Status"]);
+const monthName = m => new Date(2026, m - 1, 1).toLocaleDateString(undefined, {month: "long"});
+const goalLink = e => `<button class="lnk" data-open="${esc(e["Entry ID"])}">${esc(titleOf(e)["Title"])}</button>`;
+function backlogGoal(g, s = goalStats(g)){
+  const type = g["Goal Type"], many = s.media ? (MNOUN[s.media] || ["title", "titles"]) : ["title", "titles"], fill = (n, t) => Array.from({length: Math.min(t, 48)}, (_, i) => i < n);
+  if (type === "Oldest First") {
+    const n = s.done.filter(waitedYear).length, t = s.target || 5, old = s.mineE.filter(e => inBacklog(e) && e["Added"]).sort((a, b) => a["Added"].localeCompare(b["Added"]))[0], ripe = old && nextYear(addedDay(old)) <= today();
+    return {n, t, on: fill(n, t), ripe, title: "Oldest first", sub: `Finish ${many[1]} that have waited over a year.`,
+      note: n >= t ? "Goal met." : s.past ? `Finished ${n} of ${t}.` : !old ? "Nothing is waiting right now." : ripe ? `Longest waiting: ${goalLink(old)}` : `Nothing has waited a year yet. ${goalLink(old)} gets there first, on ${esc(fmtDate(nextYear(addedDay(old))))}.`};
+  }
+  if (type === "One a Month") {
+    /* A goal set partway through its year starts with that month, so it can still be met. */
+    const made = addedDay(g), from = made.slice(0, 4) === s.yr ? Number(made.slice(5, 7)) : 1, at = s.future ? 0 : s.past ? 13 : new Date().getMonth() + 1;
+    const got = new Set(s.done.map(e => Number(dateOnly(e["Finished"]).slice(5, 7)))), on = Array.from({length: 13 - from}, (_, i) => got.has(from + i)), n = on.filter(Boolean).length;
+    const names = on.map((x, i) => x && monthName(from + i)).filter(Boolean), open = at <= 12 && !got.has(at) ? `${monthName(at)} is still open.` : "";
+    return {n, t: on.length, on, title: "One a month", sub: `Finish at least one ${many[0]} every month${from > 1 ? `, from ${monthName(from)}` : ""}.`, kept: n >= Math.min(at, 13) - from,
+      note: n >= on.length ? "Goal met." : s.future ? "It starts in January." : [n > 3 ? `${n} months are done.` : n ? `${andList(names)} ${n === 1 ? "is" : "are"} done.` : "", open].filter(Boolean).join(" ") || "No months yet."};
+  }
+  if (type === "Finish the Series") {
+    const name = g["Details"] || "the series", all = s.mineE.filter(e => inSeries(e, g["Details"])), on = all.map(e => e["Status"] === "Finished").sort((a, b) => b - a), n = on.filter(Boolean).length, left = all.length - n;
+    const kinds = [...new Set(all.map(e => titleOf(e)["Media Type"]))], word = kinds.length === 1 && MNOUN[kinds[0]] || ["title", "titles"];
+    return {n, t: all.length, on: on.slice(0, 48), title: "Finish the series", full: `Finish the series: ${name}`, sub: "Clear every entry in a series you started.",
+      note: !all.length ? `Nothing from ${esc(name)} is in your log right now.` : `<b>${esc(name)}:</b> ${left ? `${left === 1 ? "one" : left} ${word[left === 1 ? 0 : 1]} to go` : "all done"}`};
+  }
+  if (type === "Quick Wins") {
+    const n = s.done.filter(e => isShort(titleOf(e))).length, t = s.target || 5, words = ["", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"];
+    return {n, t, on: fill(n, t), title: "Quick wins", sub: `Finish ${words[t] || t} short ${many[t === 1 ? 0 : 1]}, to build momentum.`,
+      note: n >= t ? "Goal met." : s.past ? `Finished ${n} of ${t}.` : s.media === "Movie" ? "Every movie counts as short." : s.media ? "Short means under 10 hours." : "Short means a movie, or under 10 hours."};
+  }
+  return null;
+}
 function paceClass(p){ p = String(p || "").toLowerCase(); return p.startsWith("on pace") ? "p-on" : p.startsWith("behind") || p.startsWith("missed") ? "p-behind" : p.startsWith("done") ? "p-done" : "p-other"; }
 function goalCard(g){
   const s = goalStats(g), type = g["Goal Type"], pace = g["Pace"] || "", scope = s.media ? mediaWord(s.media) : "any medium";
+  const B = backlogGoal(g, s);
   let title = g["Goal"] || "", sub = "", body = "";
-  if (type === "Finish Count") {
+  if (B) {
+    title = title || B.title; sub = B.sub;
+    body = `${B.t ? `<div class="gsq" role="img" aria-label="${B.n} of ${B.t}">${B.on.map(x => `<i class="${x ? "on" : ""}"></i>`).join("")}</div>` : ""}<p class="gnote">${B.note}</p>`;
+  } else if (type === "Finish Count") {
     const t = s.target || 0, n = s.done.length, cap = Math.min(t, 48), at = Math.round(t * s.frac);
     title = title || `Finish ${t} titles`; sub = `${scope[0].toUpperCase() + scope.slice(1)}, in ${s.yr}`;
     body = `<div style="display:flex;align-items:baseline;gap:10px"><span class="type" style="font-weight:700;font-size:48px;line-height:1">${n}</span><span class="type muted" style="font-size:18px">/ ${t} finished</span></div>
@@ -656,8 +767,8 @@ function goalCard(g){
      <p class="muted" style="margin:0;font-size:15px;line-height:1.5">${s.target && got.length >= s.target ? "Goal met." : `${got.length}${s.target ? " of " + s.target : ""} so far.`}${pool.length ? " Dashed ones are in your library but not finished yet this year." : ""}</p>`;
   } else { title = title || type || "Goal"; body = `<p class="muted" style="margin:0">${esc(g["Progress"] || "")}</p>`; }
   return `<article class="goal"><div class="gh"><div><h2>${esc(title)}</h2><p class="sub">${esc(sub)}</p></div>
-   <div class="right">${pace ? `<span class="badge ${paceClass(pace)}">${esc(pace)}</span>` : ""}</div></div>${body}
-   ${canEdit() ? `<div class="gfoot"><button class="lnk" data-editgoal="${esc(g["Goal ID"])}" aria-label="Edit goal: ${esc(title)}">Edit goal</button></div>` : ""}</article>`;
+   <div class="right">${B ? `<span class="type gcount" aria-hidden="true">${B.n} / ${B.t}</span>` : ""}${pace ? `<span class="badge ${paceClass(pace)}">${esc(pace)}</span>` : ""}</div></div>${body}
+   ${canEdit() ? `<div class="gfoot"><button class="lnk" data-editgoal="${esc(g["Goal ID"])}" aria-label="Edit goal: ${esc(B && B.full || title)}">Edit goal</button></div>` : ""}</article>`;
 }
 function renderGoals(){
   const yrNow = thisYear(), goals = (S.goals || []).filter(g => g["Member"] === S.viewing);
@@ -674,7 +785,7 @@ function renderGoals(){
    <div class="headrow"><div><h1 class="h1">Goals for ${esc(S.goalYear)}</h1><p class="lede">${shown.length ? `${plural(shown.length, "goal")}, ${onPace} on pace or done.` : "No goals for this year yet."}${S.goalYear === yrNow ? ` ${plural(days, "day")} left in the year.` : ""}</p></div>
     <div class="ctl">${years.length > 1 ? `<div class="seg2" role="group" aria-label="Year">${years.map(y => `<button data-year="${esc(y)}" aria-pressed="${y === S.goalYear}">${esc(y)}</button>`).join("")}</div>` : ""}
      ${canEdit() ? `<button class="btn act" id="newGoal">New goal</button>` : ""}</div></div>
-   ${shown.length ? `<div class="goal-grid">${shown.map(goalCard).join("")}</div>` : `<p class="empty" style="margin-top:26px">${canEdit() ? "Set a goal for the year: a number to finish, a list to get through, or genres to try." : "Nothing to show here."}</p>`}
+   ${shown.length ? `<div class="goal-grid">${shown.map(goalCard).join("")}</div>` : `<p class="empty" style="margin-top:26px">${canEdit() ? "Set a goal for the year: a number to finish, one title a month, or the ones that have waited longest." : "Nothing to show here."}</p>`}
    </div>
    <aside style="display:flex;flex-direction:column;gap:22px">
     <div class="wrapped"><h2>Your ${esc(S.goalYear)} recap</h2>
@@ -685,6 +796,7 @@ function renderGoals(){
      <p style="margin:14px 0 0;font-size:13px">Game hours add up the main-story times of the games you finished. They’re an estimate, not time played.</p>
      ${recapOpen(S.goalYear) && done.length ? `<button class="btn" data-recap="${esc(S.goalYear)}">Open your recap</button>` : ""}</div>
     <div><h2 style="font-size:18px;margin-bottom:8px">How pace works</h2><p class="muted" style="margin:0;font-size:15px;line-height:1.55">Each goal compares where you are with where you’d be if you spread it evenly over the year.</p></div>
+    <div><h2 style="font-size:18px;margin-bottom:8px">What’s in your backlog</h2><p class="muted" style="margin:0;font-size:15px;line-height:1.55">Titles that are planned, in progress or on hold. Your wishlist and titles that aren’t out yet don’t count.</p></div>
     ${past.length ? `<div><h2 style="font-size:18px;margin-bottom:8px">Earlier years</h2><p class="past">${past.map(g => `<span class="type">[${paceClass(g["Pace"]) === "p-done" ? "x" : "&nbsp;"}]</span> ${esc(g["Goal"] || g["Goal Type"])} <span class="type muted">${esc(g["Year"])}${g["Progress"] ? ", " + esc(g["Progress"]) : ""}</span>`).join("<br>")}</p></div>` : ""}
    </aside></div></div>`;
 }
@@ -893,13 +1005,19 @@ function paceOf(g){
   const s = goalStats(g), type = g["Goal Type"];
   if (s.future) return "Starts in " + s.yr;
   if (type === "Finish Count") { const t = s.target || 0, n = s.done.length; if (t && n >= t) return "Done"; if (s.past) return "Missed"; const at = Math.round(t * s.frac); return n >= at ? "On pace" : `Behind by ${at - n}`; }
-  const b = goalBrief(g); if (b.t && b.n >= b.t) return "Done"; if (s.past) return "Missed";
+  const b = goalBrief(g); if (b.t && b.n >= b.t) return "Done";
+  /* A month without a finish can't be made up, and a title can't be made to have waited a year. Neither is called behind. */
+  if (type === "One a Month") return !s.past && backlogGoal(g, s).kept ? "On pace" : "";
+  if (type === "Oldest First" && !s.past && !backlogGoal(g, s).ripe) return "";
+  if (s.past) return "Missed";
   return b.n >= Math.round(b.t * s.frac) ? "On pace" : "Behind";
 }
 function goalBrief(g){
   const s = goalStats(g), type = g["Goal Type"];
+  const B = backlogGoal(g, s);
   let title = g["Goal"] || "", n = 0, t = 0, note = "";
-  if (type === "Finish Count") { t = s.target || 0; n = s.done.length; title = title || `Finish ${t} titles`;
+  if (B) { n = B.n; t = B.t; title = title || B.full || B.title; note = n >= t ? "Goal met." : `${n} of ${t}.`; }
+  else if (type === "Finish Count") { t = s.target || 0; n = s.done.length; title = title || `Finish ${t} titles`;
     const at = Math.round(t * s.frac); note = n >= t ? "Goal met." : s.past ? `Finished ${n} of ${t}.` : at > n ? `Behind by ${at - n}, with ${plural(s.daysLeft, "day")} left.` : `On pace, with ${plural(s.daysLeft, "day")} left.`; }
   else if (type === "Backlog Cleanup") { const {added, done} = backlogOf(s); t = s.target || 1; n = Math.max(0, done - added); title = title || "Finish more than you add";
     note = `${done} finished, ${added} added.`; }
@@ -1019,6 +1137,7 @@ function welcomeHTML(){
 function render(){
   renderHeader();
   if (!S.me) { ["home","library","reviews","goals","profile","recap"].forEach(k => { $("v-" + k).innerHTML = ""; }); $("v-" + S.view).innerHTML = welcomeHTML(); $("main").classList.remove("first"); return; }
+  if (S.view !== "home") { sendoff = null; NUDGE.thanks = ""; }
   if (S.view === "home") renderHome(); else if (S.view === "library") renderLibrary(); else if (S.view === "reviews") renderReviews(); else if (S.view === "profile") renderProfile(); else if (S.view === "recap") renderRecap(); else renderGoals();
   if (S.cur) { const e = byId(S.cur); if (e) { const d = $("detail"), y = d.scrollTop; d.innerHTML = detailHTML(e); d.querySelector(".dsheet").classList.remove("dstep"); d.scrollTop = y; } }
 }
@@ -1378,7 +1497,7 @@ async function postAnimation(o){
   const cTxt = stamps.length ? "" : label(o.status || "Planned", media);
   $("noteImg").innerHTML = `<span class="pp">${o.t ? `<span class="pic">${picHTML(t)}</span>` : `<span class="ph">${esc(b)}</span>`}</span>`;
   tape.style.background = TAPE[media] || "rgba(207,213,222,.9)";
-  done.textContent = o.kind === "reviewed" ? "Review saved." : o.kind === "finished" ? (o.score != null || o.rated ? "Stamped and scored." : "Marked finished.") : "Added to your log, in ink.";
+  done.textContent = o.kind === "reviewed" ? "Review saved." : o.waited ? lastWords()[0].toUpperCase() + lastWords().slice(1) : o.kind === "finished" ? (o.score != null || o.rated ? "Stamped and scored." : "Marked finished.") : "Added to your log, in ink.";
   const stampEl = ([txt, ink, tint]) => `<span class="note-st" style="color:${ink};border-color:${ink};background:${tint}">${esc(txt)}</span>`;
   const els = [post, pg, cv, tape, C, done, car];
   els.forEach(n => n.getAnimations().forEach(x => x.cancel()));
@@ -1579,6 +1698,16 @@ function applyRules(before, after, t){
   if (out && (now("Caught Up") || now("Finished"))) after["Progress"] = Math.max(out, p || 0);
   return after;
 }
+/* Is this title one of the covers or rows on Home right now, with nothing on top of it? */
+const onDesk = e => S.view === "home" && !S.cur && e["Status"] === "In Progress" && !!document.querySelector(`#v-home [data-finish="${CSS.escape(e["Entry ID"])}"],#v-home [data-catchup="${CSS.escape(e["Entry ID"])}"]`);
+/* The note has been typed, so the title on the desk gets its stamp. A window about the series may come next, so the stamp is seen first.
+   Gives back whether that window still fits: not when the person has gone somewhere else meanwhile. */
+async function landStamp(more){
+  const mark = sendoff; if (!mark) return true;
+  mark.landed = true; render();
+  if (more) await wait(1600);
+  return sendoff === mark && !S.cur && !dlg.open;
+}
 async function saveEdit(e){
   const t = titleOf(e), pu = t["Media Type"] === "Video Game" ? {"Progress Unit": segVal("punit") === "hours" ? "hours" : ""} : {}, total = endOf(pu, t);
   const after = applyRules(e, {...pu, "Status": segVal("status"), "Progress": num(v("d-prog")), "Started": v("d-start"), "Finished": segVal("status") === "Finished" || (num(v("d-prog")) != null && num(v("d-prog")) >= (total || Infinity)) ? whenVal("df") : e["Finished"],
@@ -1589,13 +1718,14 @@ async function saveEdit(e){
     const rating = scoreVal(), rec = segVal("frec"), review = v("d-review");
     Object.assign(after, {"Rating": rating, "Recommended": rec, "Review": review, "Review Date": rating != null || rec || review ? (e["Review Date"] || after["Finished"] || today()) : ""});
   }
-  const b = dlg.querySelector("#saveEdit"); b.disabled = true; b.textContent = "Saving…";
+  const b = dlg.querySelector("#saveEdit"), waited = done && inBacklog(e); b.disabled = true; b.textContent = "Saving…";
+  if (done && onDesk(e)) sendoff = {id: e["Entry ID"], before: backlogNow(mine()), landed: false, slam: true};
   try {
     await updateRow("Library", e["Entry ID"], after);
     Object.assign(e, after); render();
-    if (done) { closeDlg(); await postAnimation({t, title: t["Title"], media: t["Media Type"], kind: "finished", score: after["Rating"], rated: !!after["Review Date"]}); nextPart(e); }
+    if (done) { closeDlg(); await postAnimation({t, title: t["Title"], media: t["Media Type"], kind: "finished", score: after["Rating"], rated: !!after["Review Date"], waited: waited && !sendoff}); if (await landStamp(!!t["Series"])) nextPart(e); }
     else { toast("Saved."); closeDlg(); }
-  } catch (err) { toast(errText(err)); b.disabled = false; paintFinish(); }
+  } catch (err) { sendoff = null; toast(errText(err)); b.disabled = false; paintFinish(); }
 }
 
 /* ----- reviews ----- */
@@ -1623,6 +1753,7 @@ async function saveReview(btn){
   if (!rec && rating == null && !v("r-text")) return toast("Give a verdict, a score or a few words.");
   let fields = {"Recommended": rec, "Rating": rating, "Review": v("r-text"), "Review Date": v("r-date") || today(), "Tags": tagsVal()};
   const finishing = dlg.querySelector("#r-fin").checked && e["Status"] !== "Finished";
+  const waited = finishing && inBacklog(e);
   if (finishing) {
     const t = titleOf(e), r = applyRules(e, {...e, "Status": "Finished"}, t);
     fields = {...fields, "Status": "Finished", "Finished": r["Finished"], "Progress": r["Progress"]};
@@ -1632,7 +1763,7 @@ async function saveReview(btn){
     await updateRow("Library", e["Entry ID"], fields); Object.assign(e, fields); render();
     closeDlg();
     const t = titleOf(e), sc = newestScore(e);
-    await postAnimation({t, title: t["Title"], media: t["Media Type"], kind: finishing ? "finished" : "reviewed", score: rating ?? (sc ? sc.score : null), rec, rated: true});
+    await postAnimation({t, title: t["Title"], media: t["Media Type"], kind: finishing ? "finished" : "reviewed", score: rating ?? (sc ? sc.score : null), rec, rated: true, waited});
     if (finishing) nextPart(e);
   } catch (err) { toast(errText(err)); btn.disabled = false; btn.textContent = "Save review"; }
 }
@@ -2215,7 +2346,7 @@ dlg.addEventListener("close", () => dlg.classList.remove("deal"));
 /* ----- the queue: planned titles in the order the person chose, then by when they were added -----
    Titles from before the queue window may still have a priority. It can't be set any more, but it keeps their place until they're moved. */
 const PRIO = {"High": 0, "Medium": 1, "Low": 2};
-const deskOf = all => all.filter(e => e["Status"] === "In Progress").sort((a, b) => String(b["Started"]).localeCompare(String(a["Started"])));
+const deskOf = (all, also) => all.filter(e => e["Status"] === "In Progress" || e["Entry ID"] === also).sort((a, b) => String(b["Started"]).localeCompare(String(a["Started"])));
 const queueOf = all => all.filter(e => e["Status"] === "Planned").sort((a, b) => (a["Up Next"] ?? Infinity) - (b["Up Next"] ?? Infinity) || (PRIO[a["Priority"]] ?? 3) - (PRIO[b["Priority"]] ?? 3) || String(a["Added"]).localeCompare(String(b["Added"])));
 /* Numbers the queue from the top, as far down as the order was chosen by hand. The rest keeps sorting itself. */
 async function saveQueue(ids, changed){
@@ -2366,10 +2497,12 @@ function goalDialog(g){
   const yr = g ? g["Year"] : new Date().getFullYear(), name = g && goalBrief(g).title, is = (k, val) => g && g[k] === val ? " selected" : "";
   openDlg(`<form method="dialog">${g ? dlgHead("Edit goal", esc(name)) : dlgHead("New goal", "For " + esc(S.me) + ", saved on the Goals tab")}
   <div class="db">
-   <label class="f">Kind of goal<select id="g-type">${GOAL_TYPES.map(([k, l]) => `<option value="${esc(k)}"${is("Goal Type", k)}>${esc(l)}</option>`).join("")}</select></label>
+   ${g ? `<label class="f">Kind of goal<select id="g-type">${GOAL_TYPES.map(([k, l]) => `<option value="${esc(k)}"${is("Goal Type", k)}>${esc(l)}</option>`).join("")}</select></label>`
+    : `<fieldset class="vis"><legend>Kind of goal</legend><div class="vis-row stack kinds">${GOAL_TYPES.map(([k, l, d], i) => `<label><input type="radio" name="g-kind" value="${esc(k)}"${i ? "" : " checked"}><span><b>${esc(l)}</b><span>${esc(d)}</span></span></label>`).join("")}</div></fieldset>`}
+   <label class="f" id="g-seriesWrap" hidden>Series<select id="g-series">${seriesOpts(g)}</select></label>
    <div class="row2">
     <label class="f">Year<input id="g-year" inputmode="numeric" maxlength="4" value="${esc(yr)}"></label>
-    <label class="f">Medium<select id="g-media"><option value="All">Any medium</option>${MEDIA.slice(1).map(([k, l]) => `<option value="${esc(k)}"${is("Media Type", k)}>${esc(l)}</option>`).join("")}</select></label>
+    <label class="f" id="g-mediaWrap">Medium<select id="g-media"><option value="All">Any medium</option>${MEDIA.slice(1).map(([k, l]) => `<option value="${esc(k)}"${is("Media Type", k)}>${esc(l)}</option>`).join("")}</select></label>
     <label class="f" id="g-targetWrap"><span id="g-targetLab">How many to finish</span><input id="g-target" inputmode="numeric" value="${esc(g ? g["Target"] ?? "" : 24)}"></label>
    </div>
    <label class="f" id="g-detailsWrap" hidden><span id="g-detailsLab">Titles, separated by semicolons</span><input id="g-details" placeholder="Dave the Diver; Persona 5 Royal" value="${esc(g ? g["Details"] || "" : "")}"></label>
@@ -2378,25 +2511,50 @@ function goalDialog(g){
   <div class="df">${g ? `<button type="button" class="lnk del first" data-delgoal="${esc(g["Goal ID"])}" data-name="${esc(name)}">${TRASH}Delete goal</button>` : ""}<button class="btn ghost" value="cancel">Cancel</button><button type="button" class="btn" id="saveGoal"${g ? ` data-id="${esc(g["Goal ID"])}"` : ""}>Save goal</button></div></form>`);
   goalTypeFields();
 }
+const goalKind = () => v("g-type") || (dlg.querySelector("[name=g-kind]:checked") || {}).value;
+const NEEDS_NUMBER = ["Finish Count", "Backlog Cleanup", "Variety", "Oldest First", "Quick Wins"];
+/* Series with at least two titles in the log and one left to finish, the ones nearest their end first. */
+function seriesOpts(g){
+  const by = new Map(), now = g && g["Goal Type"] === "Finish the Series" ? g["Details"] : "";
+  mineAll().forEach(e => { const n = titleOf(e)["Series"], k = simple(n); if (!k || !inSeries(e, n)) return; const x = by.get(k) || by.set(k, {name: n, all: 0, done: 0}).get(k); x.all++; if (e["Status"] === "Finished") x.done++; });
+  const rows = [...by.values()].filter(x => x.all > 1 && x.done < x.all || simple(x.name) === simple(now)).sort((a, b) => !b.done - !a.done ? !a.done - !b.done : (a.all - a.done) - (b.all - b.done) || a.name.localeCompare(b.name));
+  if (now && !rows.some(x => simple(x.name) === simple(now))) rows.unshift({name: now, all: 0, done: 0});
+  return rows.map(x => `<option value="${esc(x.name)}"${simple(x.name) === simple(now) ? " selected" : ""}>${esc(x.name)}${x.all ? ` (${x.done} of ${x.all} finished)` : ""}</option>`).join("");
+}
+/* What a backlog goal would count today, for the year and medium in the window. */
+function goalHelp(type){
+  const id = (dlg.querySelector("#saveGoal") || {dataset: {}}).dataset.id, was = id && S.goals.find(x => x["Goal ID"] === id), yr = v("g-year"), t = num(v("g-target")) || 5;
+  const g = {"Goal Type": type, "Year": /^\d{4}$/.test(yr) ? yr : thisYear(), "Media Type": v("g-media"), "Target": t, "Details": v("g-series"), "Member": S.me, "Added": was ? was["Added"] : new Date().toISOString()};
+  const s = goalStats(g), b = backlogGoal(g, s), many = s.media ? MNOUN[s.media][1] : "titles", so = s.future || !b.n ? "" : ` You have ${b.n} in ${s.yr} so far.`;
+  if (type === "Oldest First") {
+    const end = s.yr + "-12-31", ready = s.mineE.filter(e => inBacklog(e) && addedDay(e) && nextYear(addedDay(e)) <= end).length;
+    return `Counts ${many} you finish after more than a year in your log.${so} ${ready ? `${ready} waiting now ${ready === 1 ? "reaches" : "reach"} that by the end of ${s.yr}.` : `Nothing waiting now reaches that by the end of ${s.yr}.`}`;
+  }
+  if (type === "One a Month") return `Counts the months with something finished${b.t === 1 ? `. Only December is left in ${s.yr}, so ${Number(s.yr) + 1} may suit this goal better.` : b.t < 12 ? `, from ${monthName(13 - b.t)} to December.` : "."}`;
+  if (type === "Finish the Series") return v("g-series") ? "Counts everything from the series in your log, except titles you dropped or that aren’t out yet." : NO_SERIES;
+  return `Counts ${s.media === "Movie" ? "every movie" : s.media ? `${many} that take under 10 hours` : "movies, and anything that takes under 10 hours"}.${so}`;
+}
+const NO_SERIES = "This needs a series with at least two titles in your log and one left to finish.";
 /* picked: the kind of goal was just changed, so a number nobody typed becomes the usual one for that kind. */
 function goalTypeFields(picked){
-  const type = v("g-type"), show = (id, on) => { const el = dlg.querySelector("#" + id); if (el) el.hidden = !on; };
+  const type = goalKind(), series = type === "Finish the Series", show = (id, on) => { const el = dlg.querySelector("#" + id); if (el) el.hidden = !on; };
   const help = {"Finish Count": "Counts titles you finish with a date in that year.", "Backlog Cleanup": "Compares what you finish with what you add that year. The number is how many more to finish than add.",
     "Challenge": "Name the titles to finish. Ones already in your library get checked off as you finish them.", "Variety": "Counts different genres you finish. Type media in the box to count different media instead."}[type];
-  show("g-targetWrap", type !== "Challenge"); show("g-detailsWrap", type === "Challenge" || type === "Variety");
-  dlg.querySelector("#g-targetLab").textContent = {"Finish Count":"How many to finish","Backlog Cleanup":"How many more than you add","Variety":"How many different"}[type] || "Target";
+  show("g-targetWrap", NEEDS_NUMBER.includes(type)); show("g-mediaWrap", !series); show("g-seriesWrap", series && !!v("g-series")); show("g-detailsWrap", type === "Challenge" || type === "Variety");
+  dlg.querySelector("#g-targetLab").textContent = {"Finish Count":"How many to finish","Backlog Cleanup":"How many more than you add","Variety":"How many different"}[type] || "How many to finish";
   dlg.querySelector("#g-detailsLab").textContent = type === "Variety" ? "Genres or media (optional)" : "Titles, separated by semicolons";
   dlg.querySelector("#g-details").placeholder = type === "Variety" ? "Leave blank for genres, or type: media" : "Dave the Diver; Persona 5 Royal";
-  const tgt = dlg.querySelector("#g-target"), usual = {"Finish Count": "24", "Backlog Cleanup": "1", "Variety": "5"};
+  const tgt = dlg.querySelector("#g-target"), usual = {"Finish Count": "24", "Backlog Cleanup": "1", "Variety": "5", "Oldest First": "5", "Quick Wins": "5"};
   if (picked && usual[type] && Object.values(usual).includes(tgt.value)) tgt.value = usual[type];
-  dlg.querySelector("#g-help").textContent = help;
+  dlg.querySelector("#g-help").textContent = help || goalHelp(type);
 }
 async function saveGoal(b){
-  const type = v("g-type"), year = v("g-year"), target = num(v("g-target")), details = v("g-details");
+  const type = goalKind(), year = v("g-year"), target = num(v("g-target")), series = type === "Finish the Series", details = series ? v("g-series") : ["Challenge", "Variety"].includes(type) ? v("g-details") : "";
   if (!/^\d{4}$/.test(year)) return toast("Type a four-digit year.");
-  if (type !== "Challenge" && !(target > 0)) return toast("The goal needs a number above zero.");
+  if (series && !details) return toast(NO_SERIES);
+  if (NEEDS_NUMBER.includes(type) && !(target > 0)) return toast("The goal needs a number above zero.");
   if (type === "Challenge" && !details.trim()) return toast("Name at least one title for the challenge.");
-  const row = {"Year": year, "Goal Type": type, "Media Type": v("g-media") || "All", "Target": type === "Challenge" ? (details.split(";").filter(x => x.trim()).length) : target, "Details": details};
+  const row = {"Year": year, "Goal Type": type, "Media Type": !series && v("g-media") || "All", "Target": type === "Challenge" ? (details.split(";").filter(x => x.trim()).length) : NEEDS_NUMBER.includes(type) ? target : null, "Details": details};
   b.disabled = true; b.textContent = "Saving…";
   try {
     if (b.dataset.id) await updateRow("Goals", b.dataset.id, row);
@@ -2435,6 +2593,7 @@ document.addEventListener("click", ev => {
   if (d.edit) { const e = byId(d.edit); if (e) editDialog(e); return; }
   if (d.step) { const e = byId(d.step); if (e) stepProgress(e); return; }
   if (d.finish) { const e = byId(d.finish); if (e) editDialog(e, true); return; }
+  if (d.later) return nudgeLater(d.later);
   if (d.catchup) { const e = byId(d.catchup); if (e) catchUp(e); return; }
   if (d.review) { const e = byId(d.review); if (e) reviewDialog(e); return; }
   if (d.delentry) { const e = byId(d.delentry); if (e) askDeleteEntry(e); return; }
@@ -2517,10 +2676,10 @@ document.addEventListener("click", ev => {
   }
 });
 dlg.addEventListener("change", ev => { const t = ev.target; if (t.id === "impFile" && t.files.length) importFiles(t.dataset.from, [...t.files]); if (t.dataset.item) importPick(t); if (t.id === "d-season") syncShow(t); });
-document.addEventListener("change", ev => { if (ev.target.id === "sortSel" || ev.target.id === "phSort") { S.sort = ev.target.value; renderLibrary(); } if (ev.target.id === "phStatus") { S.filter = ev.target.value; S.userFilter = true; renderLibrary(); } if (ev.target.id === "g-type") goalTypeFields(true); if (ev.target.name === "p-vis") $("visNotes").hidden = ev.target.value !== "public"; });
+document.addEventListener("change", ev => { if (ev.target.id === "sortSel" || ev.target.id === "phSort") { S.sort = ev.target.value; renderLibrary(); } if (ev.target.id === "phStatus") { S.filter = ev.target.value; S.userFilter = true; renderLibrary(); } if (ev.target.id === "g-type" || ev.target.name === "g-kind") goalTypeFields(true); if (["g-media", "g-series"].includes(ev.target.id)) goalTypeFields(); if (ev.target.name === "p-vis") $("visNotes").hidden = ev.target.value !== "public"; });
 dlg.addEventListener("submit", ev => { if (!ev.submitter || ev.submitter.value !== "cancel") ev.preventDefault(); });
 phone.addEventListener("change", () => { if (S.loaded) render(); });
-dlg.addEventListener("input", ev => { slideProgress(ev.target); if (ev.target.id === "d-ep") syncShow(ev.target); if (ev.target.id === "d-prog") autoFinish(); if (ev.target.id === "d-prog" || ev.target.id === "d-review") paintFinish(); if (ev.target.id === "favQ") drawFavGrid(); if (ev.target.id === "s-initials") drawLook(); });
+dlg.addEventListener("input", ev => { slideProgress(ev.target); if (ev.target.id === "d-ep") syncShow(ev.target); if (ev.target.id === "d-prog") autoFinish(); if (ev.target.id === "d-prog" || ev.target.id === "d-review") paintFinish(); if (ev.target.id === "favQ") drawFavGrid(); if (ev.target.id === "s-initials") drawLook(); if (ev.target.id === "g-year") goalTypeFields(); });
 document.addEventListener("input", ev => { if (ev.target.id !== "lq") return; const pos = ev.target.selectionStart; S.q = ev.target.value; renderLibrary(); const q = $("lq"); q.focus(); try { q.setSelectionRange(pos, pos); } catch {} });
 document.addEventListener("keydown", ev => {
   const r = ev.target.closest && ev.target.closest("tr[data-row]");

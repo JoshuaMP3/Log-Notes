@@ -12,7 +12,7 @@
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Familjen+Grotesk:wght@400;500;600;700&family=Courier+Prime:ital,wght@0,400;0,700;1,400&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="dark.css?v=3">
+<link rel="stylesheet" href="dark.css?v=4">
 <style>
 :root{color-scheme:light;--paper:#F1F6FD;--desk:#E8EDF5;--tab:#DCE3ED;--white:#FFFFFF;--ink:#091726;--muted:#5B6775;--line:#CFD5DE;
 --primary:#77A3D8;--ptext:#4973A5;--secondary:#A1CCDB;--accent:#7964AE;--atint:#E9E4F4;--good:#47935F;--gtint:#D6EADB;--warn:#D1A255;--wtint:#F3E3C3;--bad:#C25E55;--action:#2F5FA7;--danger:#9A2F2F;--caution:#8A5A00;--stamp:#7964AE;--pad:#E9E4F4;--grid:#D5DDE8;--dot:#A9B6C7;
@@ -281,6 +281,17 @@ h1,h2,h3{margin:0;color:var(--ink)}
 .going .ph{padding:0;font-size:0}
 .going .ph small,.going .ph>span{display:none}
 .going .rib{--w:11px;--cut:5px;--first:14px;--spare:22px;right:5px;top:-5px}
+/* the nudge under a title on the desk, and the stamp a finished one gets before it leaves */
+.nudge{margin:10px 0 0;font:700 15px/1.45 var(--type);color:#64509B}
+.nudge.thanks{color:#2F6B45}
+.quick .lnk{flex:none;min-height:44px;padding:0 6px}
+.going .quick:has([data-later]){flex-wrap:wrap;row-gap:0}.going .quick [data-later]{flex-basis:100%}
+.going .nudge{margin-top:5px}
+.cleared{display:block;width:max-content;border:4px double #2F6B45;border-radius:8px;background:rgba(255,255,255,.94);color:#2F6B45;font:700 20px/1.2 var(--type);letter-spacing:.02em;text-transform:uppercase;text-align:center;padding:5px 12px;transform:rotate(-6deg);justify-self:center}
+.cv:has(.cleared){container-type:inline-size}
+.cv .cleared{position:absolute;z-index:3;left:-6px;right:-6px;top:40%;width:auto;justify-self:stretch;padding:6px 0;font-size:18px;font-size:clamp(12px,13.4cqi,28px);transform:rotate(-11deg)}
+.cleared.slam{animation:slam .35s cubic-bezier(.3,1.4,.5,1) both}
+@keyframes slam{from{transform:scale(2.4) rotate(-20deg);opacity:0}}
 .log{grid-column:1/-1;margin-top:44px;background-image:repeating-linear-gradient(to bottom,transparent 0,transparent 43px,var(--line) 43px,var(--line) 44px)}
 .log h2{height:44px;line-height:44px;padding-left:128px;font-size:20px;font-weight:600}
 .logrows{display:grid;grid-template-columns:96px minmax(0,1fr) auto;line-height:44px;font-size:17px}
@@ -310,6 +321,12 @@ h1,h2,h3{margin:0;color:var(--ink)}
 .queue b{display:block;font-weight:600;line-height:1.25;text-align:left}
 .queue small{font-size:14px;color:var(--muted);display:block;text-align:left}
 .yearcard{background:var(--desk);border-radius:12px;padding:20px}
+.meter h2{font-size:18px}
+.meter p{margin:0;font-size:15px;line-height:1.5}
+.meter .big{display:flex;align-items:baseline;gap:8px;margin-top:4px}
+.meter .big .type{font-size:40px;font-weight:700;line-height:1.35}
+.mbar{height:14px;border-radius:7px;background:var(--white);overflow:hidden;margin:6px 0 10px}
+.mbar i{display:block;height:100%;background:var(--good);transition:width .6s cubic-bezier(.3,.9,.4,1)}
 .ticks{display:grid;gap:3px;margin-top:12px}
 .ticks i{height:16px;border-radius:2px;background:var(--line)}
 .ticks i.on{background:var(--primary)}
@@ -405,6 +422,14 @@ h1,h2,h3{margin:0;color:var(--ink)}
 .boxes span{aspect-ratio:1;border-radius:3px;border:1.5px solid var(--line);position:relative}
 .boxes span.on{background:var(--primary);border-color:var(--primary)}
 .boxes span.pace::before{content:"";position:absolute;left:-5px;top:-7px;bottom:-7px;width:2px;background:var(--ink)}
+/* the goals that clear the backlog: small squares and one line */
+.gcount{font-size:22px;font-weight:700;line-height:1.2;white-space:nowrap}
+.gsq{display:flex;flex-wrap:wrap;gap:4px}
+.gsq i{width:18px;height:18px;border-radius:4px;border:1.5px solid var(--line);background:var(--paper)}
+.gsq i.on{background:var(--primary);border-color:var(--primary)}
+.gnote{margin:0;font-size:15px;line-height:1.5}
+.gnote .lnk{display:inline;min-height:0;padding:10px 0;margin:-10px 0;font-size:inherit;text-align:left;text-decoration:underline;text-underline-offset:3px}
+.kinds label{padding:11px 14px}
 .duo{display:grid;grid-template-columns:84px minmax(0,1fr) 44px;gap:10px 12px;align-items:center;font:15px var(--type)}
 .duo .bar{height:14px;background:var(--desk);border-radius:3px;position:relative;overflow:hidden}
 .duo .bar i{position:absolute;left:0;top:0;bottom:0;border-radius:3px}
@@ -775,7 +800,7 @@ dialog:has(.qlist)>form{display:flex;flex-direction:column;min-height:0}
 }
 </style>
 <link rel="stylesheet" href="recap.css?v=1">
-<link rel="stylesheet" href="phone.css?v=10">
+<link rel="stylesheet" href="phone.css?v=11">
 <div class="note-ov" id="post" hidden>
  <div class="note-wrap">
   <div class="note-pg" id="notePg">
@@ -791,6 +816,6 @@ dialog:has(.qlist)>form{display:flex;flex-direction:column;min-height:0}
 <script src="recap.js?v=2"></script>
 <script src="download.js?v=3"></script>
 <script src="import.js?v=2"></script>
-<script src="app.js?v=18"></script>
+<script src="app.js?v=19"></script>
 </body>
 </html>

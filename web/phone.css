@@ -72,6 +72,14 @@
  .ph-lead .rib{--w:15px;--cut:7px;--first:20px;--spare:32px;right:7px;top:-7px}
  .ph-row .rib{--w:9px;--cut:4px;--first:11px;--spare:17px;right:4px;top:-4px}
  .ph small{display:none}
+ .meter.wide{display:none}
+ .meter.ph-only{display:block!important;margin-top:24px;padding:16px 18px}
+ .meter .big .type{font-size:34px}
+ .ph-lead>.nudge{grid-column:1/-1;margin:0}
+ .ph-going>.nudge{margin:0 0 8px;padding-left:58px}
+ .ph-going>.cleared{margin:0 0 6px 58px}
+ .quick:has([data-later]){flex-wrap:wrap}
+ .going .cleared{grid-column:2;justify-self:start}
  .log{margin:26px var(--edge) 0;background:none}
  .log h2{height:auto;line-height:1.25;padding:0;margin:0 0 4px}
  .log .empty{padding-left:0!important}
