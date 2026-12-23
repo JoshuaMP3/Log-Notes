@@ -232,11 +232,11 @@ h1,h2,h3{margin:0;color:var(--ink)}
 .ph.load::after{content:"";position:absolute;inset:0;background:linear-gradient(100deg,transparent 30%,#ffffff80 50%,transparent 70%);background-size:200% 100%;animation:sh 1.4s infinite}
 @keyframes sh{from{background-position:200% 0}to{background-position:-200% 0}}
 .strip{position:absolute;left:0;right:0;top:0;height:6px;z-index:1}
-/* a ribbon marks the place in a title. --p is the progress, from 0 to 1 */
+/* a ribbon marks the place in a title. --p is the progress, from 0 to 1. It starts at the top edge of the cover, and so do its outline and shadow (clip-path). */
 .cv{display:block;position:relative;transition:transform .18s}
 .pc:hover .cv,.pc:focus-visible .cv{transform:translateY(-3px)}
 .pc:hover .cv .pp,.pc:focus-visible .cv .pp{transform:none}
-.rib{--w:18px;--cut:9px;--first:26px;--spare:40px;position:absolute;z-index:2;right:7px;top:-9px;width:var(--w);height:calc(var(--first) + (100% - var(--spare))*var(--p));pointer-events:none;filter:drop-shadow(0 0 1px #fff) drop-shadow(0 2px 2px rgba(9,23,38,.45));transition:height .35s cubic-bezier(.3,1.2,.5,1)}
+.rib{--w:18px;--cut:9px;--first:26px;--spare:40px;position:absolute;z-index:2;right:7px;top:0;clip-path:inset(0 -8px -12px);width:var(--w);height:calc(var(--first) + (100% - var(--spare))*var(--p));pointer-events:none;filter:drop-shadow(0 0 1px #fff) drop-shadow(0 2px 2px rgba(9,23,38,.45));transition:height .35s cubic-bezier(.3,1.2,.5,1)}
 .rib i{display:block;height:100%;background:#C25E55;clip-path:polygon(0 0,100% 0,100% 100%,50% calc(100% - var(--cut)),0 100%)}
 .rib.hold i{background:#76859A}
 .cv:has(.rib) .ph.card{padding-right:30px}
@@ -281,7 +281,7 @@ h1,h2,h3{margin:0;color:var(--ink)}
 .going .quick .btn{flex:1 1 0;padding:0 6px}
 .going .ph{padding:0;font-size:0}
 .going .ph small,.going .ph>span{display:none}
-.going .rib{--w:11px;--cut:5px;--first:14px;--spare:22px;right:5px;top:-5px}
+.going .rib{--w:11px;--cut:5px;--first:14px;--spare:22px;right:5px}
 /* the nudge under a title on the desk, and the stamp a finished one gets before it leaves */
 .nudge{margin:10px 0 0;font:700 15px/1.45 var(--type);color:#64509B}
 .nudge.thanks{color:#2F6B45}
@@ -821,7 +821,7 @@ dialog:has(.qlist)>form{display:flex;flex-direction:column;min-height:0}
 }
 </style>
 <link rel="stylesheet" href="recap.css?v=1">
-<link rel="stylesheet" href="phone.css?v=12">
+<link rel="stylesheet" href="phone.css?v=13">
 <link rel="stylesheet" href="looks.css?v=3">
 <div class="note-ov" id="post" hidden>
  <div class="note-wrap">
