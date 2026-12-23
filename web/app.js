@@ -1030,7 +1030,7 @@ function prevHTML(t, typed){
   return `<span class="pp"><span class="ph">${esc(typed || "Cover")}<small>${typed ? "Pick a match to see its cover" : "Pick a title to see it"}</small></span></span>`;
 }
 /* ----- the drop-down under the title box: matches from the catalog, then from the site that knows this medium ----- */
-const OUTSIDE = {"Movie": "TMDB", "Video Game": "IGDB", "Anime": "AniList", "Manga": "AniList", "Book": "Open Library"};
+const outside = media => `${NOUN[media]} database`;   // what people see for TMDB, IGDB, AniList and Open Library
 const inLog = t => S.entries.some(e => e["Member"] === S.me && e["Title ID"] === t["Title ID"]);
 let picked = null;   // the title picked from outside the catalog: it's added to the catalog when it's logged
 let sugg = {};       // {rows, at (the highlighted row), open, byHand (the person chose to fill it in themselves)}
@@ -1088,13 +1088,13 @@ function drawSugg(){
   const box = dlg.querySelector("#suggBox"), inp = dlg.querySelector("#a-title"); if (!box) return;
   const q = inp.value.trim(), media = segVal("media"), show = !!sugg.open && q.length > 1;
   const was = sugg.rows && sugg.rows[sugg.at], idOf = r => r && (r.t ? r.t["Title ID"] : r.d ? r.d.sourceId : "by hand");
-  const rows = show ? suggRows(q, media) : [], site = OUTSIDE[media], state = S.guest ? "done" : far.state, some = rows.length > 0;
+  const rows = show ? suggRows(q, media) : [], site = "The " + outside(media), state = S.guest ? "done" : far.state, some = rows.length > 0;
   if (show && !S.guest && state !== "wait") rows.push({byHand: q});
   const at = was ? rows.findIndex(r => idOf(r) === idOf(was)) : -1;
   Object.assign(sugg, {rows, at});
   const list = box.querySelector("#sugg");
   list.innerHTML = rows.map(suggRow).join("");
-  box.querySelector("#suggNote").textContent = !show ? "" : state === "wait" ? `Searching ${site}…`
+  box.querySelector("#suggNote").textContent = !show ? "" : state === "wait" ? "Searching for matches…"
     : state === "busy" ? `${site} is busy. Try again in a minute.` : state === "error" ? `${site} isn’t answering right now.`
     : some ? "" : S.guest ? "Not in the catalog. Guests can only log titles that are already there." : "No matches yet. Try more of the title.";
   box.classList.toggle("none", !some && state !== "wait");
@@ -1164,10 +1164,10 @@ async function pickOutside(d){
     fillTitle(x); setSoon(x.releaseDate);
     S.lk = {"Hours (Main)": x.hoursMain ?? null, "Hours (100%)": x.hoursFull ?? null, "Length Source": x.lengthSource || ""};
   };
-  const ready = x => `From ${x.source}${x.creator ? ": " + x.creator : ""}${x.year ? ", " + x.year : ""}. ${x.coverUrl ? "Cover and details are ready." : "Details are ready, but it has no cover."}`;
+  const ready = x => `From the ${outside(media)}${x.creator ? ": " + x.creator : ""}${x.year ? ", " + x.year : ""}. ${x.coverUrl ? "Cover and details are ready." : "Details are ready, but it has no cover."}`;
   dlg.querySelector("#a-title").value = d.title;
   dlg.querySelector("#prev").innerHTML = d.coverUrl ? `<span class="pp"><span class="pic"><img src="${esc(d.coverUrl)}" alt="Cover of ${esc(d.title)}"></span></span>` : prevHTML(null, d.title);
-  show(d); say(more ? `Getting the details from ${d.source}…` : ready(d));
+  show(d); say(more ? "Getting the details…" : ready(d));
   if (!more) return;
   mine.more = (async () => {
     let full = null;
@@ -1179,7 +1179,7 @@ async function pickOutside(d){
     } catch (e) { console.warn("title details", e); }
     if (picked !== mine) return;
     if (full) show(full);
-    say(full ? ready(full) : `Some details didn’t load from ${d.source}. You can log it now, or add them under Title details.`);
+    say(full ? ready(full) : `Some details didn’t load from the ${outside(media)}. You can log it now, or add them under Title details.`);
   })();
 }
 /* The medium changed while adding a title: use its status names, and keep the picked status if that medium has it. */
