@@ -1,12 +1,16 @@
-// lookup: finds one title's details for the "Look up" button on the website, or matches a batch of titles for an import.
-//   {query, media}  -> {found, existingId}
-//   {items, media}  -> {results}, one for each item: see batch.ts. Not for guests, who can't add titles to the catalog.
+// lookup: finds titles for the Log It window, or matches a batch of titles for an import.
+//   {search, media}    -> {titles}, up to 8 that match what's typed so far, best match first: see suggest.ts
+//   {sourceId, media}  -> {found, existingId}, everything about the movie or game that was picked
+//   {query, media}     -> {found, existingId} for the best match. Only for pages opened before the drop-down came in.
+//   {items, media}     -> {results}, one for each item: see batch.ts. Not for guests, who can't add titles to the catalog.
+// A title that's already in the shared catalog carries its id, so the website links to it instead of adding a copy.
 // Movies come from TMDB, games from IGDB, anime and manga from AniList, books from Open Library.
 // Signed-in users only (the function checks the Supabase sign-in token).
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { matchBatch } from "./batch.ts";
-import { anilist, book, Busy, game, movie } from "./sources.ts";
+import { Busy, type Found, gameById, movieById } from "./sources.ts";
+import { suggest } from "./suggest.ts";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
 function secretKey(): string {
@@ -49,21 +53,32 @@ Deno.serve(async (req) => {
       return json({ error: String((e as Error).message || e) }, 502);
     }
   }
-  const q = String(body.query ?? "").trim().slice(0, 200), media = String(body.media ?? "");
-  if (!q) return json({ error: "Type a title first." }, 400);
+  const media = String(body.media ?? ""), text = (v: unknown) => String(v ?? "").trim().slice(0, 200);
   try {
-    const found = media === "Movie" ? await movie(q)
-      : media === "Video Game" ? await game(q)
-      : media === "Anime" ? await anilist(q, "ANIME")
-      : media === "Manga" ? await anilist(q, "MANGA")
-      : media === "Book" ? await book(q)
-      : null;
+    if (body.search != null) {
+      const q = text(body.search), titles = q.length < 2 ? [] : await suggest(q, media), ids = await catalogIds(media, titles);
+      return json({ titles: titles.map((t) => ({ ...t, id: ids.get(t.sourceId) ?? null })) });
+    }
+    let found: Found | null = null, id = text(body.sourceId);
+    if (!id) {
+      const q = text(body.query);
+      if (!q) return json({ error: "Type a title first." }, 400);
+      found = (await suggest(q, media))[0] ?? null;
+      id = found?.sourceId ?? "";
+    }
+    if (/^\d+$/.test(id) && media === "Movie") found = await movieById(Number(id));
+    if (/^\d+$/.test(id) && media === "Video Game") found = await gameById(Number(id));
     if (!found) return json({ found: null });
-    // Already in the shared catalog? Then the website links to it instead of adding a copy.
-    const { data } = await db.from("titles").select("id").eq("media_type", media)
-      .eq("source", found.source).eq("source_id", found.sourceId).limit(1);
-    return json({ found, existingId: data?.[0]?.id ?? null });
+    return json({ found, existingId: (await catalogIds(media, [found])).get(found.sourceId) ?? null });
   } catch (e) {
+    if (e instanceof Busy && body.search != null) return json({ wait: e.seconds });
     return json({ error: String((e as Error).message || e) }, 502);
   }
 });
+async function catalogIds(media: string, titles: Found[]): Promise<Map<string, string>> {
+  if (!titles.length) return new Map();
+  const { data, error } = await db.from("titles").select("id,source_id").eq("media_type", media)
+    .eq("source", titles[0].source).in("source_id", titles.map((t) => t.sourceId));
+  if (error) throw error;
+  return new Map(data!.map((r) => [r.source_id, r.id]));
+}

@@ -216,9 +216,10 @@
  .score10 button{min-height:48px;font-size:21px;background:var(--white)}
  .score10 button[aria-pressed=true]{background:var(--accent)}
  #d-slide{width:100%;height:44px;margin:0;accent-color:var(--action)}
- .lookup{flex-wrap:wrap}
- .lookup input{flex:1 1 100%}
- .lookup .btn{min-height:44px;border-color:#AEB8C6}
+ /* while titles are being looked up, the window is tall enough to bring the title box to the top, clear of the keyboard */
+ dialog.tall{height:calc(100vh - 40px);height:calc(100dvh - 40px)}
+ .tall .db{flex:1 1 auto;align-content:start}
+ .tall .db:has(.sugg:not([hidden])){padding-bottom:70vh}
  .more>summary,dialog details>summary{display:list-item;min-height:44px;padding:10px 0;font-size:15px;font-weight:600;cursor:pointer}
  dialog form:has(.more:not([open])) .prog label:not(:first-child){display:none}
  .note-ov{padding:var(--edge)}
