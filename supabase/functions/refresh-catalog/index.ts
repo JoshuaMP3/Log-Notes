@@ -2,8 +2,9 @@
 //
 // Each run:
 //   1. adds popular, top-rated and upcoming movies from TMDB (needs TMDB_API_KEY or TMDB_READ_TOKEN)
-//   2. adds popular and upcoming games from IGDB (needs TWITCH_CLIENT_ID and TWITCH_CLIENT_SECRET)
-//   3. re-checks release dates for titles that aren't out yet
+//   2. adds popular and top-rated TV shows from TMDB, and asks which of the shows it has got new episodes
+//   3. adds popular and upcoming games from IGDB (needs TWITCH_CLIENT_ID and TWITCH_CLIENT_SECRET)
+//   4. re-checks release dates for titles that aren't out yet
 // A part whose keys are missing is skipped, not failed. Every run is logged in catalog_sync_runs.
 //
 // Only the scheduled job can start it: it must send the x-cron-token header that matches
@@ -70,7 +71,7 @@ async function insertRows(rows: Row[]): Promise<number> {
   return data?.length ?? 0;
 }
 
-/* ---------- TMDB (movies) ---------- */
+/* ---------- TMDB (movies and TV shows) ---------- */
 async function tmdb(path: string, params: Record<string, string | number> = {}) {
   const u = new URL("https://api.themoviedb.org/3" + path);
   Object.entries(params).forEach(([k, v]) => u.searchParams.set(k, String(v)));
@@ -109,6 +110,61 @@ async function addMovies(page: number, maxNew: number, t: Thresholds): Promise<n
   const fresh = all.filter((m) => !ex.has(String(m.id), m.title, m.release_date ? Number(m.release_date.slice(0, 4)) : null)).slice(0, maxNew);
   const details = await inBatches(fresh, 8, (m) => tmdb(`/movie/${m.id}`, { append_to_response: "credits" }).catch(() => null));
   return insertRows(details.filter(Boolean).map((d) => movieRow(d, t)));
+}
+
+/* How many episodes each season has, how many are out, and whether the show is over. Specials (season 0) don't count,
+   and neither does a season that hasn't started. The same function is in lookup/sources.ts. */
+const sum = (n: number[]) => n.reduce((a, b) => a + b, 0);
+function airing(d: any): { seasons: number[] | null; aired: number; ended: boolean } {
+  const ended = d.status === "Ended" || d.status === "Canceled", today = new Date().toISOString().slice(0, 10);
+  const last = d.last_episode_to_air?.season_number > 0 ? d.last_episode_to_air : null;
+  const list = (d.seasons ?? []).filter((s: any) => s.season_number > 0 && s.episode_count > 0).sort((a: any, b: any) => a.season_number - b.season_number);
+  const out = list.filter((s: any) => last && s.season_number <= last.season_number || !last && (ended || s.air_date && s.air_date <= today));
+  const seasons = out.map((s: any) => s.episode_count), now = out.at(-1);
+  const waiting = !ended && last && last.season_number === now?.season_number ? Math.max(0, now.episode_count - last.episode_number) : 0;   // listed, not out yet
+  return { seasons: seasons.length ? seasons : null, aired: sum(seasons) - waiting, ended };
+}
+
+function showRow(d: any, t: Thresholds): Row {
+  const a = airing(d), total = a.seasons ? sum(a.seasons) : null;
+  return {
+    title: d.name, media_type: "TV Series",
+    creator: (d.created_by ?? []).slice(0, 2).map((c: any) => c.name).join(" and ") || null,
+    year: d.first_air_date ? Number(d.first_air_date.slice(0, 4)) : null,
+    release_date: d.first_air_date || "TBA",
+    genres: (d.genres ?? []).slice(0, 3).map((g: any) => g.name),
+    total, unit: "episodes", length: lengthOf("TV Series", total, t), length_source: total ? "TMDB episodes" : null,
+    ...a, checked_at: new Date().toISOString(),
+    source: "TMDB", source_id: String(d.id),
+    cover_url: d.poster_path ? "https://image.tmdb.org/t/p/w780" + d.poster_path : null,
+  };
+}
+/* Not stocked: talk shows, news, soaps and shows few people know. Anime is left out because AniList has it, under Anime. */
+const SKIP = new Set([10767, 10763, 10766]);
+const wanted = (s: any) => (s.vote_count ?? 0) >= 50 && !(s.genre_ids ?? []).some((g: number) => SKIP.has(g) || g === 16 && s.original_language === "ja");
+async function addShows(page: number, maxNew: number, t: Thresholds): Promise<number> {
+  const lists = await Promise.all([tmdb("/tv/popular", { page }), tmdb("/tv/top_rated", { page }), tmdb("/tv/on_the_air", { page: 1 })]);
+  const seen = new Map<string, any>();
+  lists.flatMap((l) => l.results ?? []).forEach((s: any) => { if (!s.adult && wanted(s)) seen.set(String(s.id), s); });
+  const all = [...seen.values()];
+  const ex = await existing("TV Series", "TMDB", [...seen.keys()], all.map((s) => s.name));
+  const fresh = all.filter((s) => !ex.has(String(s.id), s.name, s.first_air_date ? Number(s.first_air_date.slice(0, 4)) : null)).slice(0, maxNew);
+  const details = await inBatches(fresh, 8, (s) => tmdb(`/tv/${s.id}`).catch(() => null));
+  return insertRows(details.filter(Boolean).map((d) => showRow(d, t)));
+}
+/* The database picks the shows: running ones that someone has in their log come first. */
+async function refreshShows(most: number): Promise<number> {
+  const { data, error } = await db.rpc("shows_to_check", { most });
+  if (error) throw error;
+  const changed = await inBatches(data as { id: string; source_id: string }[], 8, async (r) => {
+    const d = await tmdb(`/tv/${r.source_id}`).catch(() => null);
+    if (!d) return false;
+    const a = airing(d);
+    const { data: saved, error: e } = await db.rpc("save_show", { show_id: r.id, new_seasons: a.seasons, new_aired: a.aired, new_ended: a.ended, new_release: d.first_air_date || "TBA" });
+    if (e) throw e;
+    return saved === true;
+  });
+  return changed.filter(Boolean).length;
 }
 
 /* ---------- IGDB (games) ---------- */
@@ -170,7 +226,7 @@ async function addGames(offset: number, maxNew: number, t: Thresholds): Promise<
 /* ---------- release dates for titles not out yet ---------- */
 async function refreshDates(useTmdb: boolean, useIgdb: boolean): Promise<number> {
   const { data, error } = await db.from("titles").select("id,source,source_id,release_date")
-    .in("source", ["TMDB", "IGDB"]).or(`release_date.eq.TBA,release_date.gte.${today()}`).limit(60);
+    .in("source", ["TMDB", "IGDB"]).neq("media_type", "TV Series").or(`release_date.eq.TBA,release_date.gte.${today()}`).limit(60);
   if (error) throw error;
   const found = new Map<string, string>();
   const movies = data!.filter((r) => r.source === "TMDB" && useTmdb);
@@ -200,19 +256,26 @@ Deno.serve(async (req) => {
   if (!ok) return new Response(JSON.stringify({ error: "not allowed" }), { status: 401, headers: { "content-type": "application/json" } });
 
   const opts = await req.json().catch(() => ({}));
-  const maxMovies = Math.min(Number(opts.maxMovies ?? 40), 80), maxGames = Math.min(Number(opts.maxGames ?? 100), 150);
+  const maxMovies = Math.min(Number(opts.maxMovies ?? 40), 80), maxShows = Math.min(Number(opts.maxShows ?? 40), 80), maxGames = Math.min(Number(opts.maxGames ?? 100), 150);
   const { data: settings } = await db.from("settings").select("key,value").in("key", ["length_thresholds", "catalog_sync"]);
   const get = (k: string) => settings?.find((s) => s.key === k)?.value ?? {};
   const t = get("length_thresholds") as Thresholds;
-  const state = { tmdb_page: 1, igdb_offset: 0, ...(get("catalog_sync") as Record<string, number>) };
+  const state = { tmdb_page: 1, tv_page: 1, igdb_offset: 0, ...(get("catalog_sync") as Record<string, number>) };
 
   const { data: run } = await db.from("catalog_sync_runs").insert({}).select("id").single();
-  const result = { movies_added: 0, games_added: 0, dates_updated: 0, skipped: [] as string[], errors: [] as string[] };
+  const result = { movies_added: 0, shows_added: 0, shows_updated: 0, games_added: 0, dates_updated: 0, skipped: [] as string[], errors: [] as string[] };
   const haveTmdb = !!(TMDB_KEY || TMDB_TOKEN), haveIgdb = !!(TWITCH_ID && TWITCH_SECRET);
 
-  if (!haveTmdb) result.skipped.push("Movies: add TMDB_API_KEY in Edge Function secrets");
+  if (!haveTmdb) result.skipped.push("Movies and TV shows: add TMDB_API_KEY in Edge Function secrets");
   else try { result.movies_added = await addMovies(state.tmdb_page, maxMovies, t); state.tmdb_page = state.tmdb_page >= 25 ? 1 : state.tmdb_page + 1; }
   catch (e) { result.errors.push("Movies: " + (e as Error).message); }
+
+  if (haveTmdb) {
+    try { result.shows_added = await addShows(state.tv_page, maxShows, t); state.tv_page = state.tv_page >= 25 ? 1 : state.tv_page + 1; }
+    catch (e) { result.errors.push("TV shows: " + (e as Error).message); }
+    try { result.shows_updated = await refreshShows(120); }
+    catch (e) { result.errors.push("New episodes: " + (e as Error).message); }
+  }
 
   if (!haveIgdb) result.skipped.push("Games: add TWITCH_CLIENT_ID and TWITCH_CLIENT_SECRET in Edge Function secrets");
   else try { result.games_added = await addGames(state.igdb_offset, maxGames, t); state.igdb_offset = state.igdb_offset >= 2000 ? 0 : state.igdb_offset + 100; }

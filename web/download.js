@@ -1,7 +1,7 @@
 /* Log Notes: turns someone's log into a file they can keep. The file is made in the browser, so nothing is sent anywhere.
    Both kinds are built from the database rows: entries (each with its title and target price), replays and goals. */
 window.LNDownload = (() => {
-  const KIND = {"Video Game": "Game"};
+  const KIND = {"Video Game": "Game", "TV Series": "TV"};
   const UNIT = {"%": "percent"};
   const COLUMNS = [
     ["Title", e => e.titles.title], ["Medium", e => KIND[e.titles.media_type] || e.titles.media_type], ["Creator", e => e.titles.creator], ["Year", e => e.titles.year],

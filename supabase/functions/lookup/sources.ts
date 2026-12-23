@@ -26,13 +26,14 @@ export type Found = {
   title: string; creator: string | null; year: number | null; releaseDate: string | null;
   genres: string[]; series: string | null; total: number | null; unit: string;
   hoursMain?: number | null; hoursFull?: number | null; lengthSource?: string | null;
+  seasons?: number[] | null; aired?: number; ended?: boolean;   // TV only: see airing()
   source: string; sourceId: string; coverUrl: string | null;
 };
 const half = (h: number) => Math.round(h * 2) / 2;
 const isoDay = (y?: number | null, m?: number | null, d?: number | null) =>
   y && m && d ? `${y}-${String(m).padStart(2, "0")}-${String(d).padStart(2, "0")}` : null;
 
-/* ---------- movies: TMDB ---------- */
+/* ---------- movies and TV shows: TMDB ---------- */
 async function tmdb(path: string, params: Record<string, string> = {}) {
   const u = new URL("https://api.themoviedb.org/3" + path);
   Object.entries(params).forEach(([k, v]) => u.searchParams.set(k, v));
@@ -63,6 +64,40 @@ export function movieTitle(m: any): Found {
     genres: [], series: null, total: null, unit: "minutes", source: "TMDB", sourceId: String(m.id),
     coverUrl: m.poster_path ? "https://image.tmdb.org/t/p/w780" + m.poster_path : null,
   };
+}
+
+/* Anime is left out: AniList has it, under Anime, and one show shouldn't be in the catalog twice. */
+const isAnime = (s: any) => s.original_language === "ja" && (s.genre_ids ?? []).includes(16);
+export async function showSearch(q: string): Promise<any[]> {
+  if (!TMDB_KEY && !TMDB_TOKEN) throw new Error("TMDB key missing");
+  return ((await tmdb("/search/tv", { query: q, include_adult: "false" })).results ?? []).filter((s: any) => !isAnime(s));
+}
+export async function showById(id: number): Promise<Found> {
+  const d = await tmdb(`/tv/${id}`), a = airing(d);
+  return {
+    ...showTitle(d), ...a, creator: (d.created_by ?? []).slice(0, 2).map((c: any) => c.name).join(" and ") || null,
+    genres: (d.genres ?? []).slice(0, 3).map((g: any) => g.name),
+    total: a.seasons ? sum(a.seasons) : null, lengthSource: a.seasons ? "TMDB episodes" : null,
+  };
+}
+export function showTitle(s: any): Found {
+  return {
+    title: s.name, creator: null, year: s.first_air_date ? Number(s.first_air_date.slice(0, 4)) : null, releaseDate: s.first_air_date || "TBA",
+    genres: [], series: null, total: null, unit: "episodes", source: "TMDB", sourceId: String(s.id),
+    coverUrl: s.poster_path ? "https://image.tmdb.org/t/p/w780" + s.poster_path : null,
+  };
+}
+/* How many episodes each season has, how many are out, and whether the show is over. Specials (season 0) don't count,
+   and neither does a season that hasn't started. The same function is in refresh-catalog, which keeps shows up to date. */
+const sum = (n: number[]) => n.reduce((a, b) => a + b, 0);
+export function airing(d: any): { seasons: number[] | null; aired: number; ended: boolean } {
+  const ended = d.status === "Ended" || d.status === "Canceled", today = new Date().toISOString().slice(0, 10);
+  const last = d.last_episode_to_air?.season_number > 0 ? d.last_episode_to_air : null;
+  const list = (d.seasons ?? []).filter((s: any) => s.season_number > 0 && s.episode_count > 0).sort((a: any, b: any) => a.season_number - b.season_number);
+  const out = list.filter((s: any) => last && s.season_number <= last.season_number || !last && (ended || s.air_date && s.air_date <= today));
+  const seasons = out.map((s: any) => s.episode_count), now = out.at(-1);
+  const waiting = !ended && last && last.season_number === now?.season_number ? Math.max(0, now.episode_count - last.episode_number) : 0;   // listed, not out yet
+  return { seasons: seasons.length ? seasons : null, aired: sum(seasons) - waiting, ended };
 }
 
 /* ---------- games: IGDB ---------- */

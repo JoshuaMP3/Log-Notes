@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Log Notes</title>
-<meta name="description" content="Log Notes: a log for the games, movies, books, manga and anime you play, watch and read.">
+<meta name="description" content="Log Notes: a log for the games, movies, TV shows, books, manga and anime you play, watch and read.">
 <meta name="theme-color" content="#E8EDF5">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' https: data: blob:; connect-src 'self' https://gzoeoeforgbeglzhianu.supabase.co wss://gzoeoeforgbeglzhianu.supabase.co; object-src 'none'; base-uri 'self'; form-action 'self'; upgrade-insecure-requests">
 <meta name="referrer" content="strict-origin-when-cross-origin">
@@ -12,10 +12,10 @@
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Familjen+Grotesk:wght@400;500;600;700&family=Courier+Prime:ital,wght@0,400;0,700;1,400&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="dark.css?v=1">
+<link rel="stylesheet" href="dark.css?v=2">
 <style>
 :root{color-scheme:light;--paper:#F1F6FD;--desk:#E8EDF5;--tab:#DCE3ED;--white:#FFFFFF;--ink:#091726;--muted:#5B6775;--line:#CFD5DE;
---primary:#77A3D8;--ptext:#4973A5;--secondary:#A1CCDB;--accent:#7964AE;--atint:#E9E4F4;--good:#47935F;--gtint:#D6EADB;--warn:#D1A255;--wtint:#F3E3C3;--bad:#C25E55;--action:#2F5FA7;--danger:#9A2F2F;--stamp:#7964AE;--pad:#E9E4F4;
+--primary:#77A3D8;--ptext:#4973A5;--secondary:#A1CCDB;--accent:#7964AE;--atint:#E9E4F4;--good:#47935F;--gtint:#D6EADB;--warn:#D1A255;--wtint:#F3E3C3;--bad:#C25E55;--action:#2F5FA7;--danger:#9A2F2F;--caution:#8A5A00;--stamp:#7964AE;--pad:#E9E4F4;
 --sans:"Familjen Grotesk",system-ui,sans-serif;--type:"Courier Prime",ui-monospace,Menlo,monospace;--r:14px}
 *{box-sizing:border-box;min-width:0}
 html{background:var(--desk)}
@@ -69,6 +69,7 @@ h1,h2,h3{margin:0;color:var(--ink)}
 .m-All{background:var(--paper);color:var(--ink)}
 .m-Video.Game,.m-Game{background:#77A3D8;color:#091726}
 .m-Movie{background:#7964AE;color:#FFFFFF}
+.m-TV{background:#DE8F84;color:#091726}
 .m-Book{background:#A1CCDB;color:#091726}
 .m-Manga{background:#7DB88F;color:#091726}
 .m-Anime{background:#D1A255;color:#091726}
@@ -180,7 +181,7 @@ h1,h2,h3{margin:0;color:var(--ink)}
    <p id="authSwitch"></p>
   </header>
   <div id="authBody"><p class="muted" style="padding:40px 0">Opening Log Notes…</p></div>
-  <p class="foot">Movie details and posters from <a href="https://www.themoviedb.org" target="_blank" rel="noopener">TMDB</a>. This product uses the TMDB API but is not endorsed or certified by TMDB.</p>
+  <p class="foot">Movie and TV details and posters from <a href="https://www.themoviedb.org" target="_blank" rel="noopener">TMDB</a>. This product uses the TMDB API but is not endorsed or certified by TMDB.</p>
  </div>
 </div>
 <div class="shared" id="shared" hidden>
@@ -191,7 +192,7 @@ h1,h2,h3{margin:0;color:var(--ink)}
  </header>
  <main class="sheet" id="sharedBody"><p class="muted">Opening the log…</p></main>
  <section class="shared-ask"><p id="sharedAsk">Keep your own log of what you play, watch and read.</p><a class="btn act" href="./#signup">Start your own log</a></section>
- <p class="foot">Movie details and posters from <a href="https://www.themoviedb.org" target="_blank" rel="noopener">TMDB</a>. This product uses the TMDB API but is not endorsed or certified by TMDB. Game data from IGDB, anime and manga from AniList, books from Open Library.</p>
+ <p class="foot">Movie and TV details and posters from <a href="https://www.themoviedb.org" target="_blank" rel="noopener">TMDB</a>. This product uses the TMDB API but is not endorsed or certified by TMDB. Game data from IGDB, anime and manga from AniList, books from Open Library.</p>
 </div>
 <div class="wrap" id="app" hidden>
 <div class="guestbar" id="guestBar" role="status" hidden></div>
@@ -220,6 +221,12 @@ h1,h2,h3{margin:0;color:var(--ink)}
 .pp .pic{position:absolute;inset:0;display:block}
 .pp img{width:100%;height:100%;object-fit:cover;display:block}
 .ph{position:absolute;inset:0;display:flex;flex-direction:column;justify-content:flex-end;padding:12px;background:var(--tab);font:600 16px/1.2 var(--sans);color:var(--ink)}
+/* a title without a cover: typed on an index card in its medium's color */
+.ph.card,.nocover{--fill:color-mix(in srgb,var(--m,var(--line)) 34%,var(--white));background-color:var(--fill)}
+.ph.card{justify-content:flex-start;padding:22px 12px 8px;font:700 16px/24px var(--type);overflow-wrap:anywhere;background-image:repeating-linear-gradient(to bottom,transparent 0,transparent 23px,color-mix(in srgb,var(--m,var(--line)) 62%,var(--fill)) 23px,color-mix(in srgb,var(--m,var(--line)) 62%,var(--fill)) 24px);background-position:0 18px}
+.pp .ph.card{padding-top:22px}
+.ph.card>span{display:-webkit-box;-webkit-line-clamp:5;-webkit-box-orient:vertical;overflow:hidden}
+.nocover{display:block;width:100%;height:100%;border-top:4px solid var(--m)}
 .ph small{font:400 12px var(--type);color:var(--muted);margin-top:6px}
 .ph.load::after{content:"";position:absolute;inset:0;background:linear-gradient(100deg,transparent 30%,#ffffff80 50%,transparent 70%);background-size:200% 100%;animation:sh 1.4s infinite}
 @keyframes sh{from{background-position:200% 0}to{background-position:-200% 0}}
@@ -265,7 +272,7 @@ h1,h2,h3{margin:0;color:var(--ink)}
 .going .quick{gap:8px}
 .going .quick .btn{flex:1 1 0;padding:0 6px}
 .going .ph{padding:0;font-size:0}
-.going .ph small{display:none}
+.going .ph small,.going .ph>span{display:none}
 .log{grid-column:1/-1;margin-top:44px;background-image:repeating-linear-gradient(to bottom,transparent 0,transparent 43px,var(--line) 43px,var(--line) 44px)}
 .log h2{height:44px;line-height:44px;padding-left:128px;font-size:20px;font-weight:600}
 .logrows{display:grid;grid-template-columns:96px minmax(0,1fr);line-height:44px;font-size:17px}
@@ -280,6 +287,7 @@ h1,h2,h3{margin:0;color:var(--ink)}
 .next-h{display:flex;align-items:center;justify-content:space-between;gap:10px}
 .next-h .sec{margin:0}
 .next-h .btn{min-height:38px;padding:0 13px;border-radius:9px;font-size:14px}
+.firsts{display:flex;flex-wrap:wrap;gap:10px;margin-top:14px}
 .next-n{margin:8px 0 18px;font-size:14px;line-height:1.45;color:var(--muted)}
 .next-n .lnk{display:inline;min-height:0;padding:10px 0;font-size:inherit;text-align:left;text-decoration:underline;text-underline-offset:3px}
 .queue{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:12px}
@@ -306,7 +314,7 @@ h1,h2,h3{margin:0;color:var(--ink)}
  <section id="v-profile" hidden></section>
  <section id="v-recap" hidden></section>
 </main>
-<p class="foot">Movie details and posters from <a href="https://www.themoviedb.org" target="_blank" rel="noopener">TMDB</a>. This product uses the TMDB API but is not endorsed or certified by TMDB. Game data from IGDB, anime and manga from AniList, books from Open Library.</p>
+<p class="foot">Movie and TV details and posters from <a href="https://www.themoviedb.org" target="_blank" rel="noopener">TMDB</a>. This product uses the TMDB API but is not endorsed or certified by TMDB. Game data from IGDB, anime and manga from AniList, books from Open Library.</p>
 </div>
 
 <style>
@@ -324,6 +332,7 @@ h1,h2,h3{margin:0;color:var(--ink)}
 .shelf .t{margin-top:10px;font-weight:600;font-size:16px;line-height:1.25}
 .shelf .by{font-size:13px;color:var(--muted);margin-top:2px}
 .shelf .st{display:flex;justify-content:space-between;align-items:center;gap:6px;margin-top:8px;font-size:13px;font-weight:600}
+.shelf .st.going.show{flex-wrap:wrap;gap:2px 6px}.shelf .st.going.show .type{text-align:left}
 .shelf .st .type{font-weight:400;color:var(--muted);font-size:13px;text-align:right}
 .ix{width:100%;border-collapse:collapse;font-size:15px;min-width:760px}
 .ix th{text-align:left;color:var(--muted);font-weight:500;font-size:14px;padding:0 10px 10px}
@@ -349,8 +358,16 @@ h1,h2,h3{margin:0;color:var(--ink)}
 .rv h2 button:hover{text-decoration:underline}
 .rv .by{margin:4px 0 0;color:var(--muted);font-size:15px}
 .rv .txt{font:17px/1.65 var(--type);margin:16px 0 0;max-width:62ch;white-space:pre-wrap}
+.rv.brief{grid-template-columns:48px minmax(0,1fr) auto;gap:16px;padding:14px 0;align-items:center}
+.rv.brief .pp{width:48px;border-radius:4px}
+.rv.brief .ph>span{display:none}
+.rv.brief h2{font-size:18px;letter-spacing:-.01em}
+.rv.brief .by{margin-top:2px;font-size:14px}
 .rv .side{display:flex;flex-direction:column;align-items:flex-end;gap:8px;text-align:right}
 .rv .bigstamp{font-size:40px;padding:6px 12px 4px;box-shadow:3px 3px 0 var(--line)}
+.rv.brief .side{flex-flow:row-reverse wrap;align-items:center;gap:4px 14px}
+.rv.brief .side>.muted:not(.type){display:none}
+.rv.brief .bigstamp{font-size:22px;padding:4px 8px 2px;box-shadow:none}
 .dist{display:grid;grid-template-columns:repeat(10,minmax(0,1fr));gap:4px}
 .dist div{display:flex;flex-direction:column;align-items:center;gap:6px}
 .dist .bar{height:64px;width:100%;display:flex;align-items:flex-end}
@@ -477,10 +494,11 @@ label.f{display:grid;gap:6px;font-size:14px;font-weight:600}
 .lab{font-size:14px;font-weight:600;margin:0 0 8px}
 .seg{display:flex;flex-wrap:wrap;gap:6px}
 .seg button{border:1px solid var(--line);background:var(--paper);color:var(--ink);border-radius:999px;min-height:38px;padding:0 14px;font:500 14px var(--sans)}
+[data-seg=season] button{min-width:44px;padding:0 10px}
 .seg button[aria-pressed=true]{background:var(--ink);border-color:var(--ink);color:var(--paper);font-weight:600}
 [data-seg=media] button{border-radius:8px;border-width:1.5px;font-weight:600}
-[data-seg=media] button[data-v="Video Game"]{border-color:#77A3D8}[data-seg=media] button[data-v=Movie]{border-color:#7964AE}[data-seg=media] button[data-v=Book]{border-color:#A1CCDB}[data-seg=media] button[data-v=Manga]{border-color:#7DB88F}[data-seg=media] button[data-v=Anime]{border-color:#D1A255}
-[data-seg=media] button[data-v="Video Game"][aria-pressed=true]{background:#77A3D8;color:#091726}[data-seg=media] button[data-v=Movie][aria-pressed=true]{background:#7964AE;color:#fff}[data-seg=media] button[data-v=Book][aria-pressed=true]{background:#A1CCDB;color:#091726}[data-seg=media] button[data-v=Manga][aria-pressed=true]{background:#7DB88F;color:#091726}[data-seg=media] button[data-v=Anime][aria-pressed=true]{background:#D1A255;color:#091726}
+[data-seg=media] button[data-v="Video Game"]{border-color:#77A3D8}[data-seg=media] button[data-v=Movie]{border-color:#7964AE}[data-seg=media] button[data-v="TV Series"]{border-color:#DE8F84}[data-seg=media] button[data-v=Book]{border-color:#A1CCDB}[data-seg=media] button[data-v=Manga]{border-color:#7DB88F}[data-seg=media] button[data-v=Anime]{border-color:#D1A255}
+[data-seg=media] button[data-v="Video Game"][aria-pressed=true]{background:#77A3D8;color:#091726}[data-seg=media] button[data-v=Movie][aria-pressed=true]{background:#7964AE;color:#fff}[data-seg=media] button[data-v="TV Series"][aria-pressed=true]{background:#DE8F84;color:#091726}[data-seg=media] button[data-v=Book][aria-pressed=true]{background:#A1CCDB;color:#091726}[data-seg=media] button[data-v=Manga][aria-pressed=true]{background:#7DB88F;color:#091726}[data-seg=media] button[data-v=Anime][aria-pressed=true]{background:#D1A255;color:#091726}
 [data-seg=tags] button[aria-pressed=true]{background:var(--atint);border-color:var(--accent);color:var(--ink)}
 .lpick{display:grid;grid-template-columns:112px minmax(0,1fr);gap:20px;align-items:start}
 .prev .pp{width:112px}.prev .ph{font-size:13px;padding:8px}.prev .ph small{font-size:11px}
@@ -495,6 +513,7 @@ label.f{display:grid;gap:6px;font-size:14px;font-weight:600}
 .sg em{font-style:normal;font-size:12.5px;font-weight:600;color:var(--good)}
 .sg.by{grid-template-columns:minmax(0,1fr)}.sg.by:not(:first-child),.sugg.none .sg.by{border-top:1px solid var(--line);border-radius:0 0 8px 8px;margin-top:4px;padding-top:8px}.sg.by b{color:var(--ptext)}
 .found{font-size:14px;color:var(--good);font-weight:600}
+.found.warn{color:var(--caution)}
 .empty-note{color:var(--muted);font-size:14px}
 details summary{cursor:pointer}
 .df{display:flex;justify-content:flex-end;gap:10px;flex-wrap:wrap;padding:16px 28px;border-top:1px solid var(--line)}
@@ -667,7 +686,7 @@ dialog:has(.qlist)>form{display:flex;flex-direction:column;min-height:0}
 .pnotes{list-style:none;margin:16px 0 0;padding:0;border-bottom:1px solid var(--line)}
 .pnotes li{display:grid;grid-template-columns:64px minmax(0,1fr);gap:20px;padding:18px 0;border-top:1px solid var(--line);align-items:start}
 .pnotes .pc{width:64px}
-.pnotes .ph,.pnotes .ph small{font-size:0}
+.pnotes .ph,.pnotes .ph small{font-size:0}.pnotes .ph>span{display:none}
 .pnotes h3{margin:0;font-size:18px;font-weight:700;overflow-wrap:anywhere}
 .pnotes h3 button{background:none;border:0;padding:0;font:inherit;color:inherit;text-align:left}
 .pnotes h3 button:hover{text-decoration:underline}
@@ -684,12 +703,18 @@ dialog:has(.qlist)>form{display:flex;flex-direction:column;min-height:0}
 @media (max-width:700px){.prof{padding:28px 18px 32px}.plate-in{padding:22px 18px}.mono{width:76px;height:76px;font-size:40px}.tops{gap:14px}.tops .t{font-size:14px}}
 
 /* the log form: medium buttons fill the row */
-[data-seg=media]{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px}
+[data-seg=media]{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:8px}
 [data-seg=media] button{padding:0 6px}
 @media (max-width:520px){[data-seg=media] button{font-size:13px;padding:0 2px}}
+/* fingers need more room than a mouse, on tablets too */
+@media (pointer:coarse) and (min-width:701px){
+ .btn,.chip,.seg button,.seg2 button,.sidetabs button,.next-h .btn,.lnk,summary,.waiting button,.rv h2 button{min-height:44px}
+ .next-n .lnk{padding:12px 0}
+ .logrows .e button{padding:10px 0;margin:-10px 0}
+}
 </style>
 <link rel="stylesheet" href="recap.css?v=1">
-<link rel="stylesheet" href="phone.css?v=7">
+<link rel="stylesheet" href="phone.css?v=8">
 <div class="note-ov" id="post" hidden>
  <div class="note-wrap">
   <div class="note-pg" id="notePg">
@@ -702,9 +727,9 @@ dialog:has(.qlist)>form{display:flex;flex-direction:column;min-height:0}
 </div>
 <script src="supabase.js"></script>
 <script src="config.js"></script>
-<script src="recap.js?v=1"></script>
-<script src="download.js?v=1"></script>
-<script src="import.js?v=1"></script>
-<script src="app.js?v=15"></script>
+<script src="recap.js?v=2"></script>
+<script src="download.js?v=2"></script>
+<script src="import.js?v=2"></script>
+<script src="app.js?v=16"></script>
 </body>
 </html>
