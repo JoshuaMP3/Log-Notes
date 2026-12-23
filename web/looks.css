@@ -195,14 +195,14 @@ html[data-look],[data-look] body{background:var(--tex) 0 0/256px,var(--back)}
 .mats .mat-paper::after{background:url(textures/paper.webp) 0 0/256px,#F5F8FD;box-shadow:0 1px 3px rgba(9,23,38,.4)}
 .mats .mat-print{background:url(textures/print.webp) 0 0/256px,#B3A6DE}
 .mats .mat-print::after{border-radius:0}
-.dyes{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:12px}
+.dyes{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:12px}
 .dyes i{height:48px}
 .dyes .dye-paper{background:url(textures/paper.webp) 0 0/256px,var(--dye)}
 .dyes .dye-print{background:url(textures/print.webp) 0 0/256px,var(--dye)}
 :is(.mats,.dyes) label:has(:checked){font-weight:700}
 :is(.mats,.dyes) :checked+i{box-shadow:0 0 0 3px var(--paper),0 0 0 6px var(--ink)}
 :is(.mats,.dyes) :focus-visible+i{outline:3px solid var(--action);outline-offset:7px}
-@media (max-width:520px){.dyes{grid-template-columns:repeat(3,minmax(0,1fr))}.dyes label:last-child{grid-column:1/-1}.mats{gap:8px}}
+@media (max-width:520px){.dyes{grid-template-columns:repeat(3,minmax(0,1fr))}.mats{gap:8px}}
 
 [data-look=paper] .mats .mat-paper{background-color:var(--dye)}
 [data-look=print] .mats .mat-print{background-color:var(--dye)}
@@ -218,18 +218,3 @@ html[data-look],[data-look] body{background:var(--tex) 0 0/256px,var(--back)}
 [data-look=print][data-dyed][data-theme=dark]{--print:color-mix(in srgb,var(--deep) 62%,#0A0E20)}
 [data-look=print][data-dyed][data-theme=dark] .yearcard{background-color:color-mix(in srgb,var(--deep) 88%,var(--dye))}
 @media (max-width:700px){html[data-look=paper][data-dyed]:not([data-theme=dark]) :is(#main,.dsheet){box-shadow:0 -1px 0 rgba(255,255,255,.6),0 -4px 8px -3px rgba(9,23,38,.3)}}
-
-/* 6. Gradient: the six media colors side by side, in shades each material can carry. It runs across, so it looks the same on a long page. */
-:root{--mix-cloth:linear-gradient(90deg,#2F5587,#5A4593 22%,#92463F 44%,#7A5A1E 62%,#2E6546 80%,#2C6478);
- --mix-paper:linear-gradient(90deg,#CDDDF1,#D8D0EC 22%,#F3D6D0 44%,#EFE0C2 62%,#CFE5D6 80%,#D3E7EE);
- --mix-print:linear-gradient(90deg,#8FB3E0,#AE9CDA 22%,#E9A298 44%,#DDB46F 62%,#8CC6A0 78%,#C9E2EB)}
-[data-mixed][data-look=cloth] .mats .mat-cloth{background:var(--weave) 0 0/256px,var(--mix-cloth)}
-[data-mixed][data-look=paper] .mats .mat-paper{background:var(--grain) 0 0/256px,var(--mix-paper)}
-[data-mixed][data-look=print] .mats .mat-print{background:var(--specks) 0 0/256px,var(--mix-print)}
-[data-mixed][data-look=cloth]{--mix:var(--mix-cloth)}
-[data-mixed][data-look=paper]{--mix:var(--mix-paper)}
-[data-mixed][data-look=print]{--mix:var(--mix-print)}
-[data-mixed][data-theme=dark]{--mix:linear-gradient(rgba(6,13,22,.52),rgba(6,13,22,.52)),var(--mix-cloth)}
-html[data-mixed]{--back:var(--mix)}
-[data-mixed][data-look=cloth] .tabs button[aria-selected=false]{background-color:rgba(255,255,255,.12)}
-@media (max-width:700px){html[data-mixed] .tabs{background:var(--tex) 0 0/256px,var(--mix)}}

@@ -2066,11 +2066,11 @@ function matHTML(){
 }
 /* The colors of the material that's picked. */
 const dyesHTML = m => m.look ? `<legend>${{cloth: "Cloth", paper: "Paper", print: "Ink"}[m.look]} color</legend>
-    <div class="dyes">${[...Object.entries(LNLook.COLORS[m.look]), ["gradient", `var(--mix-${m.look})`]].map(([k, c]) => `<label><input type="radio" name="p-dye" value="${k}"${m.cloth === k ? " checked" : ""}><i class="dye-${m.look}" style="--dye:${c}"></i>${k[0].toUpperCase() + k.slice(1)}</label>`).join("")}</div>` : "";
+    <div class="dyes">${Object.entries(LNLook.COLORS[m.look]).map(([k, c]) => `<label><input type="radio" name="p-dye" value="${k}"${m.cloth === k ? " checked" : ""}><i class="dye-${m.look}" style="--dye:${c}"></i>${k[0].toUpperCase() + k.slice(1)}</label>`).join("")}</div>` : "";
 const matPicked = () => { const on = n => (dlg.querySelector(`input[name=${n}]:checked`) || {}).value; return LNLook.known({look: on("p-mat"), cloth: on("p-dye")}); };
 const matChanged = () => { if (!dlg.querySelector("[name=p-mat]")) return false; const a = matPicked(), b = LNLook.known(DB.prof.page_style); return a.look !== b.look || a.cloth !== b.cloth; };
 /* The page's style with another material in it. The standard one isn't written down. */
-const withMaterial = (style, m) => { const {look, cloth, ...rest} = style || {}; return {...rest, ...(m.look ? {look: m.look} : {}), ...(m.look ? {cloth: m.cloth} : {})}; };
+const withMaterial = (style, m) => { const {look, cloth, ...rest} = style || {}; return {...rest, ...(m.look ? {look: m.look, cloth: m.cloth} : {})}; };
 /* Light or dark, kept in this browser. Picking one shows it straight away; closing without saving puts the saved one back. */
 function lookHTML(){
   const now = LNLook.saved(), pick = (val, title) => visRadio("p-look", val, now === val, title);
@@ -2080,7 +2080,12 @@ const lookPicked = () => (dlg.querySelector("input[name=p-look]:checked") || {va
 const settingsChanged = () => visChanged() || matChanged() || lookPicked() !== LNLook.saved();   // another window would lose these
 dlg.addEventListener("change", ev => {
   if (ev.target.name === "p-look") LNLook.show(ev.target.value);
-  if (/^p-(mat|dye)$/.test(ev.target.name)) { if (ev.target.name === "p-mat") { $("dyes").replaceChildren(); $("dyes").innerHTML = dyesHTML(LNLook.known({look: ev.target.value})); } const m = matPicked(); $("dyes").hidden = !m.look; if (m.look) LNMove.spread(ev.target.closest("label").querySelector("i"), () => LNLook.wear(m)); else { LNMove.clearCloth(); LNLook.wear(m); } }
+  if (!/^p-(mat|dye)$/.test(ev.target.name)) return;
+  if (ev.target.name === "p-mat") {   // back on the saved look, its saved color is picked again
+    const was = DB.prof.page_style || {}; $("dyes").innerHTML = dyesHTML(LNLook.known(was.look === ev.target.value ? was : {look: ev.target.value}));
+  }
+  const m = matPicked(); $("dyes").hidden = !m.look;
+  if (m.look) LNMove.spread(ev.target.closest("label").querySelector("i"), () => LNLook.wear(m)); else { LNMove.clearCloth(); LNLook.wear(m); }
 });
 dlg.addEventListener("close", () => { LNMove.clearCloth(); LNLook.show(LNLook.saved()); if (!$("app").hidden) LNLook.wear(LNLook.keptMaterial()); });
 /* Whether the window holds a choice that hasn't been saved. */

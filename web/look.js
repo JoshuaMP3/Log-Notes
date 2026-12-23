@@ -3,7 +3,7 @@
    The material (Cloth, Paper or Print) is saved with the account; this browser keeps a copy, so the next visit opens in it. */
 window.LNLook = (() => {
   const KEY = "ln-look", LOOKS = ["light", "dark", "auto"], MKEY = "ln-material", root = document.documentElement;
-  const MATERIALS = ["cloth", "paper", "print"], 
+  const MATERIALS = ["cloth", "paper", "print"],
     /* The same six colors for each material, in its own shades. The first look of each one keeps what is written in looks.css. */
     COLORS = {
       cloth: {indigo: "#3B4078", navy: "#1F3757", teal: "#0F5E78", forest: "#2C5A42", plum: "#66305A", brick: "#8A3A2E"},
@@ -15,9 +15,9 @@ window.LNLook = (() => {
   const get = k => { try { return localStorage.getItem(k); } catch { return null; } };
   const saved = () => { const v = get(KEY); return LOOKS.includes(v) ? v : "light"; };
   /* Only what the site knows: anything else is the standard look. */
-  const known = x => MATERIALS.includes(x && x.look) ? {look: x.look, cloth: x.cloth === "gradient" || COLORS[x.look][x.cloth] ? x.cloth : FIRST[x.look]} : {look: "", cloth: "indigo"};
+  const known = x => MATERIALS.includes(x && x.look) ? {look: x.look, cloth: COLORS[x.look][x.cloth] ? x.cloth : FIRST[x.look]} : {look: "", cloth: "indigo"};
   function barColor(dark){
-    const top = {cloth: dark ? "#0D1024" : (COLORS.cloth[worn.cloth] || "#2F5587"), paper: dark ? "#0B1521" : (COLORS.paper[worn.cloth] || "#CDDDF1"), print: dark ? "#2B2650" : (COLORS.print[worn.cloth] || "#8FB3E0")}[worn.look];
+    const top = {cloth: dark ? "#0D1024" : COLORS.cloth[worn.cloth], paper: dark ? "#0B1521" : COLORS.paper[worn.cloth], print: dark ? "#2B2650" : COLORS.print[worn.cloth]}[worn.look];
     document.querySelector("meta[name=theme-color]").content = top || (dark ? "#0B1521" : "#E8EDF5");
   }
   /* Shows a look without keeping it, so Settings can preview one. */
@@ -32,11 +32,9 @@ window.LNLook = (() => {
   function wear(x){
     worn = shared ? known() : known(x);
     if (worn.look) root.dataset.look = worn.look; else delete root.dataset.look;
-    const mixed = worn.cloth === "gradient", one = mixed ? FIRST[worn.look] : worn.cloth;   // the gradient itself is in looks.css; what needs one color uses the first
-    if (worn.look) root.style.setProperty("--dye", COLORS[worn.look][one]);
-    root.style.setProperty("--deep", COLORS.cloth[one]);   // the same color, dark enough for white text and for dark mode
-    root.toggleAttribute("data-dyed", !!worn.look && one !== FIRST[worn.look]);
-    root.toggleAttribute("data-mixed", mixed);
+    if (worn.look) root.style.setProperty("--dye", COLORS[worn.look][worn.cloth]);
+    root.style.setProperty("--deep", COLORS.cloth[worn.cloth]);   // the same color, dark enough for white text and for dark mode
+    root.toggleAttribute("data-dyed", !!worn.look && worn.cloth !== FIRST[worn.look]);
     show(shown);
   }
   const keptMaterial = () => { const [look, cloth] = (get(MKEY) || "").split("/"); return known({look, cloth}); };
