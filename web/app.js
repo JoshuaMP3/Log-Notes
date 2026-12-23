@@ -1810,7 +1810,7 @@ async function freshPicks(time, media){
     liked.forEach(x => {
       const s = scoreOf(x.e), shared = list(t["Genres"]).filter(g => x.genres.includes(g)).length, name = x.t["Title"];
       const [rank, why] = t["Series"] && t["Series"] === x.t["Series"] ? [30, `Same series as ${name}`] : t["Creator"] && t["Creator"] === x.t["Creator"] && t["Media Type"] === x.t["Media Type"] ? [20, `${SAME[t["Media Type"]]} ${name}`]
-        : shared ? [shared * 3 + (t["Media Type"] === x.t["Media Type"] ? 2 : 0), s ? `Because you gave ${name} ${s}/10` : x.e["Recommended"] === "Recommended" ? `Because you recommended ${name}` : `Because you logged ${name}`] : [0, ""];
+        : shared ? [shared * 3 + (t["Media Type"] === x.t["Media Type"] ? 2 : 0), s ? `Because you rated ${name} ${s}/10` : x.e["Recommended"] === "Recommended" ? `Because you recommended ${name}` : `Because you logged ${name}`] : [0, ""];
       if (rank && rank + s / 10 > best.rank) best = {rank: rank + s / 10, why};
     });
     picks.set(row.id, {id: row.id, ...best});
