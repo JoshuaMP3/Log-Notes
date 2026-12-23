@@ -947,7 +947,7 @@ function detailHTML(e){
    <div class="ph-only ph-head">${coverBox(t, "", 191)}<div><p>${esc([t["Creator"], t["Year"]].filter(Boolean).join(", "))}</p><h1>${esc(t["Title"])}</h1>${ns ? `<span class="ph-score" aria-label="${esc(ns.score)} out of 10">${esc(ns.score)}/10</span>` : `<p>Not scored yet</p>`}</div></div>
    <div class="dposter" style="--m:${mcol(media)}">${coverBox(t, `<span class="strip" style="background:${mcol(media)}"></span>`, 300)}
     <div class="tagrow" style="margin-top:14px"><span style="background:${mcol(media)};color:${media === "Movie" ? "#fff" : "#091726"};font-weight:600">${esc(mediaName(media).replace(/s$/, ""))}</span>${tags}</div>
-    ${own ? `<button class="lnk" data-pic="${esc(e["Entry ID"])}" style="margin-top:10px">Change cover</button>` : ""}</div>
+    ${own ? `<button class="lnk" data-pic="${esc(e["Entry ID"])}" style="margin-top:10px">Change cover</button>` : ""}<button class="lnk wrong" data-wrong="${esc(t["Title ID"])}">Something wrong?</button></div>
    <div class="dmain">
     <p class="by">${esc([t["Creator"] && by + t["Creator"], t["Year"]].filter(Boolean).join(", "))}</p>
     <h1>${esc(t["Title"])}</h1>
@@ -1956,6 +1956,52 @@ function historyDialog(e){
   <div class="df">${canEdit() && e["Status"] === "Finished" ? `<button type="button" class="btn ghost" data-replay="${esc(e["Entry ID"])}">${runs.some(r => r["Status"] === "In Progress") ? "Update replay" : "Start a replay"}</button>` : ""}<button class="btn" value="cancel">Close</button></div></form>`);
 }
 
+/* ----- notes to the person who runs Log Notes -----
+   "Leave a note" (Settings and the bottom of the page) and "Something wrong?" (under a title's cover). send_feedback() in the database
+   checks and saves both; the site can't read them back. */
+const NOTE_KINDS = {"Bug": "What went wrong?", "Idea": "What would you like to see?", "Just saying hi": "Say hello"};
+const WRONG = ["Wrong or missing cover", "Wrong details", "Duplicate title", "Something else"];
+const NOTE = {kind: "Idea", text: "", back: false};   // what's written so far, so closing the card by accident doesn't lose it. back: opened from Settings.
+function noteDialog(back = false){
+  NOTE.back = back;
+  openDlg(`<form method="dialog" class="wn">${dlgHead("Leave a note")}
+  <div class="db">${seg("nkind", Object.keys(NOTE_KINDS), NOTE.kind)}
+   <label class="f">Your note<textarea id="n-text" rows="5" maxlength="2000" placeholder="${NOTE_KINDS[NOTE.kind]}">${esc(NOTE.text)}</textarea></label>
+   <p class="empty-note" style="margin:0">Only the person who runs Log Notes reads these. Your log name goes with the note.</p></div>
+  <div class="df"><button ${back ? `type="button" id="openSet"` : `value="cancel"`} class="btn ghost">Cancel</button><button type="button" class="btn" id="sendNote">Send note</button></div></form>`);
+  if (!phone.matches) $("n-text").focus();
+}
+function wrongDialog(t){
+  NOTE.back = false;
+  openDlg(`<form method="dialog" class="wn">${dlgHead("Something wrong?", "About: " + esc(t["Title"]))}
+  <div class="db"><fieldset class="vis"><legend class="sr">What’s wrong?</legend><div class="vis-row one">${WRONG.map((x, i) => visRadio("n-wrong", x, !i, x)).join("")}</div></fieldset>
+   <label class="f"><span id="n-ask">Anything else? (optional)</span><input id="n-more" maxlength="500" autocomplete="off"></label>
+   <p class="empty-note" style="margin:0">Only the person who runs Log Notes reads these. Your log name goes with the report.</p></div>
+  <div class="df"><button class="btn ghost" value="cancel">Cancel</button><button type="button" class="btn" id="sendWrong" data-title="${esc(t["Title ID"])}">Send report</button></div></form>`);
+}
+const wrongPicked = () => (dlg.querySelector("input[name=n-wrong]:checked") || {}).value;
+dlg.addEventListener("input", ev => { if (ev.target.id === "n-text") NOTE.text = ev.target.value; });
+dlg.addEventListener("change", ev => { if (ev.target.name === "n-wrong") $("n-ask").textContent = wrongPicked() === "Something else" ? "What’s wrong?" : "Anything else? (optional)"; });
+async function sendFeedback(btn){
+  const report = btn.id === "sendWrong", box = $(report ? "n-more" : "n-text"), kind = report ? wrongPicked() : segVal("nkind"), words = box.value.trim(), says = btn.textContent;
+  if (!words && (!report || kind === "Something else")) { toast(report ? "Say what’s wrong first." : "Write your note first."); return box.focus(); }
+  btn.disabled = true; btn.textContent = "Sending…";
+  try {
+    const {data, error} = await SB.rpc("send_feedback", {kind, note: words || null, title_id: report ? btn.dataset.title : null});
+    if (error) throw error;
+    if (data !== "sent") throw {code: "tool_error", message: "You’ve sent a few already. Please try again later."};
+    if (!report) { NOTE.text = ""; NOTE.kind = "Idea"; }
+    if (dlg.open && btn.isConnected) sentCard(report); else toast(report ? "Report sent." : "Note sent.");
+  } catch (err) { toast(errText(err)); if (btn.isConnected) { btn.disabled = false; btn.textContent = says; } }
+}
+function sentCard(report){
+  $("toast").hidden = true;   // an earlier try may have failed
+  openDlg(`<form method="dialog" class="wn">${dlgHead(report ? "Something wrong?" : "Leave a note")}
+  <div class="db n-sent">${report ? "" : `<span class="cleared slam" aria-hidden="true">Sent</span>`}<p class="type" id="n-said">${report ? "Reported. Thanks for keeping the shelf tidy." : "Thanks. It’s in the margin."}</p></div>
+  <div class="df"><button type="button" class="btn" id="fbDone" aria-describedby="n-said">Done</button></div></form>`);
+  $("fbDone").focus();
+}
+
 /* ----- picture ----- */
 function picDialog(e){
   const t = titleOf(e);
@@ -2006,6 +2052,7 @@ function settingsDialog(sharing){
    ${lookHTML()}
    <div>${row("<b>Your data</b>Keep a copy of your log.", "getData", "Download")}
    ${row(`<b>Bring in a log</b>${S.guest ? "To import one, add an email to keep this log first." : "From another app or a backup."}`, "getLog", S.guest ? "Keep my log" : "Import")}
+   ${row("<b>Leave a note</b>Report a bug, share an idea or say hi.", "setNote", "Write")}
    ${row(S.guest ? "<b>Guest log</b>You’re trying Log Notes as a guest." : `<b>Account</b>You’re logged in as ${esc(S.me)}.`, "logoutBtn", "Log out")}</div></div>
   <div class="df"><button class="btn ghost" value="cancel">Cancel</button><button type="button" class="btn" id="saveSet"${sharing ? " data-sharing" : ""}>Save changes</button></div></form>`);
 }
@@ -2719,6 +2766,10 @@ document.addEventListener("click", ev => {
   if (d.replay) { const e = byId(d.replay); if (e) replayDialog(e); return; }
   if (d.hist) { const e = byId(d.hist); if (e) historyDialog(e); return; }
   if (d.pic) { const e = byId(d.pic); if (e) picDialog(e); return; }
+  if (d.wrong) { const x = S.titles.get(d.wrong); if (x) wrongDialog(x); return; }
+  if (t.id === "footNote") return noteDialog();
+  if (t.id === "sendNote" || t.id === "sendWrong") return sendFeedback(t);
+  if (t.id === "fbDone") return NOTE.back ? settingsDialog() : closeDlg();
   if (t.id === "dClose") return closeEntry();
   if (t.id === "dPrev") return stepEntry(-1);
   if (t.id === "dNext") return stepEntry(1);
@@ -2765,6 +2816,10 @@ document.addEventListener("click", ev => {
     return downloadDialog();
   }
   if (t.id === "saveData") return saveData(t);
+  if (t.id === "setNote") {
+    if (settingsChanged()) { toast("Save your changes first, then leave a note."); return $("saveSet").focus(); }
+    return noteDialog(true);
+  }
   if (t.id === "getLog") {
     if (settingsChanged()) { toast(`Save your changes first, then ${S.guest ? "keep your log" : "import"}.`); return $("saveSet").focus(); }
     return S.guest ? keepDialog() : importDialog();
@@ -2784,6 +2839,7 @@ document.addEventListener("click", ev => {
     if (sg.dataset.seg === "media") { const own = dlg.querySelector("#own"); if (own) own.innerHTML = ownershipFields({}, d.v, segVal("status")); refreshStatuses(d.v); refreshTags(d.v); if (dlg.querySelector("#sugg")) { clearPick(); if (!sugg.byHand) showSugg(); } }
     if (sg.dataset.seg === "status" && dlg.querySelector("#own") && d.v === "Wishlist") { const a = dlg.querySelector("#f-access"); if (a && !a.value) a.value = "Not Owned"; }
     if (sg.dataset.seg === "punit") paintUnit(d.v);
+    if (sg.dataset.seg === "nkind") { NOTE.kind = d.v; $("n-text").placeholder = NOTE_KINDS[d.v]; }
     if (sg.dataset.seg === "season") syncShow(t);
     if (sg.dataset.seg.endsWith("when")) showWhen(sg.dataset.seg.slice(0, -4));
     if (dlg.querySelector("#saveEdit")) { if (sg.dataset.seg === "status") autoFrom = ""; paintFinish(); }
