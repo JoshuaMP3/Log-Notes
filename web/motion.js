@@ -66,7 +66,7 @@ window.LNMove = (() => {
   }
 
   /* ----- a title between Up next and the desk ----- */
-  const THINGS = ".deskone,.going>li,.ph-lead,.ph-going,.queue>li,.ph-next>.pc";
+  const THINGS = ".deskone,.going>li,.ph-lead,.ph-going,.queue>li,.ph-next>div";
   const things = home => new Map([...home.querySelectorAll(THINGS)].filter(x => shows(x)).map(x => {
     const b = x.matches("[data-open]") ? x : x.querySelector("[data-open]");
     return [b && b.dataset.open, x];

@@ -91,6 +91,8 @@
  .logrows .e button{min-height:43px}
  .home-side{border:0;padding:28px var(--edge) 12px}
  .ph-next{display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+ .ph-next :is(.pc,.btn){width:100%}
+ .ph-next .btn{margin-top:10px;min-height:44px;padding:0 6px;font-size:15px}
  .lnk{min-height:44px;font-size:15px}
 
  /* library and reviews */

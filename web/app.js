@@ -575,6 +575,8 @@ const meterHTML = (m, cls, from) => `<section class="yearcard meter ${cls}"><h2>
     <p class="big"><span class="type">${m.waiting}</span> <span class="muted">${m.waiting === 1 ? "title" : "titles"} waiting</span></p>
     <div class="mbar" aria-hidden="true"><i data-to="${meterShare(m)}" style="width:${from ?? meterShare(m)}%"></i></div>
     <p>${m.cleared ? `<b>${m.cleared} cleared this month.</b>${m.waiting ? m.shrinking ? " The pile is shrinking." : "" : " Nothing left in the pile."}` : "Nothing cleared yet this month."}</p></section>`;
+const startButton = e => canEdit() ? `<button type="button" class="btn" data-begin="${esc(e["Entry ID"])}" aria-label="Start ${esc(titleOf(e)["Title"])}">Start</button>` : "";
+let startedHere = "";   // a title started from its button in Up next. That button goes away, so the focus goes along to the desk.
 function renderHome(){
   if (sendoff && (!byId(sendoff.id) || sendoff.landed && !sentOff(byId(sendoff.id)))) sendoff = null;
   const all = mine(), yr = thisYear();
@@ -594,7 +596,9 @@ function renderHome(){
   const target = goal ? num(goal["Target"]) : null;
   const summary = !all.length ? (S.loaded ? (canEdit() ? "Nothing logged yet. Click Log It to add your first game, movie, TV show, book, manga or anime." : "Nothing logged here yet.") : "Reading your log…")
     : `${desk.length ? mediaCount(desk)[0].toUpperCase() + mediaCount(desk).slice(1) + " on the desk" : plural(all.length, "title") + " in your log"}${soon.length ? `, and ${esc(titleOf(soon[0])["Title"])} coming ${titleOf(soon[0])["Release Date"] && titleOf(soon[0])["Release Date"] !== "TBA" ? shortDate(titleOf(soon[0])["Release Date"]) : "soon"}` : ""}.`;
-  const at = document.activeElement, held = at && at.closest(".quick") ? ["step", "finish", "catchup", "later"].filter(k => at.dataset[k]).map(k => `[data-${k}="${CSS.escape(at.dataset[k])}"]`).join("") : "";
+  const at = document.activeElement, held = at && at.closest(".quick") ? ["step", "finish", "catchup", "later"].filter(k => at.dataset[k]).map(k => `[data-${k}="${CSS.escape(at.dataset[k])}"]`).join("")
+    : startedHere && at === document.body && desk.some(e => e["Entry ID"] === startedHere) ? `.home-in [data-open="${CSS.escape(startedHere)}"]` : "";
+  if (held) startedHere = "";
   const place = movedHome(desk, next), settle = place && LNMove.homeMove($("v-home"));
   $("v-home").innerHTML = `<div class="home">
   <div class="home-main"><div class="margin" aria-hidden="true"></div><div class="home-in">
@@ -611,7 +615,7 @@ function renderHome(){
    ${meter ? meterHTML(meter, "wide", slide) : ""}
    <div><div class="next-h"><h2 class="sec">Up next</h2>${canEdit() ? `<button class="btn" id="nextBtn">What’s next?</button>` : ""}</div>
     ${canEdit() && next.length > 1 ? `<p class="next-n">Want a different order? <button class="lnk" id="queueBtn">Drag titles in your queue</button>.</p>` : ""}
-    ${next.length ? `<div class="ph-only ph-next" data-row-key="next">${next.slice(0, 3).map(e => `<button class="pc" data-open="${esc(e["Entry ID"])}" aria-label="Open ${esc(titleOf(e)["Title"])}">${coverBox(titleOf(e))}</button>`).join("")}</div>` : ""}${next.length ? `<ol class="queue">${next.slice(0, 5).map((e, i) => { const t = titleOf(e); return `<li><span class="no">${i + 1}</span><button data-open="${esc(e["Entry ID"])}" data-row-key="next" aria-label="${esc(t["Title"])}"><span class="th" style="--m:${mcol(t["Media Type"])}" data-thumb-of="${esc(t["Title ID"])}">${thumbHTML(t)}</span><span><b>${esc(t["Title"])}</b><small>${esc(kindOf(t))}</small></span></button></li>`; }).join("")}</ol>` : `<p class="empty">Your queue is empty.</p>`}
+    ${next.length ? `<div class="ph-only ph-next" data-row-key="next">${next.slice(0, 3).map(e => `<div><button class="pc" data-open="${esc(e["Entry ID"])}" aria-label="Open ${esc(titleOf(e)["Title"])}">${coverBox(titleOf(e))}</button>${startButton(e)}</div>`).join("")}</div>` : ""}${next.length ? `<ol class="queue">${next.slice(0, 5).map((e, i) => { const t = titleOf(e); return `<li><span class="no">${i + 1}</span><button data-open="${esc(e["Entry ID"])}" data-row-key="next" aria-label="${esc(t["Title"])}"><span class="th" style="--m:${mcol(t["Media Type"])}" data-thumb-of="${esc(t["Title ID"])}">${thumbHTML(t)}</span><span><b>${esc(t["Title"])}</b><small>${esc(kindOf(t))}</small></span></button>${startButton(e)}</li>`; }).join("")}</ol>` : `<p class="empty">Your queue is empty.</p>`}
    </div>
    <div class="yearcard"><h2 style="font-size:18px">This year</h2>
     ${target ? `<p class="muted" style="margin:4px 0 12px;font-size:15px">Goal: finish ${target} in ${yr}.</p>
@@ -2528,11 +2532,12 @@ async function putFirst(btn, id, titleId){
 }
 async function beginTitle(btn){
   const e = byId(btn.dataset.begin), id = e["Entry ID"], back = {"Status": e["Status"], "Started": e["Started"], "Up Next": e["Up Next"]};
+  const said = btn.textContent; if (btn === document.activeElement && $("v-home").contains(btn)) startedHere = id;
   btn.disabled = true; btn.textContent = "Starting…";
   try {
     await updateRow("Library", id, {"Status": "In Progress", "Started": e["Started"] || today(), "Up Next": null});
     closeDlg(); toast(`“${titleOf(e)["Title"]}” is on the desk.`, () => updateRow("Library", id, back).catch(err => toast(errText(err))));
-  } catch (err) { toast(errText(err)); btn.disabled = false; btn.textContent = "Start it"; }
+  } catch (err) { startedHere = ""; toast(errText(err)); btn.disabled = false; btn.textContent = said; }
 }
 const queueRows = () => [...dlg.querySelectorAll(".qlist>li")];
 let QU = null;   // the open queue window: how far down the order has changed, and the save that is due
