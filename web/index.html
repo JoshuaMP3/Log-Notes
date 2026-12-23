@@ -75,6 +75,7 @@ h1,h2,h3{margin:0;color:var(--ink)}
 .m-Anime{background:#D1A255;color:#091726}
 .foot{font-size:13px;color:var(--muted);margin:18px 0 0}
 .foot a{color:var(--muted)}
+.foot .lnk{display:block;min-height:44px;color:inherit;font-size:14px;text-decoration:underline;text-underline-offset:3px}
 @media (max-width:900px){
  .wrap{padding:16px 16px 40px}
  .sidetabs{position:static;flex-direction:row;flex-wrap:nowrap;overflow-x:auto;padding:14px 16px 0;gap:6px}
@@ -342,7 +343,8 @@ h1,h2,h3{margin:0;color:var(--ink)}
  <section id="v-profile" hidden></section>
  <section id="v-recap" hidden></section>
 </main>
-<p class="foot">Movie and TV details and posters from <a href="https://www.themoviedb.org" target="_blank" rel="noopener">TMDB</a>. This product uses the TMDB API but is not endorsed or certified by TMDB. Game data from IGDB, anime and manga from AniList, books from Open Library.</p>
+<p class="foot">Movie and TV details and posters from <a href="https://www.themoviedb.org" target="_blank" rel="noopener">TMDB</a>. This product uses the TMDB API but is not endorsed or certified by TMDB. Game data from IGDB, anime and manga from AniList, books from Open Library.
+ <button class="lnk" id="footNote">Leave a note</button></p>
 </div>
 
 <style>
@@ -453,6 +455,12 @@ h1,h2,h3{margin:0;color:var(--ink)}
 /* title page */
 .detail{position:fixed;inset:0;z-index:40;background:var(--desk);overflow-y:auto;animation:dopen .25s ease-out}
 @keyframes dopen{from{opacity:0}to{opacity:1}}
+/* motion.js: a cover on its way to its new place, a title page fading out, a cloth spreading, and a goal square being colored in */
+.fly{z-index:45;transform-origin:0 0;pointer-events:none;will-change:transform}
+.detail.leaving,.tint.leaving{animation:none!important;pointer-events:none}
+.cloth{position:fixed;inset:0;z-index:-1;pointer-events:none}
+.boxes .on.inking,.gsq .on.inking{position:relative;background:var(--paper);overflow:hidden}
+.inking svg{position:absolute;inset:0;width:100%;height:100%;fill:none;stroke:var(--primary);stroke-width:7;stroke-dasharray:1}
 .dtop{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:18px}
 .dnav{display:flex;align-items:center;gap:10px;color:var(--muted);font-size:14px}
 .sq{width:44px;height:44px;border-radius:10px;border:1px solid var(--line);background:var(--paper);color:var(--ink);display:grid;place-items:center}
@@ -650,6 +658,15 @@ dialog:has(.wn){background:var(--white);border-top:8px solid var(--bad);border-r
 .wn .seg{gap:8px}
 .wn .seg button{min-height:44px;padding:0 16px;border-radius:10px;font-size:15px;background:var(--white)}
 .wn .seg button[aria-pressed=true]{background:var(--atint);border-color:var(--accent);color:var(--ink);box-shadow:inset 0 0 0 1px var(--accent)}
+/* "Leave a note" and "Something wrong?" are index cards too */
+.vis-row.one{grid-template-columns:minmax(0,1fr);gap:8px}
+.vis-row.one label{padding:11px 14px}
+.vis-row.one b{font-weight:500}
+.wn .f textarea{min-height:176px}
+.db.n-sent{justify-items:center;gap:24px;padding-top:34px;padding-bottom:34px;text-align:center}
+.n-sent .cleared{font-size:30px;padding:9px 22px;transform:rotate(-9deg)}
+.n-sent p{margin:0;font-size:17px;font-weight:700;line-height:1.5}
+.dposter .wrong{display:block;color:var(--muted)}
 .wn-l{list-style:none;margin:0;padding:0}
 .wn-l li{display:flex;align-items:center;gap:14px;padding:10px 0;border-bottom:1px solid var(--line)}
 .wn-l .th,.qlist .th{flex:none;width:48px;height:72px;border-radius:4px;overflow:hidden;background:var(--tab)}
@@ -802,7 +819,7 @@ dialog:has(.qlist)>form{display:flex;flex-direction:column;min-height:0}
 </style>
 <link rel="stylesheet" href="recap.css?v=1">
 <link rel="stylesheet" href="phone.css?v=11">
-<link rel="stylesheet" href="looks.css?v=1">
+<link rel="stylesheet" href="looks.css?v=2">
 <div class="note-ov" id="post" hidden>
  <div class="note-wrap">
   <div class="note-pg" id="notePg">
@@ -815,9 +832,10 @@ dialog:has(.qlist)>form{display:flex;flex-direction:column;min-height:0}
 </div>
 <script src="supabase.js"></script>
 <script src="config.js"></script>
+<script src="motion.js?v=1"></script>
 <script src="recap.js?v=2"></script>
 <script src="download.js?v=3"></script>
 <script src="import.js?v=2"></script>
-<script src="app.js?v=20"></script>
+<script src="app.js?v=22"></script>
 </body>
 </html>
