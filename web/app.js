@@ -1724,7 +1724,7 @@ async function saveData(btn){
 /* ----- bring in a log: pick the app, choose the file, check what was found, add it ----- */
 const IMPORTS = {
   "Goodreads": {what: "Books", noun: "book", files: ".csv", how: ["On a computer, open My Books on Goodreads and choose Import and export.", "Choose Export Library, then save the file when its link appears.", "Come back here and choose that file."]},
-  "Letterboxd": {what: "Movies", noun: "movie", files: ".zip,.csv", many: true, how: ["On the Letterboxd website, open Settings, then Data.", "Choose Export Your Data and save the zip file.", "Come back here and choose that file. There’s no need to unzip it."]},
+  "Letterboxd": {what: "Movies", noun: "movie", files: ".zip,.csv", many: true, fills: true, note: "Have separate files instead? Choose any of them, such as ratings.csv or reviews.csv. Movies already in your log get only what’s missing.", how: ["On the Letterboxd website, open Settings, then Data.", "Choose Export Your Data and save the zip file.", "Come back here and choose that file. There’s no need to unzip it."]},
   "MyAnimeList": {what: "Anime and manga", noun: "title", files: ".xml,.gz", many: true, btn: "Choose files", how: ["On the MyAnimeList website, open the export page for your lists.", "Export your anime list, your manga list, or both. Each one is its own file.", "Come back here and choose one or both files."]},
   "Log Notes": {what: "A full backup you downloaded here", noun: "title", files: ".json", how: ["Find the full backup you downloaded from Log Notes. Its name ends in .json.", "Choose that file here."]}
 };
@@ -1742,6 +1742,7 @@ function importSteps(source, problem = ""){
   const x = IMPORTS[source]; IM = null;
   openDlg(`<form method="dialog">${dlgHead("Import from " + source)}
   <div class="db">${problem ? `<p class="imp-bad" role="alert">${esc(problem)}</p>` : ""}<ol class="imp-how">${x.how.map(h => `<li>${h}</li>`).join("")}</ol>
+   ${x.note ? `<p style="margin:0">${x.note}</p>` : ""}
    <p class="empty-note" style="margin:0">Nothing is added until you’ve checked it.</p>
    <input type="file" id="impFile" data-from="${source}" accept="${x.files}"${x.many ? " multiple" : ""} hidden></div>
   <div class="df"><button type="button" class="btn ghost" id="impBack" data-from="${source}">Back</button><button type="button" class="btn" id="impPick">${x.btn || "Choose file"}</button></div></form>`);
@@ -1797,14 +1798,32 @@ async function matchBackup(im){
 }
 const sourceKey = t => [t.media_type, t.source, t.source_id].join("|");
 
-/* Sorts what was found: added as it is, needs a choice, already in the log, in the file twice, or not found. */
+/* Letterboxd keeps scores, reviews and dates in files of their own, so they can arrive one at a time.
+   This is what the file has that a finished title in the log is still missing, or null if there's nothing. */
+function importGaps(im, x, e){
+  const f = x.entry, runs = x.runs || [], fields = {};
+  if (!IMPORTS[im.source].fills || f.status !== "Finished" || e["Status"] !== "Finished") return null;
+  if (f.review && !e["Review"]) fields.review = f.review;
+  if (f.rating != null && !newestScore(e)) fields.rating = f.rating;
+  if (f.review_date && !e["Review Date"] && (fields.review || fields.rating)) fields.review_date = f.review_date;
+  if (f.finished && !e["Finished"]) fields.finished = f.finished;
+  const again = runs.length && !runsOf(e).length && (!e["Finished"] || e["Finished"] < runs[0].finished) ? runs : [];
+  return again.length || Object.keys(fields).length ? {id: e["Entry ID"], fields, runs: again.map(r => ({...r, id: rid("r-", 6), entry_id: e["Entry ID"]}))} : null;
+}
+const andList = a => a.length > 1 ? a.slice(0, -1).join(", ") + " and " + a[a.length - 1] : a.join("");
+const gapParts = items => [["review", "review"], ["rating", "score"], ["finished", "watch date"], ["runs", "rewatch", "rewatches"]]
+  .map(([k, ...names]) => [items.reduce((n, x) => n + (k === "runs" ? x.gets.runs.length : k in x.gets.fields ? 1 : 0), 0), ...names]).filter(([n]) => n).map(p => plural(...p));
+
+/* Sorts what was found: added as it is, needs a choice, already in the log (with or without something missing), in the file twice, or not found. */
 function importSort(im){
-  const inLog = new Set(S.entries.map(e => e["Title ID"])), taken = new Set();
+  const log = new Map(S.entries.map(e => [e["Title ID"], e])), taken = new Set();
   const key = (x, m) => m.id || (m.sourceId ? m.sourceId : x.titleId);
   [...im.items].sort((a, b) => (b.entry.status === "Finished") - (a.entry.status === "Finished")).forEach(x => {   // of two copies, the finished one is kept
-    const pick = x.choices && x.picked != null ? x.choices[x.picked] : null, m = x.match || pick;
-    x.use = null;
-    if ((x.match ? [x.match] : x.choices || []).some(c => c.id && inLog.has(c.id))) x.kind = "have";
+    const pick = x.choices && x.picked != null ? x.choices[x.picked] : null, m = x.match || pick, mine = m && log.get(m.id);
+    const known = (x.match ? [x.match] : x.choices || []).map(c => log.get(c.id)).filter(Boolean);
+    x.use = x.gets = null;
+    if (mine) { x.gets = taken.has(m.id) ? null : importGaps(im, x, mine); x.kind = x.gets ? "fill" : "have"; taken.add(m.id); }
+    else if (known.length && !known.some(e => importGaps(im, x, e))) x.kind = "have";
     else if (x.choices && !pick) x.kind = "pick";
     else if (!m) x.kind = "none";
     else if (taken.has(key(x, m))) x.kind = "twice";
@@ -1812,23 +1831,28 @@ function importSort(im){
   });
   return kind => im.items.filter(x => x.kind === kind);
 }
-const addLabel = im => { const n = im.items.filter(x => x.use).length; return n ? `Add ${plural(n, im.noun)}` : im.goals.length ? `Add ${plural(im.goals.length, "goal")}` : "Nothing to add"; };
-const nothingToAdd = im => !im.items.some(x => x.use) && !im.goals.length;
+function addLabel(im){
+  const n = im.items.filter(x => x.use).length, fill = im.items.filter(x => x.gets), parts = gapParts(fill);
+  if (n) return `Add ${plural(n, im.noun)}${fill.length ? `, update ${fill.length}` : ""}`;
+  return fill.length ? parts.length === 1 ? `Add ${parts[0]}` : `Update ${plural(fill.length, im.noun)}` : im.goals.length ? `Add ${plural(im.goals.length, "goal")}` : "Nothing to add";
+}
+const nothingToAdd = im => !im.items.some(x => x.use || x.gets) && !im.goals.length;
 function importCheck(im){
   const have = S.goals.map(goalKey); im.goals = im.goals.filter(g => !have.includes(goalKey(fromRow(G_MAP, g))));
-  const of = importSort(im), pick = of("pick"), none = of("none");
+  const of = importSort(im), pick = of("pick"), none = of("none"), fill = of("fill"), inLog = new Set(S.entries.map(e => e["Title ID"]));
   const count = (n, text) => n ? `<div class="imp-n"><b>${n}</b><span>${text}</span></div>` : "";
   openDlg(`<form method="dialog">${dlgHead("Check your import")}
   <div class="db"><p style="margin:0">We found <b>${plural(im.items.length, im.noun)}</b> in your file.</p>
    <div>${count(of("ready").length, "ready to add")}
     ${count(pick.length, pick.length === 1 ? "needs you to pick the right one" : "need you to pick the right one")}
+    ${count(fill.length, `already in your log. ${fill.length === 1 ? "It gets" : "They get"} only what’s missing: ${andList(gapParts(fill))}.`)}
     ${count(of("have").length, of("have").length === 1 ? "already in your log, so it stays as it is" : "already in your log, so they stay as they are")}
     ${count(of("twice").length, "listed more than once in your file. Each title is added once.")}
     ${count(none.length, "not found. You can add " + (none.length === 1 ? "it" : "them") + " by hand later.")}
     ${count(im.goals.length, im.goals.length === 1 ? "goal to add too" : "goals to add too")}</div>
    ${none.length ? `<details><summary>See what wasn’t found</summary><ul class="imp-none">${none.map(x => `<li>${esc(x.title)}${x.year ? ` (${esc(x.year)})` : ""}</li>`).join("")}</ul></details>` : ""}
    ${pick.map(x => { const i = im.items.indexOf(x), card = (v, b, d) => `<label><input type="radio" name="i-pick-${i}" data-item="${i}" value="${v}"><span><b>${b}</b>${d ? `<span>${d}</span>` : ""}</span></label>`;
-     return `<fieldset class="vis"><legend>Which ${im.noun} is ${esc(x.title)}${x.year ? ` (${esc(x.year)})` : ""}?</legend><div class="vis-row">${x.choices.map((c, n) => card(n, esc(c.title), esc([c.year, c.creator].filter(Boolean).join(", ")))).join("")}${card("", "None of these", "Leave it out")}</div></fieldset>`; }).join("")}</div>
+     return `<fieldset class="vis"><legend>Which ${im.noun} is ${esc(x.title)}${x.year ? ` (${esc(x.year)})` : ""}?</legend><div class="vis-row">${x.choices.map((c, n) => card(n, esc(c.title), esc([c.year, c.creator, inLog.has(c.id) && "in your log"].filter(Boolean).join(", ")))).join("")}${card("", "None of these", "Leave it out")}</div></fieldset>`; }).join("")}</div>
   <div class="df"><button class="btn ghost" value="cancel">Cancel</button><button type="button" class="btn" id="impAdd"${nothingToAdd(im) ? " disabled" : ""}>${addLabel(im)}</button></div></form>`);
 }
 function importPick(input){
@@ -1838,7 +1862,7 @@ function importPick(input){
 }
 const goalKey = g => [g["Year"], g["Goal Type"], g["Media Type"], g["Target"], g["Details"], g["Goal"]].join("|");
 
-/* Every row here is skipped if it's already saved, so nothing in the log is changed and a stopped import can simply be run again. */
+/* Every row here is skipped if it's already saved, so no row in the log is replaced and a stopped import can simply be run again. */
 async function saveNew(table, rows, conflict){
   for (const some of chunks(rows, 200)) {
     const {error} = await SB.from(table).upsert(some, {onConflict: conflict, ignoreDuplicates: true, defaultToNull: false});
@@ -1860,8 +1884,21 @@ async function importTitles(use){
   }
   fresh.forEach((x, i) => { x.use.id = rows[i].source_id ? ids.get(sourceKey(rows[i])) : rows[i].id; });
 }
+/* A title already in the log gets only the parts that are still blank, even if it was changed on another device in the meantime. */
+async function importFill(fill){
+  for (const some of chunks(fill.filter(x => !x.filled), 10)) await Promise.all(some.map(async x => {
+    const {id, fields} = x.gets, names = Object.keys(fields);
+    if (names.length) {
+      const {data, error} = await names.reduce((q, k) => q.is(k, null), SB.from("entries").update(fields).eq("id", id)).select("id");
+      if (error) throw error;
+      if (!data.length) return;
+    }
+    x.filled = true;
+  }));
+  await saveNew("replays", fill.filter(x => x.filled).flatMap(x => x.gets.runs), "entry_id,run_no");
+}
 async function importAdd(btn){
-  const im = IM, use = im.items.filter(x => x.use), by = {profile_id: DB.prof.id, import_id: im.id};
+  const im = IM, use = im.items.filter(x => x.use), fill = im.items.filter(x => x.gets), by = {profile_id: DB.prof.id, import_id: im.id};
   im.at = im.at || new Date().toISOString();
   btn.disabled = true; btn.textContent = "Adding…"; dlg.querySelectorAll("[data-item]").forEach(x => { x.disabled = true; });
   try {
@@ -1876,17 +1913,23 @@ async function importAdd(btn){
     await saveNew("replays", mine.flatMap(x => (x.runs || []).map(r => ({...r, entry_id: x.id}))), "entry_id,run_no");
     await saveNew("entry_private", mine.filter(x => x.price != null).map(x => ({entry_id: x.id, target_price: x.price})), "entry_id");
     await saveNew("goals", im.goals.map(g => ({...g, id: g.id = g.id || rid("g-", 6), ...by})), "id");
-    im.done = mine.length || !im.goals.length ? plural(mine.length, im.noun) : plural(im.goals.length, "goal");
+    await importFill(fill);
+    const filled = fill.filter(x => x.filled), parts = gapParts(filled);
+    im.added = mine.length;
+    im.done = mine.length ? `${plural(mine.length, im.noun)} added${filled.length ? `, ${filled.length} updated` : ""}` : parts.length === 1 ? `${parts[0]} added`
+      : filled.length ? `${plural(filled.length, im.noun)} updated` : im.goals.length ? `${plural(im.goals.length, "goal")} added` : `0 ${im.noun}s added`;
     await saved();
-    if (IM === im) importDone(im); else toast(`${im.done} added.`, () => undoImport(im));
+    if (IM === im) importDone(im); else toast(`${im.done}.`, () => undoImport(im));
   } catch (err) {
     toast("The import stopped partway: " + errText(err));
     if (IM === im) { btn.disabled = false; btn.textContent = "Carry on"; }
   }
 }
 function importDone(im){
-  openDlg(`<form method="dialog">${dlgHead(im.done + " added")}
-  <div class="db"><p style="margin:0">Scores and dates came with them wherever your file had them.</p>
+  const filled = im.items.filter(x => x.filled), one = filled.length === 1;
+  openDlg(`<form method="dialog">${dlgHead(im.done)}
+  <div class="db">${filled.length ? `<p style="margin:0">${plural(filled.length, im.noun)} already in your log got what ${one ? "it was" : "they were"} missing: ${andList(gapParts(filled))}. Nothing else about ${one ? "it" : "them"} changed.</p>` : ""}
+   ${im.added || !filled.length ? `<p style="margin:0">Scores and dates came with ${filled.length ? "the new ones" : "them"} wherever your file had them.</p>` : ""}
    <p class="empty-note" style="margin:0">Changed your mind? Undo removes only what this import added.</p></div>
   <div class="df"><button type="button" class="btn ghost" id="impUndo">Undo import</button><button class="btn" value="cancel">Done</button></div></form>`);
 }
@@ -1894,6 +1937,13 @@ async function undoImport(im, btn){
   if (btn) { btn.disabled = true; btn.textContent = "Undoing…"; }
   try {
     for (const table of ["entries", "goals"]) { const {error} = await SB.from(table).delete().eq("profile_id", DB.prof.id).eq("import_id", im.id); if (error) throw error; }
+    const filled = im.items.filter(x => x.filled);
+    for (const some of chunks(filled.flatMap(x => x.gets.runs.map(r => r.id)), 100)) { const {error} = await SB.from("replays").delete().in("id", some); if (error) throw error; }
+    for (const some of chunks(filled.filter(x => Object.keys(x.gets.fields).length), 10)) await Promise.all(some.map(async x => {
+      const {error} = await SB.from("entries").update(Object.fromEntries(Object.keys(x.gets.fields).map(k => [k, null]))).eq("id", x.gets.id);
+      if (error) throw error;
+      x.filled = false;
+    }));
     await saved(); closeDlg(); toast("Import undone.");
   } catch (err) { toast(errText(err)); if (btn) { btn.disabled = false; btn.textContent = "Undo import"; } }
 }
