@@ -4,6 +4,7 @@ window.LNMove = (() => {
   const still = matchMedia("(prefers-reduced-motion: reduce)"), EASE = "cubic-bezier(.3,.9,.3,1)", main = document.getElementById("main");
   const on = () => !still.matches && document.visibilityState === "visible";
   const play = (el, frames, opts) => el.animate(frames, {easing: EASE, fill: "backwards", ...opts});
+  const shows = x => x.checkVisibility ? x.checkVisibility() : x.getClientRects().length > 0;   // Safari has checkVisibility since 17.4
   const ended = (x, fn) => x.finished.then(fn, () => {});
 
   /* ----- covers ----- */
@@ -11,7 +12,7 @@ window.LNMove = (() => {
   const picture = box => box.querySelector("img");
   /* Where a cover is right now and the picture it shows. Nothing when it isn't on the screen. */
   function spot(box){
-    if (!on() || !box || !box.checkVisibility()) return null;
+    if (!on() || !box || !shows(box)) return null;
     const r = box.getBoundingClientRect(), pic = picture(box);
     return inside(r) ? {x: r.left, y: r.top, w: r.width, src: pic && pic.complete && pic.naturalWidth ? pic.currentSrc : ""} : null;
   }
@@ -19,16 +20,16 @@ window.LNMove = (() => {
   function coverOf(id, near){
     const key = CSS.escape(id), all = [...main.querySelectorAll(`[data-open="${key}"],tr[data-row="${key}"]`)];
     if (near && near.isConnected) all.unshift(near, near.closest("article,li") || near);
-    return all.map(x => x.querySelector(".pp,.th")).find(x => x && x.checkVisibility() && inside(x.getBoundingClientRect())) || null;
+    return all.map(x => x.querySelector(".pp,.th")).find(x => x && shows(x) && inside(x.getBoundingClientRect())) || null;
   }
-  const openCover = box => [...box.querySelectorAll(".dposter>.pp,.ph-head>.pp")].find(x => x.checkVisibility()) || null;
+  const openCover = box => [...box.querySelectorAll(".dposter>.pp,.ph-head>.pp")].find(x => shows(x)) || null;
   const lift = page => { const pic = page && openCover(page); if (pic) pic.style.visibility = "hidden"; };   // its cover is on the way already
   let flights = [];
   const land = () => { flights.splice(0).forEach(f => f()); };
   /* A copy of the cover travels from where it was to where it is now. Both real covers keep still, so nothing else on the page shifts. */
   const LOOKS = ["background", "border", "borderRadius", "boxShadow", "color", "font", "padding", "overflow", "inset", "position", "display", "objectFit"];
   function fly(from, box, ms){
-    if (!from || !box || !box.checkVisibility()) return;
+    if (!from || !box || !shows(box)) return;
     const to = box.getBoundingClientRect(); if (!to.width) return;
     const shade = getComputedStyle(box).boxShadow, copy = box.cloneNode(true), real = [box, ...box.querySelectorAll("*")];
     [copy, ...copy.querySelectorAll("*")].forEach((c, i) => { const s = getComputedStyle(real[i]); LOOKS.forEach(k => { c.style[k] = s[k]; }); });
@@ -66,7 +67,7 @@ window.LNMove = (() => {
 
   /* ----- a title between Up next and the desk ----- */
   const THINGS = ".deskone,.going>li,.ph-lead,.ph-going,.queue>li,.ph-next>.pc";
-  const things = home => new Map([...home.querySelectorAll(THINGS)].filter(x => x.checkVisibility()).map(x => {
+  const things = home => new Map([...home.querySelectorAll(THINGS)].filter(x => shows(x)).map(x => {
     const b = x.matches("[data-open]") ? x : x.querySelector("[data-open]");
     return [b && b.dataset.open, x];
   }));
