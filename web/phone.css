@@ -207,6 +207,7 @@
  .seg button[aria-pressed=false]{border-color:#AEB8C6;background:var(--white)}
  [data-seg=media]{gap:5px}
  [data-seg=media] button{font-size:14px;padding:0}
+ .f textarea.grow{max-height:134px}   /* four lines, so a long note doesn't push the progress off the screen */
  .fin{border:0;background:none;padding:0}
  .fin h4{font-size:19px}
  .score10{grid-template-columns:repeat(5,minmax(0,1fr))}

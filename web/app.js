@@ -928,6 +928,8 @@ function render(){
 const dlg = $("dlg");
 const openDlg = h => { ["role", "aria-labelledby", "aria-describedby"].forEach(a => dlg.removeAttribute(a)); dlg.classList.remove("tall"); dlg.innerHTML = h; if (!dlg.open) { dlg.classList.remove("pulled"); dlg.showModal(); routeDlg(); } };
 /* The less-used fields of a long form start folded away: on every screen in Log It, and only on a phone when updating a title. */
+/* Notes sit right below the status in both forms, never folded away, so a note is quick to add. */
+const notesField = (id, val) => `<label class="f">Your notes<textarea class="grow" id="${id}" rows="2">${esc(val)}</textarea></label>`;
 const more = (what, inner, always) => `<details class="more${always ? " always" : ""}" ${always || phone.matches ? "" : "open"}><summary>${esc(what)}</summary><div class="more-in">${inner}</div></details>`;
 const closeDlg = () => { if (dlg.open) dlg.close(); };
 /* The Log It and What’s next windows pull out of their buttons like an index card, and tuck back in when they close. */
@@ -1215,6 +1217,7 @@ function addDialog(prefill){
     </div>
    </div>
    <div><p class="lab">Status</p><div id="stWrap">${statusSeg(media, "Planned")}</div></div>
+   ${notesField("a-notes", "")}
    <div id="doneExtra" hidden>
     <p class="empty-note" style="margin:0 0 8px">Already done? Add what you remember. Every field here is optional.</p>
     <div id="finWrap">${whenField("af", "", "unknown")}</div>
@@ -1223,9 +1226,8 @@ function addDialog(prefill){
     <div style="margin-top:12px"><p class="lab">Do you recommend it?</p>${seg("arec", [["Recommended","Recommended"],["Not Recommended","Not recommended"]], "")}</div>
     <label class="f" style="margin-top:12px">Your review<textarea id="a-review"></textarea></label>
    </div>
-   ${more("Format, store, tags and notes", `<div id="own">${ownershipFields({}, media, "Planned")}</div>
-   ${tagsField([], media)}
-   <label class="f">Your notes<textarea id="a-notes"></textarea></label>`, true)}
+   ${more("Format, store and tags", `<div id="own">${ownershipFields({}, media, "Planned")}</div>
+   ${tagsField([], media)}`, true)}
    <details id="titleMore"><summary>Title details (filled in when you pick a match)</summary><div class="row2" style="margin-top:10px">
     <label class="f">Creator<input id="a-creator"></label><label class="f">Year<input id="a-year" inputmode="numeric"></label>
     <label class="f">Release date<input id="a-release" placeholder="YYYY-MM-DD or TBA"></label><label class="f">Genres<input id="a-genres" placeholder="RPG, Adventure"></label>
@@ -1401,6 +1403,7 @@ function editDialog(e, finishing){
   openDlg(`<form method="dialog"${finishing ? ' class="justfin"' : ""}>${finishing ? dlgHead(esc(t["Title"])) : dlgHead("Update: " + esc(t["Title"]), "Progress, status and details")}
   <div class="db">
    <div><p class="lab">Status</p>${statusSeg(media, finishing ? "Finished" : e["Status"])}</div>
+   ${notesField("d-notes", e["Notes"])}
    ${was ? "" : `<section class="fin" id="dfWrap" aria-labelledby="finHead" hidden>
     <div><h4 id="finHead">Finished! How was it?</h4><p class="empty-note" style="margin:4px 0 0">All optional. Leave it blank to rate it later.</p></div>
     ${scoreField(e["Rating"])}
@@ -1415,9 +1418,8 @@ function editDialog(e, finishing){
    </div>
    ${game ? `<p class="empty-note" id="d-hours" style="margin:-6px 0 0" hidden>${t["Hours (Main)"] ? `The main story takes about ${esc(t["Hours (Main)"])} hours. ` : ""}Set the status to Finished when you’re done.</p>` : ""}
    ${was ? `<div id="dfWrap">${when}</div>` : ""}
-   ${more("Start date, format, store, tags and notes", `${ownershipFields(e, media, e["Status"])}
+   ${more("Start date, format, store and tags", `${ownershipFields(e, media, e["Status"])}
    ${tagsField(list(e["Tags"]), media)}
-   <label class="f">Your notes<textarea id="d-notes">${esc(e["Notes"])}</textarea></label>
    ${media === "Video Game" ? `<label class="f">DLC &amp; expansions<input id="d-dlc" value="${esc(e["DLC & Expansions"])}" placeholder="e.g. Shadow of the Erdtree: finished"></label>` : ""}`)}
   </div>
   <div class="df"><button class="btn ghost" value="cancel">Cancel</button><button type="button" class="btn" id="saveEdit" data-id="${esc(e["Entry ID"])}" data-end="${esc(end ?? "")}">Save</button></div></form>`);
