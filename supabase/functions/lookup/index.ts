@@ -1,15 +1,15 @@
 // lookup: finds titles for the Log It window, or matches a batch of titles for an import.
 //   {search, media}    -> {titles}, up to 8 that match what's typed so far, best match first: see suggest.ts
-//   {sourceId, media}  -> {found, existingId}, everything about the movie or game that was picked
+//   {sourceId, media}  -> {found, existingId}, everything about the movie, show or game that was picked
 //   {query, media}     -> {found, existingId} for the best match. Only for pages opened before the drop-down came in.
 //   {items, media}     -> {results}, one for each item: see batch.ts. Not for guests, who can't add titles to the catalog.
 // A title that's already in the shared catalog carries its id, so the website links to it instead of adding a copy.
-// Movies come from TMDB, games from IGDB, anime and manga from AniList, books from Open Library.
+// Movies and TV shows come from TMDB, games from IGDB, anime and manga from AniList, books from Open Library.
 // Signed-in users only (the function checks the Supabase sign-in token).
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { matchBatch } from "./batch.ts";
-import { Busy, type Found, gameById, movieById } from "./sources.ts";
+import { Busy, type Found, gameById, movieById, showById } from "./sources.ts";
 import { suggest } from "./suggest.ts";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
@@ -67,6 +67,7 @@ Deno.serve(async (req) => {
       id = found?.sourceId ?? "";
     }
     if (/^\d+$/.test(id) && media === "Movie") found = await movieById(Number(id));
+    if (/^\d+$/.test(id) && media === "TV Series") found = await showById(Number(id));
     if (/^\d+$/.test(id) && media === "Video Game") found = await gameById(Number(id));
     if (!found) return json({ found: null });
     return json({ found, existingId: (await catalogIds(media, [found])).get(found.sourceId) ?? null });

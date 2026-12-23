@@ -1,6 +1,6 @@
 // The titles offered while someone types in the Log It window, best match first.
 // Each source is searched its own way, then the same two questions decide the order: how well does the name fit, and how well known is it?
-import { ani, ANI_FIELDS, aniTitle, type AniType, BOOK_FIELDS, bookTitle, type Found, gameSearch, gameTitle, movieSearch, movieTitle, openLibrary } from "./sources.ts";
+import { ani, ANI_FIELDS, aniTitle, type AniType, BOOK_FIELDS, bookTitle, type Found, gameSearch, gameTitle, movieSearch, movieTitle, openLibrary, showSearch, showTitle } from "./sources.ts";
 
 /* thumb: a small cover for the list. kind: what sets it apart from others with the same name, such as "Remake". */
 export type Suggestion = Found & { thumb: string | null; kind: string };
@@ -40,6 +40,13 @@ async function movies(q: string): Promise<Suggestion[]> {
     title: { ...movieTitle(m), thumb: m.poster_path ? "https://image.tmdb.org/t/p/w154" + m.poster_path : null, kind: "" },
     names: [m.title, m.original_title].filter(Boolean), fame: m.vote_count ?? 0,
   })), true);   // TMDB also finds films by their names in other languages, which it doesn't list
+}
+
+async function shows(q: string): Promise<Suggestion[]> {
+  return rank(q, (await showSearch(q)).map((s) => ({
+    title: { ...showTitle(s), thumb: s.poster_path ? "https://image.tmdb.org/t/p/w154" + s.poster_path : null, kind: "" },
+    names: [s.name, s.original_name].filter(Boolean), fame: s.vote_count ?? 0,
+  })), true);
 }
 
 const NOT_GAMES = new Set([5, 12, 13, 14]);   // mods, forks, packs and updates
@@ -87,6 +94,6 @@ function bookHit(d: any, q: string): Hit {
 }
 
 export function suggest(q: string, media: string): Promise<Suggestion[]> {
-  return media === "Movie" ? movies(q) : media === "Video Game" ? games(q) : media === "Book" ? books(q)
+  return media === "Movie" ? movies(q) : media === "TV Series" ? shows(q) : media === "Video Game" ? games(q) : media === "Book" ? books(q)
     : media === "Anime" ? anime(q, "ANIME") : media === "Manga" ? anime(q, "MANGA") : Promise.resolve([]);
 }
