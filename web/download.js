@@ -26,7 +26,7 @@ window.LNDownload = (() => {
   const without = (row, ...keys) => Object.fromEntries(Object.entries(row).filter(([k]) => !keys.includes(k)));
   /* version: raise it when the shape changes, so a later import knows what it is reading. */
   const backup = d => JSON.stringify({app: "Log Notes", version: 1, exported_at: new Date().toISOString(),
-    profile: {username: d.profile.username, bio: d.profile.bio, is_public: d.profile.is_public, since: d.profile.since},
+    profile: {username: d.profile.username, bio: d.profile.bio, is_public: d.profile.is_public, since: d.profile.since, favorites: d.profile.favorites, page_style: d.profile.page_style},
     entries: d.entries.map(e => ({...without(e, "profile_id", "titles", "entry_private"), target_price: target(e), title: without(e.titles, "created_by", "cover_drive_file_id")})),
     replays: d.replays, goals: d.goals.map(g => without(g, "profile_id"))}, null, 2);
 

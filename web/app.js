@@ -242,6 +242,8 @@ async function saveMember(fields){
   if (!DB.prof) throw {code:"tool_error", message:"Start your log to save this."};
   const row = {};
   if ("Bio" in fields) row.bio = fields["Bio"] || null;
+  if ("Favorites" in fields) row.favorites = fields["Favorites"];
+  if ("Page Style" in fields) row.page_style = fields["Page Style"];
   if ("Public" in fields) row.is_public = !!fields["Public"];
   if ("Notes Public" in fields) row.notes_public = !!fields["Notes Public"];
   const {data, error} = await SB.from("profiles").update(row).eq("id", DB.prof.id).select("id");
@@ -362,7 +364,13 @@ function mediaCount(list){
 const dateOnly = s => /^\d{4}-\d\d-\d\d/.test(s || "") ? String(s).slice(0, 10) : "";
 const shortDate = s => { const d = dateOnly(s); if (!d) return ""; const [y, m, dd] = d.split("-").map(Number); return new Date(y, m - 1, dd).toLocaleDateString(undefined, {month:"short", day:"numeric"}); };
 const coverBox = (t, extra = "", wide) => `<span class="pp">${extra}<span class="pic" data-pic-of="${esc(t["Title ID"])}">${picHTML(t, wide)}</span></span>`;
-const hl = (pct, color) => pct == null ? "" : `<span class="hl" aria-hidden="true"><i style="width:${pct}%;background:${color || "var(--primary)"}"></i></span>`;
+/* On Home and in the Library, a ribbon on the cover is as long as the progress. Without a known total there's no telling how long
+   it should be, so then there is none. */
+const ribbonAt = (e, t) => { const p = progressPct({...e, "Progress": e["Progress"] ?? 0}, t); return p == null ? null : p / 100; };
+function ribbonCover(e, extra){
+  const t = titleOf(e), st = e["Status"], p = st === "In Progress" || st === "On Hold" ? ribbonAt(e, t) : null;
+  return `<span class="cv">${coverBox(t, extra)}${p == null ? "" : `<span class="rib${st === "On Hold" ? " hold" : ""}" data-rib="${esc(e["Entry ID"])}" style="--p:${p}" aria-hidden="true"><i></i></span>`}</span>`;
+}
 const setCtx = arr => { S.ctx = arr.map(e => e["Entry ID"]); };
 const byId = id => S.entries.find(e => e["Entry ID"] === id);
 const thisYear = () => String(new Date().getFullYear());
@@ -371,7 +379,8 @@ const finishedIn = (e, yr) => e["Status"] === "Finished" && String(e["Finished"]
 /* ---------- header ---------- */
 function renderHeader(){
   const mem = S.set ? S.set.members : [];
-  const pb = $("pBtn"); pb.querySelector("span").textContent = (S.me || "?").trim().charAt(0).toUpperCase() || "?";
+  const pb = $("pBtn"), ps = pageStyle(DB.prof && DB.prof.page_style, S.me);
+  pb.querySelector("span").textContent = ps.initials; pb.className = "pbtn " + stampClass(ps);
   pb.setAttribute("aria-label", S.me ? "Your profile" : S.canWrite === false ? "About this page" : "Start your log"); pb.title = pb.getAttribute("aria-label");
   if (S.view === "profile" && S.me) pb.setAttribute("aria-current", "page"); else pb.removeAttribute("aria-current");
   $("addBtn").hidden = !canEdit();
@@ -401,13 +410,24 @@ function logEvents(all){
   });
   return ev.filter(x => sinceImport(x.e, x.k === 0 ? "" : x.d)).sort((a, b) => b.d.localeCompare(a.d) || b.k - a.k);
 }
+/* Rare notes in the margin of the log, by entry: the 10th, 25th, 50th, 75th and 100th title finished in a year, then every 50th, and the
+   year's first 10/10. Nothing counts days in a row. A finish with only a year counts first, as in "This year". */
+const isRound = n => [10, 25, 50, 75].includes(n) || (n >= 100 && n % 50 === 0);
+function milestones(){
+  const out = new Map(), count = {}, tens = new Set();
+  mineAll().filter(e => e["Status"] === "Finished" && /^\d{4}/.test(e["Finished"] || "")).sort((a, b) => a["Finished"].localeCompare(b["Finished"]) || a["Added"].localeCompare(b["Added"])).forEach(e => {
+    const y = e["Finished"].slice(0, 4), when = y === thisYear() ? "this year" : "in " + y, n = count[y] = (count[y] || 0) + 1, ten = e["Rating"] === 10 && !tens.has(y);
+    if (ten) tens.add(y);
+    if (isRound(n)) out.set(e["Entry ID"], `${n} finished ${when}!`); else if (ten) out.set(e["Entry ID"], `First 10/10 ${when}`);
+  });
+  return out;
+}
 /* On the desk: up to three titles show as covers, four or more as a list. Each has one button that adds a step and one that finishes it. */
 const DESK_COVERS = 3, DESK_ROWS = 6;
 const STEPS = {"%": [5, "+5%"], minutes: [10, "+10 minutes"], chapters: [1, "+1 chapter"], episodes: [1, "+1 episode"], pages: [10, "+10 pages"]};
 const stepOf = (e, t) => inHours(e, t) ? [1, "+1 hour"] : STEPS[t["Unit"] || S.set.units[t["Media Type"]]] || [1, "+1"];
 const deskSaid = e => { const p = progressText(e, titleOf(e)); return p === "—" ? "Just started" : p; };
 const deskLine = e => deskSaid(e) + (e["Started"] ? ", started " + shortDate(e["Started"]) : "");
-const deskBar = e => { const t = titleOf(e); return `<span data-bar="${esc(e["Entry ID"])}">${hl(progressPct(e, t), mcol(t["Media Type"]))}</span>`; };
 const deskText = (e, kind) => `<span data-said="${esc(e["Entry ID"])}" data-kind="${kind}">${esc(kind === "line" ? deskLine(e) : deskSaid(e))}</span>`;
 function quickButtons(e){
   if (!canEdit()) return "";
@@ -415,20 +435,20 @@ function quickButtons(e){
   return `<div class="quick"><button class="btn act" data-step="${id}" aria-label="${step}, ${name}">${step}</button>${outNow(t) ? `<button class="btn" data-catchup="${id}" aria-label="Caught up, ${name}">Caught up</button>` : `<button class="btn" data-finish="${id}" aria-label="Finish, ${name}">Finish</button>`}</div>`;
 }
 function deskHTML(desk){
-  const cover = e => coverBox(titleOf(e)), id = e => esc(e["Entry ID"]), name = e => esc(titleOf(e)["Title"]);
-  if (desk.length > DESK_COVERS) return `<ul class="going" data-row-key="desk">${desk.slice(0, DESK_ROWS).map(e => `<li><button class="pc" data-open="${id(e)}" aria-label="Open ${name(e)}">${cover(e)}</button>
-    <div class="gt"><button data-open="${id(e)}">${name(e)}</button><span class="m">${deskText(e, "line")}</span>${deskBar(e)}</div>${quickButtons(e)}</li>`).join("")}</ul>${desk.length > DESK_ROWS ? `<button class="lnk" data-see="In Progress">See all ${desk.length} in progress</button>` : ""}`;
+  const id = e => esc(e["Entry ID"]), name = e => esc(titleOf(e)["Title"]);
+  if (desk.length > DESK_COVERS) return `<ul class="going" data-row-key="desk">${desk.slice(0, DESK_ROWS).map(e => `<li><button class="pc" data-open="${id(e)}" aria-label="Open ${name(e)}">${ribbonCover(e)}</button>
+    <div class="gt"><button data-open="${id(e)}">${name(e)}</button><span class="m">${deskText(e, "line")}</span></div>${quickButtons(e)}</li>`).join("")}</ul>${desk.length > DESK_ROWS ? `<button class="lnk" data-see="In Progress">See all ${desk.length} in progress</button>` : ""}`;
   /* a phone shows the newest one large and the others as short rows */
   const [e, ...rest] = desk;
-  return `<div class="ph-only ph-desk" data-row-key="desk"><div class="ph-lead"><button class="pc" data-open="${id(e)}" aria-label="Open ${name(e)}">${cover(e)}</button>
-    <div><h3>${name(e)}</h3>${e["Started"] ? `<p>Started ${esc(shortDate(e["Started"]))}</p>` : ""}${deskBar(e)}<p class="type">${deskText(e, "said")}</p></div>${quickButtons(e)}</div>
-   ${rest.map(x => `<div class="ph-going"><button class="ph-row" data-open="${id(x)}">${cover(x)}<span><span class="ln"><b>${name(x)}</b>${deskText(x, "said")}</span>${deskBar(x)}</span></button>${quickButtons(x)}</div>`).join("")}</div>
-   <div class="desk" data-row-key="desk">${desk.map(x => `<div class="deskone"><button class="pc" data-open="${id(x)}">${cover(x)}<span class="t">${name(x)}</span>${deskBar(x)}<span class="m">${deskText(x, "line")}</span></button>${quickButtons(x)}</div>`).join("")}</div>`;
+  return `<div class="ph-only ph-desk" data-row-key="desk"><div class="ph-lead"><button class="pc" data-open="${id(e)}" aria-label="Open ${name(e)}">${ribbonCover(e)}</button>
+    <div><h3>${name(e)}</h3>${e["Started"] ? `<p>Started ${esc(shortDate(e["Started"]))}</p>` : ""}<p class="type">${deskText(e, "said")}</p></div>${quickButtons(e)}</div>
+   ${rest.map(x => `<div class="ph-going"><button class="ph-row" data-open="${id(x)}">${ribbonCover(x)}<span><span class="ln"><b>${name(x)}</b>${deskText(x, "said")}</span></span></button>${quickButtons(x)}</div>`).join("")}</div>
+   <div class="desk" data-row-key="desk">${desk.map(x => `<div class="deskone"><button class="pc" data-open="${id(x)}">${ribbonCover(x)}<span class="t">${name(x)}</span><span class="m">${deskText(x, "line")}</span></button>${quickButtons(x)}</div>`).join("")}</div>`;
 }
-/* Redraws one title's numbers in place, so the bar slides and the button keeps its focus. */
+/* Redraws one title's numbers in place, so the ribbon slides and the button keeps its focus. */
 function paintDesk(e){
-  const t = titleOf(e), pct = progressPct(e, t), of = k => document.querySelectorAll(`#v-home [data-${k}="${CSS.escape(e["Entry ID"])}"]`);
-  of("bar").forEach(b => { const i = b.querySelector("i"); if (i && pct != null) i.style.width = pct + "%"; else b.innerHTML = hl(pct, mcol(t["Media Type"])); });
+  const at = ribbonAt(e, titleOf(e)), of = k => document.querySelectorAll(`#v-home [data-${k}="${CSS.escape(e["Entry ID"])}"]`);
+  if (at != null) of("rib").forEach(x => x.style.setProperty("--p", at));
   of("said").forEach(x => { x.textContent = x.dataset.kind === "line" ? deskLine(e) : deskSaid(e); });
 }
 /* Quick taps show at once and save one after another. Reloading the log (refresh) keeps the numbers still waiting to save.
@@ -465,9 +485,9 @@ function catchUp(e, to){
 /* Nothing in progress. Up next is only suggested when there's something in it. */
 function emptyDesk(queued){
   if (!canEdit() || !S.loaded) return `<p class="empty">Nothing in progress.</p>`;
-  if (queued) return `<p class="empty">Nothing in progress. Pick something from Up next.</p>`;
+  if (queued) return `<p class="empty">The desk is clear. Pick something from Up next.</p>`;
   const brandNew = !mineAll().length;
-  return `<p class="empty">${brandNew ? "Start with something you’re playing, watching or reading." : "Nothing in progress. Log something you’re playing, watching or reading."}</p>
+  return `<p class="empty">${brandNew ? "Start with something you’re playing, watching or reading." : "The desk is clear. Log something you’re playing, watching or reading."}</p>
    <div class="firsts"><button class="btn act" data-add>Log It</button>${brandNew && !S.guest ? `<button class="btn" data-import>Import a log</button>` : ""}</div>`;
 }
 function renderHome(){
@@ -481,6 +501,7 @@ function renderHome(){
   let rows = ev.filter(x => x.d >= weekAgo), logTitle = "This week in the log";
   if (rows.length < 3) { rows = ev.slice(0, 8); logTitle = "Latest in the log"; }
   rows = rows.slice(0, 10);
+  const marks = milestones(), markOf = x => x.k === 2 && marks.get(x.e["Entry ID"]) || "";
   const goal = (S.goals || []).find(g => g["Member"] === S.viewing && String(g["Year"]) === yr && g["Goal Type"] === "Finish Count" && (medium() === "All" || g["Media Type"] === medium() || !g["Media Type"] || g["Media Type"] === "All"));
   const target = goal ? num(goal["Target"]) : null;
   const summary = !all.length ? (S.loaded ? (canEdit() ? "Nothing logged yet. Click Log It to add your first game, movie, TV show, book, manga or anime." : "Nothing logged here yet.") : "Reading your log…")
@@ -494,7 +515,7 @@ function renderHome(){
    ${desk.length ? deskHTML(desk) : emptyDesk(next.length)}
   </div>
   <div class="log"><h2>${logTitle}</h2>
-   ${rows.length ? `<div class="logrows">${rows.map(x => { const t = titleOf(x.e); return `<div class="d">${esc(shortDate(x.d))}</div><div class="e">${esc(x.text)} <button data-open="${esc(x.e["Entry ID"])}">${esc(t["Title"])}</button>${x.score != null ? " " + stamp(x.score) : ""}${x.quote ? ` <span class="q">“${esc(x.quote.length > 60 ? x.quote.slice(0, 58).trim() + "…" : x.quote)}”</span>` : ""}</div>`; }).join("")}</div>` : `<p class="empty" style="padding-left:128px;line-height:44px;margin:0">Nothing logged yet.</p>`}
+   ${rows.length ? `<div class="logrows">${rows.map(x => { const t = titleOf(x.e), mark = markOf(x); return `<div class="d${mark ? " noted" : ""}">${esc(shortDate(x.d))}</div><div class="e${mark ? " noted" : ""}">${esc(x.text)} <button data-open="${esc(x.e["Entry ID"])}">${esc(t["Title"])}</button>${x.score != null ? " " + stamp(x.score) : ""}${x.quote ? ` <span class="q">“${esc(x.quote.length > 60 ? x.quote.slice(0, 58).trim() + "…" : x.quote)}”</span>` : ""}</div>${mark ? `<div class="mnote"><span>${esc(mark)}</span></div>` : ""}`; }).join("")}</div>` : `<p class="empty" style="padding-left:128px;line-height:44px;margin:0">Nothing logged yet.</p>`}
   </div></div>
   <aside class="home-side">
    <div><div class="next-h"><h2 class="sec">Up next</h2>${canEdit() ? `<button class="btn" id="nextBtn">What’s next?</button>` : ""}</div>
@@ -540,9 +561,9 @@ function renderLibrary(){
   const groups = GROUPS.filter(g => counts(g[0]) || S.filter === g[0]);   // the picked one stays, even when it empties
   const chips = !groups.length ? "" : [["All",[],"All"]].concat(groups).map(g => `<button class="chip" data-filter="${esc(g[0])}" aria-pressed="${S.filter === g[0]}">${esc(g[0] === "All" ? "All" : groupLabel(g, S.media))}${g[0] === "All" ? "" : `<span class="n">${counts(g[0])}</span>`}</button>`).join("");
   let body;
-  if (!rows.length) body = `<p class="empty">${S.loaded ? (S.q ? "No titles match that search." : all.length ? "No titles with this status yet." : "Nothing logged yet.") : "Reading your log…"}</p>`;
-  else if (S.mode === "grid" || phone.matches) body = `<div class="shelf">${rows.map(e => { const t = titleOf(e), pct = (e["Status"] === "In Progress" || e["Status"] === "On Hold") ? progressPct(e, t) : null;
-    return `<button class="pc" data-open="${esc(e["Entry ID"])}">${coverBox(t, `<span class="strip" style="background:${mcol(t["Media Type"])}"></span>`)}<span class="t">${esc(t["Title"])}</span><span class="by">${esc([t["Creator"], t["Year"]].filter(Boolean).join(", "))}</span>${hl(pct, mcol(t["Media Type"]))}<span class="st${pct == null ? "" : " going"}${seasonsOf(t).length ? " show" : ""}"><span>${esc(label(e["Status"], t["Media Type"]))}</span>${shelfMeta(e, t)}</span></button>`; }).join("")}</div>`;
+  if (!rows.length) body = `<p class="empty">${S.loaded ? (S.q ? "Flipped every page. No titles match that search." : all.length ? "No titles with this status yet." : canEdit() && !mineAll().length ? "First page, nothing on it. Log the last thing you loved." : "Nothing logged yet.") : "Reading your log…"}</p>`;
+  else if (S.mode === "grid" || phone.matches) body = `<div class="shelf">${rows.map(e => { const t = titleOf(e);
+    return `<button class="pc" data-open="${esc(e["Entry ID"])}">${ribbonCover(e, `<span class="strip" style="background:${mcol(t["Media Type"])}"></span>`)}<span class="t">${esc(t["Title"])}</span><span class="by">${esc([t["Creator"], t["Year"]].filter(Boolean).join(", "))}</span><span class="st${seasonsOf(t).length ? " show" : ""}"><span>${esc(label(e["Status"], t["Media Type"]))}</span>${shelfMeta(e, t)}</span></button>`; }).join("")}</div>`;
   else body = `<div class="scroll"><table class="ix"><thead><tr><th style="width:56px"><span hidden>Cover</span></th><th>Title</th><th>Status</th><th>Progress</th><th>Score</th><th>Length</th></tr></thead><tbody>${rows.map(e => { const t = titleOf(e), ns = newestScore(e);
     return `<tr data-row="${esc(e["Entry ID"])}" tabindex="0"><td><div class="th" data-thumb-of="${esc(t["Title ID"])}">${thumbHTML(t)}</div></td><td><div class="tt">${esc(t["Title"])}</div><div class="sub">${esc([mediaName(t["Media Type"]).replace(/s$/, ""), t["Creator"], t["Year"]].filter(Boolean).join(", "))}</div></td><td>${esc(label(e["Status"], t["Media Type"]))}${e["Status"] === "Finished" && e["Finished"] ? " " + esc(/^\d{4}$/.test(e["Finished"]) ? e["Finished"] : shortDate(e["Finished"])) : ""}</td><td>${esc(progressText(e, t))}</td><td>${ns ? stamp(ns.score) : '<span class="muted">none yet</span>'}</td><td>${esc(lengthText(t))}</td></tr>`; }).join("")}</tbody></table></div>`;
   $("v-library").innerHTML = `<div class="pad">
@@ -585,7 +606,7 @@ function renderReviews(){
    <div class="headrow"><div><h1 class="h1">Reviews</h1><p class="lede">${all.length ? `${plural(all.length, "review")}${all.some(e => e["Recommended"]) ? ", " + verdict : ""}. Newest first.` : "No reviews yet."}</p></div>
     ${canEdit() ? `<button class="btn act" id="writeBtn">Write a review</button>` : ""}</div>
    ${mediaRow()}${waiting.length && canEdit() ? `<div class="waiting"><b>Waiting for a review:</b>${waiting.slice(0, 6).map(e => `<button data-review="${esc(e["Entry ID"])}">${esc(titleOf(e)["Title"])}</button>`).join("")}</div>` : ""}
-   <div style="margin-top:26px">${all.length ? all.map(reviewHTML).join("") : `<p class="empty">${canEdit() ? "Finish something, or use Write a review, and it shows up here." : "Nothing reviewed here yet."}</p>`}</div></div>
+   <div style="margin-top:26px">${all.length ? all.map(reviewHTML).join("") : `<p class="empty">${canEdit() ? "No reviews yet. Finish something, or use Write a review." : "Nothing reviewed here yet."}</p>`}</div></div>
    <aside style="display:flex;flex-direction:column;gap:30px;padding-top:6px">
     <div><h2 style="font-size:18px">Average score</h2><p style="margin:2px 0 0;display:flex;align-items:baseline;gap:8px"><span class="type" style="font-weight:700;font-size:44px;color:var(--accent)">${avg}</span><span class="muted" style="font-size:15px">${scores.length ? "from " + plural(scores.length, "score") : ""}</span></p></div>
     <div><h2 style="font-size:18px;margin-bottom:12px">How you score</h2><div class="dist" role="img" aria-label="${dist.map((n, i) => n ? n + " scored " + (i + 1) : "").filter(Boolean).join(", ") || "No scores yet"}">${dist.map((n, i) => `<div><span class="bar"><i class="${n ? "on" : ""}" style="height:${n ? 8 + n / dmax * 56 : 4}px"></i></span><span>${i + 1}</span></div>`).join("")}</div></div>
@@ -893,37 +914,67 @@ function goalBrief(g){
 }
 const sinceText = (prof, all) => { const d = [prof["Since"], ...all.map(e => dateOnly(e["Added"]))].filter(Boolean).sort()[0]; return d ? "Keeping notes since " + new Date(d + "T12:00").toLocaleDateString(undefined, {month:"long", year:"numeric"}) + "." : "No notes yet."; };
 const NOTES_SHOWN = 5;   // on the profile, until "Show all" is chosen
+/* ----- the look of a profile and its public page. The first choice of each is the standard one ----- */
+const PAGE = {
+  tape: [["match", "Match the medium"], ["coral", "Coral"], ["gold", "Gold"], ["mint", "Mint"], ["kraft", "Kraft"]],
+  paper: [["ruled", "Lined"], ["grid", "Grid"], ["dots", "Dots"], ["plain", "Plain"]],
+  ink: [["violet", "Violet"], ["blue", "Blue"], ["green", "Green"], ["red", "Red"]],
+  shape: [["round", "Round"], ["square", "Square"]]
+};
+const TAPES = {coral: "rgba(222,143,132,.86)", gold: "rgba(217,178,95,.86)", mint: "rgba(140,199,160,.86)", kraft: "rgba(190,159,119,.88)"};
+const twoLetters = x => [...String(x || "").trim()].slice(0, 2).join("").toUpperCase();
+/* What's saved, with the standard choice for anything missing or unknown. */
+function pageStyle(saved, name){
+  const x = saved && typeof saved === "object" ? saved : {}, out = {initials: twoLetters(x.initials) || twoLetters(String(name || "?").trim().charAt(0)) || "?"};
+  for (const k in PAGE) out[k] = (PAGE[k].find(([v]) => v === x[k]) || PAGE[k][0])[0];
+  return out;
+}
+const stampClass = st => `ink-${st.ink}${st.shape === "square" ? " sq" : ""}${st.initials.length > 1 ? " two" : ""}`;
+const monoHTML = st => `<div class="mono ${stampClass(st)}" aria-hidden="true"><span>${esc(st.initials)}</span></div>`;
+/* ----- favorites: up to four covers someone picks for the top of their profile, kept there as title ids, in order ----- */
+const FAVS = 4;
+/* Covers taped to the page, each a little crooked. */
+const taped = (t, i, st) => `<span class="tilt" style="transform:rotate(${[-2, 1.5, -1, 2][i]}deg)">${t ? coverBox(t) : `<span class="pp"></span>`}<i class="tape" aria-hidden="true" style="background:${TAPES[st.tape] || (t && TAPE[t["Media Type"]]) || "rgba(207,213,222,.9)"};transform:rotate(${[-6, 5, -4, 6][i]}deg)"></i></span>`;
+/* A title that has left the log leaves the favorites too. */
+const favEntries = ids => (ids || []).map(id => mineAll().find(e => e["Title ID"] === id)).filter(Boolean).slice(0, FAVS);
+function favsHTML(favs, st){
+  return `<section class="favs" aria-labelledby="favsH"><div class="phd"><h2 id="favsH"><span class="hi">Favorites</span></h2><button class="lnk" id="editFavs"><span class="hi">Change favorites</span></button></div>
+   <div class="favrow" data-row-key="favs">${favs.map((e, i) => `<button class="pc" data-open="${esc(e["Entry ID"])}">${taped(titleOf(e), i, st)}<span class="t"><span class="hi">${esc(titleOf(e)["Title"])}</span></span></button>`).join("")}${Array.from({length: FAVS - favs.length}, (_, i) => `<button class="none" data-favspot="${favs.length + i}">Tape a favorite here</button>`).join("")}</div></section>`;
+}
+/* The highest score on each shelf. It shows on the profile until there are favorites, and it's where the first favorites are suggested from. */
+const scoreOf = e => { const x = newestScore(e); return x ? x.score : null; };
+const topRated = () => TOP_GROUPS.map(([name, kinds, col]) => ({name, col, best: mineAll().filter(e => kinds.includes(titleOf(e)["Media Type"]) && scoreOf(e) != null)
+  .sort((a, b) => scoreOf(b) - scoreOf(a) || String(b["Review Date"] || b["Finished"] || "").localeCompare(String(a["Review Date"] || a["Finished"] || "")))[0]}));
+function topsHTML(tops, who, me, st){
+  return `<div class="phd"><h2>Top rated</h2></div>
+    <p style="margin:4px 0 0;font-size:15px;color:var(--muted)">${me ? "Your" : esc(who) + "’s"} highest score on each shelf.</p>
+    <div class="tops" data-row-key="tops">${tops.map((x, i) => { const e = x.best, t = e && titleOf(e), m = t && t["Media Type"];
+      return `<div style="min-width:0"><p class="grp"><i style="background:${x.col}" aria-hidden="true"></i>${esc(x.name)}</p>${e ? `<button class="pc" data-open="${esc(e["Entry ID"])}">${taped(t, i, st)}<span class="t">${esc(t["Title"])}</span><span class="row"><span>${esc(MKEY[m] || m)}</span>${stamp(scoreOf(e))}</span></button>` : `<div class="none">Nothing rated yet</div>`}</div>`; }).join("")}</div>
+    ${me && mineAll().length ? `<div class="favask"><p>Pick up to four favorites to show here instead.</p><button class="btn" id="editFavs">Pick favorites</button></div>` : ""}`;
+}
 function renderProfile(){
   const who = S.viewing, all = mineAll(), me = who === S.me && canEdit();
-  const prof = (S.profiles || []).find(p => p["Member"] === who) || {};
+  const prof = (S.profiles || []).find(p => p["Member"] === who) || {}, st = pageStyle(DB.prof && DB.prof.page_style, who);
   const counts = MEDIA.filter(([k]) => k !== "All").map(([k, l]) => [k, l, all.filter(e => titleOf(e)["Media Type"] === k).length]);
-  const scoreOf = e => { const x = newestScore(e); return x ? x.score : null; };
-  const tops = TOP_GROUPS.map(([name, kinds, col]) => {
-    const best = all.filter(e => kinds.includes(titleOf(e)["Media Type"]) && scoreOf(e) != null)
-      .sort((a, b) => scoreOf(b) - scoreOf(a) || String(b["Review Date"] || b["Finished"] || "").localeCompare(String(a["Review Date"] || a["Finished"] || "")))[0];
-    return {name, col, best};
-  });
-  const rot = [-2, 1.5, -1];
+  const favs = favEntries(DB.prof && DB.prof.favorites), tops = favs.length ? [] : topRated();   // one or the other, so no cover shows twice
   const reviews = all.filter(e => e["Review"] || e["Rating"] != null);
   const notes = all.filter(e => e["Notes"]).sort((a, b) => String(b["Updated"] || "").localeCompare(String(a["Updated"] || ""))), few = S.allNotes ? notes : notes.slice(0, NOTES_SHOWN);
   const others = (S.set ? S.set.members : []).filter(m => m !== who);
-  setCtx(tops.filter(x => x.best).map(x => x.best));
+  setCtx(favs.length ? favs : tops.filter(x => x.best).map(x => x.best));
   $("v-profile").innerHTML = `<div class="prof">
-  <section class="plate" aria-label="Nameplate"><div class="plate-in">
-   <div class="mono" aria-hidden="true">${esc((who || "?").charAt(0).toUpperCase())}</div>
-   <div class="plate-tx"><p style="margin:0;font-size:15px;color:var(--muted)">This log belongs to</p>
-    <h1 class="h1" style="font-size:52px;margin:2px 0 0">${esc(who || "Nobody yet")}</h1>
-    <div class="ruled"><div>${esc(sinceText(prof, all))}</div>${prof["Bio"] ? `<div class="bio">${esc(prof["Bio"])}</div>` : me ? `<div style="font-style:italic">Add a line about what you play, watch and read.</div>` : ""}</div></div>
+  <section class="plate" aria-label="Nameplate"><div class="plate-in paper-${st.paper}">
+   ${monoHTML(st)}
+   <div class="plate-tx"><p style="margin:0;font-size:15px;color:var(--muted)"><span class="hi">This log belongs to</span></p>
+    <h1 class="h1" style="font-size:52px;margin:2px 0 0"><span class="hi">${esc(who || "Nobody yet")}</span></h1>
+    <div class="ruled"><div><span class="hi">${esc(sinceText(prof, all))}</span></div>${prof["Bio"] ? `<div class="bio"><span class="hi">${esc(prof["Bio"])}</span></div>` : me ? `<div style="font-style:italic"><span class="hi">Add a line about what you play, watch and read.</span></div>` : ""}</div></div>
    ${me ? `<div class="plate-act"><button class="btn ink" id="editProf">Edit profile</button><button class="btn" id="openSet">Settings</button><button class="btn" id="openShare">Share your log</button></div>` : !S.me && S.canWrite !== false && S.uid ? `<div class="plate-act"><button class="btn ink" id="joinBtn">Start your log</button></div>` : ""}
+   ${me && favs.length ? favsHTML(favs, st) : ""}
   </div></section>
   <section class="mcounts" aria-label="Titles by medium">${counts.map(([k, l, n]) => `<div class="${n ? "" : "zero"}" style="border-top-color:${mcol(k)}"><b>${n}</b><span>${esc(l)}</span></div>`).join("")}</section>
   <div class="pcols">
    <div class="pmain">
-    <div class="phd"><h2>Top rated</h2></div>
-    <p style="margin:4px 0 0;font-size:15px;color:var(--muted)">${me ? "Your" : esc(who) + "’s"} highest score on each shelf.</p>
-    <div class="tops" data-row-key="tops">${tops.map((x, i) => { const e = x.best, t = e && titleOf(e), m = t && t["Media Type"];
-      return `<div style="min-width:0"><p class="grp"><i style="background:${x.col}" aria-hidden="true"></i>${esc(x.name)}</p>${e ? `<button class="pc" data-open="${esc(e["Entry ID"])}"><span class="tilt" style="transform:rotate(${rot[i]}deg)">${coverBox(t)}<i class="tape" aria-hidden="true" style="background:${TAPE[m] || "rgba(207,213,222,.9)"};transform:rotate(${[-6, 5, -4][i]}deg)"></i></span><span class="t">${esc(t["Title"])}</span><span class="row"><span>${esc(MKEY[m] || m)}</span>${stamp(scoreOf(e))}</span></button>` : `<div class="none">Nothing rated yet</div>`}</div>`; }).join("")}</div>
-    <h2 style="font-size:24px;font-weight:700;margin:52px 0 0">${me ? "Your notes" : "Notes"}</h2>
+    ${favs.length ? "" : topsHTML(tops, who, me, st)}
+    <h2>${me ? "Your notes" : "Notes"}</h2>
     ${notes.length ? `<ul class="pnotes">${few.map(e => { const t = titleOf(e); return `<li><button class="pc" data-open="${esc(e["Entry ID"])}" aria-label="Open ${esc(t["Title"])}">${coverBox(t)}</button><div><h3><button data-open="${esc(e["Entry ID"])}">${esc(t["Title"])}</button></h3><p>${esc(e["Notes"])}</p></div></li>`; }).join("")}</ul>${few.length < notes.length ? `<button class="lnk" id="allNotes">Show all ${notes.length} notes</button>` : ""}` : `<p class="empty">No notes yet.${me ? " To add one, open a title and choose Update progress or Edit details." : ""}</p>`}
    </div>
    <aside class="pside">
@@ -1327,7 +1378,7 @@ async function postAnimation(o){
   const cTxt = stamps.length ? "" : label(o.status || "Planned", media);
   $("noteImg").innerHTML = `<span class="pp">${o.t ? `<span class="pic">${picHTML(t)}</span>` : `<span class="ph">${esc(b)}</span>`}</span>`;
   tape.style.background = TAPE[media] || "rgba(207,213,222,.9)";
-  done.textContent = o.kind === "reviewed" ? "Review saved" : o.kind === "finished" ? (o.score != null || o.rated ? "Finished and rated" : "Marked finished") : "Saved to your library";
+  done.textContent = o.kind === "reviewed" ? "Review saved." : o.kind === "finished" ? (o.score != null || o.rated ? "Stamped and scored." : "Marked finished.") : "Added to your log, in ink.";
   const stampEl = ([txt, ink, tint]) => `<span class="note-st" style="color:${ink};border-color:${ink};background:${tint}">${esc(txt)}</span>`;
   const els = [post, pg, cv, tape, C, done, car];
   els.forEach(n => n.getAnimations().forEach(x => x.cancel()));
@@ -1753,18 +1804,82 @@ async function saveSettings(btn){
   catch (err) { toast(errText(err)); btn.disabled = false; btn.textContent = "Save changes"; }
 }
 function profileDialog(){
-  const p = (S.profiles || []).find(x => x["Member"] === S.me) || {};
-  openDlg(`<form method="dialog">${dlgHead("Edit profile", "This shows under your name.")}
-  <div class="db"><label class="f">About you<textarea id="p-bio" maxlength="240" style="min-height:110px;font-family:var(--type)">${esc(p["Bio"] || "")}</textarea></label></div>
+  const p = (S.profiles || []).find(x => x["Member"] === S.me) || {}, st = pageStyle(DB.prof.page_style, S.me);
+  const pick = (k, title, sw) => `<fieldset class="vis"><legend>${title}</legend><div class="swt">${PAGE[k].map(([v, l]) => `<label><input type="radio" name="s-${k}" value="${v}"${st[k] === v ? " checked" : ""}>${sw(v)}${l}</label>`).join("")}</div></fieldset>`;
+  openDlg(`<form method="dialog">${dlgHead("Edit profile")}
+  <div class="db"><label class="f">About you<textarea id="p-bio" maxlength="240" placeholder="What you play, watch and read. It shows under your name." style="min-height:84px;font-family:var(--type)">${esc(p["Bio"] || "")}</textarea></label>
+   <div class="looks"><div id="lookPrev" aria-hidden="true"></div>
+    ${pick("tape", "Tape color", v => `<i class="tp" style="background:${TAPES[v] || "linear-gradient(90deg,#77A3D8 0 33%,#7964AE 33% 66%,#DE8F84 66%)"}"></i>`)}
+    ${pick("paper", "Paper style", v => `<i class="pa paper-${v}"></i>`)}
+    ${pick("ink", "Stamp color", v => `<i class="dot ink-${v}"></i>`)}
+    <div class="swt-row"><label class="f">Initials<input id="s-initials" maxlength="2" autocomplete="off" autocapitalize="characters" spellcheck="false" value="${esc(st.initials)}"></label>${pick("shape", "Stamp shape", v => `<i class="dot ${v === "square" ? "sq" : ""}"></i>`)}</div>
+    <button type="button" class="lnk under" id="resetLook">Go back to the standard look</button></div></div>
   <div class="df"><button class="btn ghost" value="cancel">Cancel</button><button type="button" class="btn" id="saveProf">Save profile</button></div></form>`);
+  drawLook();
 }
+/* The choices in the window. Only what differs from the standard look is kept. */
+function lookChoices(){
+  const out = {}, first = pageStyle({}, S.me).initials, ini = twoLetters(v("s-initials"));
+  for (const k in PAGE) { const x = dlg.querySelector(`input[name=s-${k}]:checked`); if (x && x.value !== PAGE[k][0][0]) out[k] = x.value; }
+  if (ini && ini !== first) out.initials = ini;
+  return out;
+}
+/* A small copy of the page that follows each choice. */
+function drawLook(){
+  const st = pageStyle(lookChoices(), S.me), some = [...favEntries(DB.prof.favorites), ...mineAll()].slice(0, 2).map(titleOf);
+  $("lookPrev").innerHTML = `<div class="plate-in paper-${st.paper}">${monoHTML(st)}<b class="hi">${esc(S.me)}</b><span class="lp">${(some.length ? some : [null]).map((t, i) => taped(t, i, st)).join("")}</span></div>`;
+}
+dlg.addEventListener("change", ev => { if (/^s-/.test(ev.target.name)) drawLook(); });
 async function saveProfile(btn){
   const bio = v("p-bio").replace(/\s+\n/g, "\n").trim();
   btn.disabled = true; btn.textContent = "Saving…";
   try {
-    await saveMember({"Bio": bio});
+    await saveMember({"Bio": bio, "Page Style": lookChoices()});
     closeDlg(); toast("Profile saved.");
   } catch (err) { toast(errText(err)); btn.disabled = false; btn.textContent = "Save profile"; }
+}
+
+/* The window for picking favorites: four spots on top, the whole log below. A title goes into the chosen spot. */
+let FV = null;   // {spots: title ids or null, at: the chosen spot, list: the log, best first}
+const FAV_SHOWN = 24;
+function favsDialog(at){
+  const saved = favEntries(DB.prof.favorites), tips = saved.length ? [] : topRated().map(x => x.best).filter(Boolean), score = e => scoreOf(e) ?? -1;
+  const ids = (saved.length ? saved : tips).map(e => e["Title ID"]), spots = Array.from({length: FAVS}, (_, i) => ids[i] || null);
+  FV = {spots, at: at ?? (saved.length ? 0 : spots.indexOf(null)), list: mineAll().sort((a, b) => score(b) - score(a) || String(b["Finished"] || "").localeCompare(String(a["Finished"] || "")) || titleOf(a)["Title"].localeCompare(titleOf(b)["Title"]))};
+  openDlg(`<form method="dialog">${dlgHead("Pick your favorites", tips.length ? "These are your top rated. Change any you like, then save." : DB.prof.is_public ? "Up to four, at the top of your profile and your public page." : "Up to four, at the top of your profile. Your log is private, so only you see them.")}
+  <div class="db favpick"><div class="spots" id="favSpots" role="group" aria-label="Your four spots"></div>
+   <div class="phd"><p class="lab" id="favSay" aria-live="polite"></p><button type="button" class="lnk" id="favOff">Remove from favorites</button></div>
+   <label><span hidden>Search your log</span><input id="favQ" type="search" placeholder="Search your log" autocomplete="off" enterkeyhint="search"></label>
+   ${FV.list.some(e => scoreOf(e) != null) ? `<p class="empty-note" id="favHint">Your highest scores come first.</p>` : ""}
+   <div class="favgrid" id="favGrid" role="group" aria-label="Titles in your log"></div><p class="empty-note" id="favMore" role="status"></p></div>
+  <div class="df"><button class="btn ghost" value="cancel">Cancel</button><button type="button" class="btn" id="saveFavs">Save favorites</button></div></form>`);
+  dlg.classList.add("tall"); drawSpots(); drawFavGrid();
+}
+function drawSpots(){
+  const {spots, at} = FV, name = id => S.titles.get(id)["Title"];
+  $("favSpots").innerHTML = spots.map((id, i) => `<button type="button" data-spot="${i}" aria-pressed="${i === at}" aria-label="Spot ${i + 1}: ${id ? esc(name(id)) : "empty"}">${id ? coverBox(S.titles.get(id)) : `<span class="none" aria-hidden="true">${i + 1}</span>`}</button>`).join("");
+  $("favSay").textContent = spots[at] ? `Replace ${name(spots[at])} with` : `Pick a title for spot ${at + 1}`;
+  $("favOff").hidden = !spots[at];
+  dlg.querySelectorAll("[data-fav]").forEach(b => b.setAttribute("aria-pressed", spots.includes(b.dataset.fav)));
+}
+function drawFavGrid(){
+  const q = $("favQ").value.trim().toLowerCase();
+  const hits = FV.list.filter(e => { const t = titleOf(e); return !q || [t["Title"], t["Creator"], t["Series"]].some(x => String(x || "").toLowerCase().includes(q)); });
+  $("favGrid").innerHTML = hits.slice(0, FAV_SHOWN).map(e => { const t = titleOf(e), id = t["Title ID"]; return `<button type="button" class="pc" data-fav="${esc(id)}" aria-pressed="${FV.spots.includes(id)}">${coverBox(t)}<span class="t">${esc(t["Title"])}</span></button>`; }).join("");
+  if ($("favHint")) $("favHint").hidden = !!q;
+  $("favMore").textContent = !hits.length ? "No titles match that search." : hits.length > FAV_SHOWN ? `Showing ${FAV_SHOWN} of ${hits.length} titles. Search to find the rest.` : "";
+}
+/* Tapping a picked title takes it off. Any other goes into the chosen spot, and the next empty spot is up. */
+function pickFav(id){
+  const had = FV.spots.indexOf(id);
+  if (had >= 0) { FV.spots[had] = null; FV.at = had; }
+  else { FV.spots[FV.at] = id; const next = FV.spots.indexOf(null); if (next >= 0) FV.at = next; }
+  drawSpots();
+}
+async function saveFavs(btn){
+  btn.disabled = true; btn.textContent = "Saving…";
+  try { await saveMember({"Favorites": FV.spots.filter(Boolean)}); closeDlg(); toast("Favorites saved."); }
+  catch (err) { toast(errText(err)); btn.disabled = false; btn.textContent = "Save favorites"; }
 }
 
 /* ----- a copy of the log to keep ----- */
@@ -2357,6 +2472,13 @@ document.addEventListener("click", ev => {
   if (t.id === "pBtn") { if (!S.me) return joinDialog(); return setView("profile"); }
   if (t.id === "editProf") return profileDialog();
   if (t.id === "saveProf") return saveProfile(t);
+  if (t.id === "resetLook") { for (const k in PAGE) dlg.querySelector(`input[name=s-${k}]`).checked = true; $("s-initials").value = pageStyle({}, S.me).initials; return drawLook(); }
+  if (t.id === "editFavs") return favsDialog();
+  if (d.favspot) return favsDialog(Number(d.favspot));
+  if (d.spot) { FV.at = Number(d.spot); drawSpots(); dlg.querySelector(`[data-spot="${d.spot}"]`).focus(); return; }
+  if (d.fav) return pickFav(d.fav);
+  if (t.id === "favOff") { FV.spots[FV.at] = null; drawSpots(); dlg.querySelector(`[data-spot="${FV.at}"]`).focus(); return; }
+  if (t.id === "saveFavs") return saveFavs(t);
   if ("add" in d) return $("addBtn").click();
   if ("import" in d) return importDialog();
   if (t.id === "openSet") return settingsDialog();
@@ -2398,7 +2520,7 @@ dlg.addEventListener("change", ev => { const t = ev.target; if (t.id === "impFil
 document.addEventListener("change", ev => { if (ev.target.id === "sortSel" || ev.target.id === "phSort") { S.sort = ev.target.value; renderLibrary(); } if (ev.target.id === "phStatus") { S.filter = ev.target.value; S.userFilter = true; renderLibrary(); } if (ev.target.id === "g-type") goalTypeFields(true); if (ev.target.name === "p-vis") $("visNotes").hidden = ev.target.value !== "public"; });
 dlg.addEventListener("submit", ev => { if (!ev.submitter || ev.submitter.value !== "cancel") ev.preventDefault(); });
 phone.addEventListener("change", () => { if (S.loaded) render(); });
-dlg.addEventListener("input", ev => { slideProgress(ev.target); if (ev.target.id === "d-ep") syncShow(ev.target); if (ev.target.id === "d-prog") autoFinish(); if (ev.target.id === "d-prog" || ev.target.id === "d-review") paintFinish(); });
+dlg.addEventListener("input", ev => { slideProgress(ev.target); if (ev.target.id === "d-ep") syncShow(ev.target); if (ev.target.id === "d-prog") autoFinish(); if (ev.target.id === "d-prog" || ev.target.id === "d-review") paintFinish(); if (ev.target.id === "favQ") drawFavGrid(); if (ev.target.id === "s-initials") drawLook(); });
 document.addEventListener("input", ev => { if (ev.target.id !== "lq") return; const pos = ev.target.selectionStart; S.q = ev.target.value; renderLibrary(); const q = $("lq"); q.focus(); try { q.setSelectionRange(pos, pos); } catch {} });
 document.addEventListener("keydown", ev => {
   const r = ev.target.closest && ev.target.closest("tr[data-row]");
@@ -2621,8 +2743,8 @@ async function openShared(){
     if (set.error || log.error) throw set.error || log.error;
     S.set = buildSet(Object.fromEntries(set.data.map(r => [r.key, r.value])));
     if (!log.data) return sharedSay("This log isn’t available", "The link may have a typo, or the log may be private.");
-    const {username, bio, since, entries} = log.data;
-    S.viewing = username; S.sharedBio = bio || ""; S.sharedSince = since || "";
+    const {username, bio, since, entries, favorites, page_style} = log.data;
+    S.viewing = username; S.sharedBio = bio || ""; S.sharedSince = since || ""; S.sharedFavs = favorites || []; S.sharedStyle = pageStyle(page_style, username);
     S.titles = new Map(entries.map(e => [e.title_id, fromRow(T_MAP, e.titles)]));
     S.entries = entries.map(e => ({...fromRow(E_MAP, e), "Member": username}));
     S.replays = entries.flatMap(e => e.replays.map(r => fromRow(R_MAP, r)));
@@ -2644,9 +2766,12 @@ function renderShared(){
   const kindOf = e => titleOf(e)["Media Type"], kinds = MEDIA.filter(([k]) => k !== "All" && all.some(e => kindOf(e) === k));
   const shown = all.filter(e => S.media === "All" || kindOf(e) === S.media), count = mediaCount(all);
   const notes = shown.filter(e => e["Notes"]), reviews = shown.filter(e => e["Review"] || e["Recommended"]).sort((a, b) => b["Review Date"].localeCompare(a["Review Date"]));
+  const favs = favEntries(S.sharedFavs), st = S.sharedStyle;
   const row = (e, text, extra) => { const t = titleOf(e); return `<article class="srow">${coverBox(t)}<div><h3>${esc(t["Title"])}</h3>${text ? `<p class="txt">${esc(text)}</p>` : ""}${extra}</div></article>`; };
-  $("sharedBody").innerHTML = `<h1 class="h1">${esc(S.viewing)}’s log</h1>
-   <p class="lede">${esc(sinceText({"Since": S.sharedSince}, all))}${all.length ? " " + esc(count[0].toUpperCase() + count.slice(1)) + "." : ""}</p>${S.sharedBio ? `<p class="sbio">${esc(S.sharedBio)}</p>` : ""}
+  $("sharedBody").innerHTML = `<div class="plate"><div class="plate-in paper-${st.paper}">${monoHTML(st)}
+    <div class="plate-tx"><h1 class="h1"><span class="hi">${esc(S.viewing)}’s log</span></h1>
+     <p class="lede"><span class="hi">${esc(sinceText({"Since": S.sharedSince}, all))}${all.length ? " " + esc(count[0].toUpperCase() + count.slice(1)) + "." : ""}</span></p>${S.sharedBio ? `<p class="sbio"><span class="hi">${esc(S.sharedBio)}</span></p>` : ""}</div>
+    ${favs.length ? `<section class="favs"><h2><span class="hi">Favorites</span></h2><ul class="favrow">${favs.map((e, i) => `<li>${taped(titleOf(e), i, st)}<span class="t"><span class="hi">${esc(titleOf(e)["Title"])}</span></span></li>`).join("")}</ul></section>` : ""}</div></div>
    ${kinds.length > 1 ? `<div class="schips" role="group" aria-label="Show one medium">${[["All", "All"], ...kinds].map(([k, l]) => `<button class="chip" data-shared="${esc(k)}" aria-pressed="${S.media === k}">${esc(l)}<span class="n">${k === "All" ? all.length : all.filter(e => kindOf(e) === k).length}</span></button>`).join("")}</div>` : ""}
    ${shown.length ? `<ul class="sshelf" aria-label="Library">${shown.map(e => { const t = titleOf(e); return `<li>${coverBox(t)}<span class="t">${esc(t["Title"])}</span>${sharedMeta(e, t)}</li>`; }).join("")}</ul>` : `<p class="empty">Nothing logged yet.</p>`}
    ${notes.length ? `<h2>Notes</h2>${notes.map(e => row(e, e["Notes"], "")).join("")}` : ""}
