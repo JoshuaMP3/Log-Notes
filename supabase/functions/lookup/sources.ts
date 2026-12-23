@@ -9,7 +9,7 @@ const TWITCH_SECRET = Deno.env.get("TWITCH_CLIENT_SECRET");
 async function reach(url: string | URL, options?: RequestInit): Promise<Response> {
   for (let tries = 1; ; tries++) {
     try { return await fetch(url, options); }
-    catch (e) { if (tries === 3) throw e; await new Promise((r) => setTimeout(r, tries * 1500)); }
+    catch (e) { if (tries === 3 || options?.signal?.aborted) throw e; await new Promise((r) => setTimeout(r, tries * 1500)); }
   }
 }
 /* The site asked us to slow down. */
@@ -46,21 +46,22 @@ export async function movieSearch(q: string, year?: number | null): Promise<any[
   if (!TMDB_KEY && !TMDB_TOKEN) throw new Error("TMDB key missing");
   return (await tmdb("/search/movie", { query: q, include_adult: "false", ...(year ? { year: String(year) } : {}) })).results ?? [];
 }
-export async function movie(q: string): Promise<Found | null> {
-  const hit = (await movieSearch(q))[0];
-  return hit ? movieById(hit.id) : null;
-}
 export async function movieById(id: number): Promise<Found> {
   const d = await tmdb(`/movie/${id}`, { append_to_response: "credits" });
   const directors = (d.credits?.crew ?? []).filter((c: any) => c.job === "Director").map((c: any) => c.name);
   return {
-    title: d.title, creator: directors.slice(0, 2).join(" and ") || null,
-    year: d.release_date ? Number(d.release_date.slice(0, 4)) : null, releaseDate: d.release_date || "TBA",
+    ...movieTitle(d), creator: directors.slice(0, 2).join(" and ") || null,
     genres: (d.genres ?? []).slice(0, 3).map((g: any) => g.name),
     series: d.belongs_to_collection?.name?.replace(/ Collection$/, "") ?? null,
-    total: d.runtime || null, unit: "minutes", lengthSource: d.runtime ? "TMDB runtime" : null,
-    source: "TMDB", sourceId: String(d.id),
-    coverUrl: d.poster_path ? "https://image.tmdb.org/t/p/w780" + d.poster_path : null,
+    total: d.runtime || null, lengthSource: d.runtime ? "TMDB runtime" : null,
+  };
+}
+/* What a search already tells: enough to show a movie, but not who directed it or how long it is. */
+export function movieTitle(m: any): Found {
+  return {
+    title: m.title, creator: null, year: m.release_date ? Number(m.release_date.slice(0, 4)) : null, releaseDate: m.release_date || "TBA",
+    genres: [], series: null, total: null, unit: "minutes", source: "TMDB", sourceId: String(m.id),
+    coverUrl: m.poster_path ? "https://image.tmdb.org/t/p/w780" + m.poster_path : null,
   };
 }
 
@@ -80,15 +81,32 @@ async function igdb(endpoint: string, body: string) {
   if (!r.ok) throw new Error(`IGDB: HTTP ${r.status}`);
   return r.json();
 }
-export async function game(q: string): Promise<Found | null> {
-  const safe = q.replace(/"/g, "");
-  const list = await igdb("games", `search "${safe}"; fields name,first_release_date,genres.name,involved_companies.developer,involved_companies.company.name,cover.image_id,franchises.name,collections.name,version_parent,total_rating_count; limit 10;`);
-  const pool = (list as any[]).filter((g) => !g.version_parent);
-  const exact = pool.find((g) => g.name.toLowerCase() === q.toLowerCase());
-  const g = exact ?? pool.sort((a, b) => (b.total_rating_count ?? 0) - (a.total_rating_count ?? 0))[0];
-  if (!g) return null;
-  let tt: any = null;
-  try { tt = (await igdb("game_time_to_beats", `fields normally,completely,count; where game_id = ${g.id};`))[0] ?? null; } catch { /* optional */ }
+const GAME_FIELDS = "fields name,alternative_names.name,first_release_date,genres.name,involved_companies.developer,involved_companies.company.name,cover.image_id,franchises.name,collections.name,version_parent,game_type.type,total_rating_count,hypes;";
+/* Two ways at once: IGDB's own search, which wants whole words, and the best-rated games with the typed text in their name. */
+export async function gameSearch(q: string): Promise<any[]> {
+  const safe = q.replace(/["\\]/g, " ").trim();
+  const [bySearch, byName] = await Promise.allSettled([
+    igdb("games", `search "${safe}"; ${GAME_FIELDS} limit 30;`),
+    igdb("games", `${GAME_FIELDS} where name ~ *"${safe}"* & total_rating_count != null; sort total_rating_count desc; limit 20;`),
+  ]);
+  if (bySearch.status === "rejected" && byName.status === "rejected") throw bySearch.reason;
+  const all = [bySearch, byName].flatMap((r) => r.status === "fulfilled" ? r.value as any[] : []);
+  return [...new Map(all.map((g) => [g.id, g])).values()].filter((g) => !g.version_parent);
+}
+export async function gameById(id: number): Promise<Found | null> {
+  const [games, times] = await Promise.all([
+    igdb("games", `${GAME_FIELDS} where id = ${id};`),
+    igdb("game_time_to_beats", `fields normally,completely,count; where game_id = ${id};`).catch(() => []),   // optional
+  ]);
+  if (!games[0]) return null;
+  const tt = times[0];
+  return {
+    ...gameTitle(games[0]),
+    hoursMain: tt?.normally ? half(tt.normally / 3600) : null, hoursFull: tt?.completely ? half(tt.completely / 3600) : null,
+    lengthSource: tt?.count ? `IGDB (${tt.count} players)` : null,
+  };
+}
+export function gameTitle(g: any): Found {
   const companies = g.involved_companies ?? [];
   const devs = companies.filter((c: any) => c.developer).map((c: any) => c.company?.name).filter(Boolean);
   const y = g.first_release_date ? new Date(g.first_release_date * 1000) : null;
@@ -97,8 +115,6 @@ export async function game(q: string): Promise<Found | null> {
     year: y ? y.getUTCFullYear() : null, releaseDate: y ? y.toISOString().slice(0, 10) : "TBA",
     genres: (g.genres ?? []).slice(0, 3).map((x: any) => x.name),
     series: g.franchises?.[0]?.name ?? g.collections?.[0]?.name ?? null, total: 100, unit: "%",
-    hoursMain: tt?.normally ? half(tt.normally / 3600) : null, hoursFull: tt?.completely ? half(tt.completely / 3600) : null,
-    lengthSource: tt?.count ? `IGDB (${tt.count} players)` : null,
     source: "IGDB", sourceId: String(g.id),
     coverUrl: g.cover?.image_id ? `https://images.igdb.com/igdb/image/upload/t_cover_big_2x/${g.cover.image_id}.jpg` : null,
   };
@@ -108,7 +124,7 @@ export async function game(q: string): Promise<Found | null> {
 export type AniType = "ANIME" | "MANGA";
 export const ANI_FIELDS = `id title { english romaji } startDate { year month day } episodes chapters genres
     studios(isMain: true) { nodes { name } } staff(perPage: 12) { edges { role node { name { full } } } }
-    coverImage { extraLarge large }`;
+    coverImage { extraLarge large medium }`;
 export async function ani(query: string, variables: Record<string, unknown>): Promise<any> {
   const r = await reach("https://graphql.anilist.co", {
     method: "POST", headers: { "Content-Type": "application/json", accept: "application/json" },
@@ -118,16 +134,12 @@ export async function ani(query: string, variables: Record<string, unknown>): Pr
   check(r, "AniList");
   return (await r.json())?.data ?? null;
 }
-export async function anilist(q: string, type: AniType): Promise<Found | null> {
-  const m = (await ani(`query ($q: String, $t: MediaType) { Media(search: $q, type: $t, sort: SEARCH_MATCH) { ${ANI_FIELDS} } }`, { q, t: type }))?.Media;
-  return m ? aniTitle(m, type) : null;
-}
 export function aniTitle(m: any, type: AniType): Found {
   const story = (m.staff?.edges ?? []).filter((e: any) => /^(story\b|art( \(.*)?$|original (story|creator|work))/i.test(e.role))   // not letterers, translators or assistants
     .map((e: any) => String(e.node?.name?.full ?? "").replace(/\s+/g, " ").trim()).filter(Boolean);
   const sd = m.startDate ?? {};
   return {
-    title: m.title?.english || m.title?.romaji,
+    title: String(m.title?.english || m.title?.romaji || "").trim(),
     creator: type === "ANIME" ? (m.studios?.nodes ?? []).map((s: any) => s.name).slice(0, 2).join(", ") || null : [...new Set(story)].slice(0, 2).join(", ") || null,
     year: sd.year ?? null, releaseDate: isoDay(sd.year, sd.month, sd.day) ?? (sd.year ? null : "TBA"),
     genres: (m.genres ?? []).slice(0, 3), series: null,
@@ -138,16 +150,12 @@ export function aniTitle(m: any, type: AniType): Found {
 
 /* ---------- books: Open Library (no key needed) ---------- */
 export const BOOK_FIELDS = "key,title,author_name,first_publish_year,cover_i,subject";
-export async function openLibrary(params: Record<string, string>): Promise<any[]> {
+export async function openLibrary(params: Record<string, string>, signal?: AbortSignal): Promise<any[]> {
   const u = new URL("https://openlibrary.org/search.json");
   Object.entries(params).forEach(([k, v]) => u.searchParams.set(k, v));
-  const r = await reach(u, { headers: { accept: "application/json", "User-Agent": "LogNotes/1.0" } });
+  const r = await reach(u, { headers: { accept: "application/json", "User-Agent": "LogNotes/1.0" }, signal });
   check(r, "Open Library");
   return (await r.json())?.docs ?? [];
-}
-export async function book(q: string): Promise<Found | null> {
-  const d = (await openLibrary({ q, limit: "1", fields: BOOK_FIELDS }))[0];
-  return d ? bookTitle(d) : null;
 }
 export function bookTitle(d: any): Found {
   return {

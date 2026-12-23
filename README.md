@@ -9,14 +9,14 @@ Log Notes is a notebook-style tracker for the games, movies, books, manga and an
 | `supabase/migrations/` | The database, in the order it was built: tables, access rules, the catalog refresh setup and its schedule. |
 | `web/` | The website: one page (`index.html`) plus the Supabase library and its settings (`config.js`). No build step. |
 | `supabase/functions/refresh-catalog/` | The daily job that stocks the shared catalog with movies (TMDB) and games (IGDB). |
-| `supabase/functions/lookup/` | The **Look up** button: finds one title on TMDB, IGDB, AniList or Open Library. Imports use it too, to match many titles at once (`batch.ts`). |
+| `supabase/functions/lookup/` | Finds titles on TMDB, IGDB, AniList or Open Library while someone types in the Log It window (`suggest.ts`). Imports use it too, to match many titles at once (`batch.ts`). |
 
 ## The website
 
 `web/index.html` is the Log Notes page: Home, Library, Reviews, Goals, the title page, Log a title, the saving animation and the profile. It also holds the sign-up, log-in, check-your-email and reset-password screens. Everything is saved in Supabase; each person sees only their own notebook, plus public logs someone shares with them.
 
-- **Covers** come from the cover link stored with each title (from Look up, or a link someone pastes). Picture uploads are turned off, so covers use no Supabase storage.
-- **Look up** calls the `lookup` Edge Function. If the title is already in the catalog, the entry links to it.
+- **Covers** come from the cover link stored with each title (from the site the title was found on, or a link someone pastes). Picture uploads are turned off, so covers use no Supabase storage.
+- **The title drop-down** in the Log It window shows catalog matches first, then asks the `lookup` Edge Function for more, best known first. It waits for a pause in typing, and keeps answers until the page is closed. Picking a title that's already in the catalog links to it; a title from outside is added to the catalog when it's logged. Guests only see catalog titles.
 - **The yearly recap** opens on December 31, with a note on Home until the end of January. `recap.js` draws the card as one picture, so the saved or shared copy matches the page. Covers from sites that don't allow copying show on the page, but the saved picture uses the title instead.
 - **Light or dark** is chosen in the Settings window and kept in the browser (`look.js`). The dark colors are in `dark.css`. Use the color variables in new styles, so they work in both.
 - **Downloading a log** is in the Settings window on the profile. `download.js` makes a spreadsheet or a full backup in the browser. The backup's `version` number says what shape it has; raise it if that changes.

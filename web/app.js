@@ -29,7 +29,7 @@ const fmtDate = s => { if (!s || !/^\d{4}-\d\d-\d\d/.test(s)) return s || ""; co
 const daysUntil = s => { if (!/^\d{4}-\d\d-\d\d/.test(s||"")) return null; const [y,m,d] = s.slice(0,10).split("-").map(Number); const t = new Date(); return Math.round((new Date(y,m-1,d) - new Date(t.getFullYear(),t.getMonth(),t.getDate()))/86400000); };
 const money = n => n == null ? "" : Number(n).toLocaleString(undefined,{style:"currency",currency:"USD"});
 const num = v => { if (v === "" || v == null) return null; const n = Number(String(v).replace(/[$,\s%]/g,"")); return isNaN(n) ? null : n; };
-const simple = s => String(s||"").toLowerCase().replace(/[^a-z0-9]/g,"");
+const simple = s => String(s||"").normalize("NFKD").toLowerCase().replace(/[^\p{L}\p{N}]/gu,"");   // without accents, spaces or punctuation, in any alphabet
 const rid = (p, n) => p + Array.from(crypto.getRandomValues(new Uint8Array(n)), b => b.toString(16).padStart(2,"0")).join("");
 const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
 const wait = ms => new Promise(r => setTimeout(r, ms));
@@ -168,17 +168,17 @@ async function loadTitle(id){
   if (data) DB.tit.set(data.id, fromRow(T_MAP, data));
   return DB.tit.get(id);
 }
-/* Catalog search for the "Log a title" box: asks the database, then redraws the suggestions. */
+/* Catalog search for the title box in the Log It window: asks the database, then redraws the drop-down. */
 let sT = 0, lastQ = "";
 function searchCatalog(q){
   const s = String(q || "").trim(); clearTimeout(sT);
   if (s.length < 2 || s === lastQ) return;
   sT = setTimeout(async () => {
     lastQ = s;
-    const {data} = await SB.from("titles").select("*").ilike("title", "%" + s.replace(/[%_\\]/g, " ") + "%").order("added_at", {ascending: false}).limit(40);
+    const {data} = await SB.from("titles").select("*").ilike("title", "%" + s.replace(/[^\p{L}\p{N}]+/gu, "%") + "%").order("added_at", {ascending: false}).limit(40);
     (data || []).forEach(r => { if (!DB.tit.has(r.id)) DB.tit.set(r.id, fromRow(T_MAP, r)); });
     const inp = dlg.querySelector("#a-title");
-    if (inp && inp.value.trim() === s) showSugg(true);
+    if (inp && inp.value.trim() === s) drawSugg();
   }, 220);
 }
 
@@ -936,7 +936,7 @@ function render(){
 }
 /* ---------- forms ---------- */
 const dlg = $("dlg");
-const openDlg = h => { ["role", "aria-labelledby", "aria-describedby"].forEach(a => dlg.removeAttribute(a)); dlg.innerHTML = h; if (!dlg.open) { dlg.classList.remove("pulled"); dlg.showModal(); routeDlg(); } };
+const openDlg = h => { ["role", "aria-labelledby", "aria-describedby"].forEach(a => dlg.removeAttribute(a)); dlg.classList.remove("tall"); dlg.innerHTML = h; if (!dlg.open) { dlg.classList.remove("pulled"); dlg.showModal(); routeDlg(); } };
 /* On a phone the less-used fields of a long form start folded away. Elsewhere they are always open. */
 const more = (what, inner) => `<details class="more" ${phone.matches ? "" : "open"}><summary>${esc(what)}</summary><div class="more-in">${inner}</div></details>`;
 const closeDlg = () => { if (dlg.open) dlg.close(); };
@@ -1027,23 +1027,165 @@ let found = null;
 /* The small cover beside the title: the catalog cover when a title is picked, otherwise a stand-in. */
 function prevHTML(t, typed){
   if (t) return `<span class="pp"><span class="pic" data-pic-of="${esc(t["Title ID"])}">${picHTML(t)}</span></span>`;
-  return `<span class="pp"><span class="ph">${esc(typed || "Cover")}<small>${typed ? "Cover arrives after you log it" : "Pick a title to see it"}</small></span></span>`;
+  return `<span class="pp"><span class="ph">${esc(typed || "Cover")}<small>${typed ? "Pick a match to see its cover" : "Pick a title to see it"}</small></span></span>`;
 }
-/* Catalog search: titles already on the Titles tab, this medium first. */
-function catalogMatches(q, media){
-  const s = simple(q); if (s.length < 2) return [];
-  return [...S.titles.values()].filter(t => simple(t["Title"]).includes(s))
-    .map(t => ({t, r: (t["Media Type"] === media ? 0 : 2) + (simple(t["Title"]).startsWith(s) ? 0 : 1)}))
-    .sort((a, b) => a.r - b.r || String(b.t["Year"]).localeCompare(String(a.t["Year"]))).slice(0, 6).map(x => x.t);
+/* ----- the drop-down under the title box: matches from the catalog, then from the site that knows this medium ----- */
+const outside = media => `${NOUN[media]} database`;   // what people see for TMDB, IGDB, AniList and Open Library
+const inLog = t => S.entries.some(e => e["Member"] === S.me && e["Title ID"] === t["Title ID"]);
+let picked = null;   // the title picked from outside the catalog: it's added to the catalog when it's logged
+let sugg = {};       // {rows, at (the highlighted row), open, byHand (the person chose to fill it in themselves)}
+let far = {};        // the outside search: {key, media, titles, state: "wait", "done", "busy" or "error"}
+let farT = 0;
+const farSeen = new Map();   // answers kept until the page is closed, so going back a letter doesn't search again
+function searchOutside(q, media){
+  const key = media + ":" + q.toLowerCase(); if (far.key === key) return;
+  clearTimeout(farT);
+  if (farSeen.has(key)) { far = {key, media, titles: farSeen.get(key), state: "done"}; return; }
+  far = {key, media, titles: far.media === media ? far.titles : [], state: "wait"};   // earlier matches stay up while the new ones load
+  farT = setTimeout(async () => {
+    let next;
+    try {
+      const {data, error} = await SB.functions.invoke("lookup", {body: {search: q, media}});
+      if (error || !data || data.error) throw error || new Error(data && data.error);
+      next = data.wait ? {titles: [], state: "busy"} : {titles: data.titles || [], state: "done"};
+      if (!data.wait) farSeen.set(key, next.titles);
+    } catch (e) { console.warn("title search", e); next = {titles: [], state: "error"}; }
+    if (far.key !== key) return;   // the text or the medium changed while this was loading
+    far = {key: next.state === "done" ? key : "", media, ...next};   // after a failure, the same text can be searched again
+    drawSugg();
+  }, media === "Book" ? 500 : 350);
 }
-function showSugg(fromSearch){
-  const box = dlg.querySelector("#sugg"), inp = dlg.querySelector("#a-title"); if (!box) return;
-  const hits = catalogMatches(inp.value, segVal("media"));
-  if (!fromSearch) searchCatalog(inp.value);
-  box.hidden = !hits.length; inp.setAttribute("aria-expanded", hits.length > 0);
-  box.innerHTML = hits.map(t => `<button type="button" role="option" class="sg" data-pick="${esc(t["Title ID"])}"><span class="th" data-thumb-of="${esc(t["Title ID"])}">${thumbHTML(t)}</span>
-    <span><b>${esc(t["Title"])}</b><small>${esc([t["Year"], mediaName(t["Media Type"]), t["Creator"]].filter(Boolean).join(" · "))}</small></span></button>`).join("");
-  hits.slice(0, 4).forEach(t => fetchArt(t));
+/* The catalog's copy of a title found elsewhere. Two titles from the same site with different numbers are never the same,
+   and a remake shares its name with the original, so the year has to be close too. */
+function inCatalog(d, media){
+  if (d.id && S.titles.has(d.id)) return S.titles.get(d.id);
+  const all = [...S.titles.values()].filter(t => t["Media Type"] === media);
+  return all.find(t => d.sourceId && t["Source"] === d.source && t["Source ID"] === d.sourceId)
+    || all.find(t => simple(t["Title"]) === simple(d.title) && simple(d.title) && !(d.sourceId && t["Source"] === d.source && t["Source ID"])
+      && (!d.year || !t["Year"] || Math.abs(Number(t["Year"]) - Number(d.year)) < 2));
+}
+/* Does a word in the name start with what's typed? "it" finds "It Follows", not "Digital". Names without spaces, as in Japanese, match anywhere. */
+function hasWord(name, s){
+  const w = String(name || "").normalize("NFKD").toLowerCase().replace(/[\p{M}'’]/gu, "").split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+  return w.some((_, i) => w.slice(i).join("").startsWith(s)) || !/[a-z0-9]/.test(s) && simple(name).includes(s);
+}
+/* Up to 8 rows: {t} is a catalog title, {d} is one from outside. A better-known title with exactly this name goes first;
+   otherwise catalog titles keep their place at the top, so rows don't jump when the outside matches arrive. */
+function suggRows(q, media){
+  const s = simple(q), hits = [...S.titles.values()].filter(t => s.length > 1 && hasWord(t["Title"], s));
+  const near = t => simple(t["Title"]) === s ? 0 : simple(t["Title"]).startsWith(s) ? 1 : 2;
+  const sorted = list => list.sort((a, b) => near(a) - near(b) || String(b["Year"]).localeCompare(String(a["Year"])));
+  const mine = sorted(hits.filter(t => t["Media Type"] === media)), others = sorted(hits.filter(t => t["Media Type"] !== media && near(t) < 2));
+  const out = far.media === media && !S.guest ? far.titles.filter(d => far.state === "done" || hasWord(d.title, s)).map(d => ({d, t: inCatalog(d, media)})) : [];
+  const bare = x => simple(x.replace(/^(the|an?)\s+/i, "")), same = r => bare(r.t ? r.t["Title"] : r.d.title) === bare(q);
+  const rows = [...(out[0] && same(out[0]) ? [out[0]] : []), ...mine.slice(0, out.length ? 4 : 6).map(t => ({t})), ...out], seen = new Set();
+  return [...rows.map(r => r.t ? {t: r.t} : r).filter(r => !r.t || !seen.has(r.t["Title ID"]) && seen.add(r.t["Title ID"]))
+    .filter((r, i, all) => all.indexOf(r) === i).slice(0, 8), ...others.slice(0, 2).map(t => ({t, other: true}))];
+}
+function suggRow(r, i){
+  const t = r.t, d = r.d, pic = t ? thumbHTML(t) : d && d.thumb ? `<img src="${esc(d.thumb)}" alt="" decoding="async">` : "";
+  if (r.byHand) return `<button type="button" role="option" tabindex="-1" id="sg-${i}" class="sg by" data-sugg="${i}"><span><b>Add “${esc(r.byHand)}” by hand</b><small>Fill in the details yourself</small></span></button>`;
+  const facts = t ? [t["Year"], r.other && kindOf(t).split(",")[0], t["Creator"]] : [d.year || (d.releaseDate === "TBA" ? "No date yet" : ""), d.kind, d.creator];
+  return `<button type="button" role="option" tabindex="-1" id="sg-${i}" class="sg" data-sugg="${i}"><span class="th">${pic}</span>
+    <span><b>${esc(t ? t["Title"] : d.title)}</b><small>${esc(facts.filter(Boolean).join(" · "))}</small></span>${t && inLog(t) ? `<em>In your library</em>` : ""}</button>`;
+}
+function drawSugg(){
+  const box = dlg.querySelector("#suggBox"), inp = dlg.querySelector("#a-title"); if (!box) return;
+  const q = inp.value.trim(), media = segVal("media"), show = !!sugg.open && q.length > 1;
+  const was = sugg.rows && sugg.rows[sugg.at], idOf = r => r && (r.t ? r.t["Title ID"] : r.d ? r.d.sourceId : "by hand");
+  const rows = show ? suggRows(q, media) : [], site = "The " + outside(media), state = S.guest ? "done" : far.state, some = rows.length > 0;
+  if (show && !S.guest && state !== "wait") rows.push({byHand: q});
+  const at = was ? rows.findIndex(r => idOf(r) === idOf(was)) : -1;
+  Object.assign(sugg, {rows, at});
+  const list = box.querySelector("#sugg");
+  list.innerHTML = rows.map(suggRow).join("");
+  box.querySelector("#suggNote").textContent = !show ? "" : state === "wait" ? "Searching for matches…"
+    : state === "busy" ? `${site} is busy. Try again in a minute.` : state === "error" ? `${site} isn’t answering right now.`
+    : some ? "" : S.guest ? "Not in the catalog. Guests can only log titles that are already there." : "No matches yet. Try more of the title.";
+  box.classList.toggle("none", !some && state !== "wait");
+  box.hidden = !show; inp.setAttribute("aria-expanded", show);
+  fitSugg(); markSugg(at);
+}
+/* The list ends above the keyboard on phones, and above the bottom of the window everywhere else. */
+function fitSugg(){
+  const box = dlg.querySelector("#suggBox"), view = window.visualViewport; if (!box || box.hidden || !view) return;
+  const room = view.offsetTop + view.height - dlg.querySelector("#a-title").getBoundingClientRect().bottom - 16;
+  box.style.maxHeight = Math.max(170, Math.min(372, room)) + "px";
+}
+if (window.visualViewport) visualViewport.addEventListener("resize", fitSugg);
+function markSugg(i){
+  const inp = dlg.querySelector("#a-title"); sugg.at = i;
+  dlg.querySelectorAll("#sugg .sg").forEach((b, k) => { b.setAttribute("aria-selected", k === i); if (k === i) b.scrollIntoView({block: "nearest"}); });
+  if (i < 0) inp.removeAttribute("aria-activedescendant"); else inp.setAttribute("aria-activedescendant", "sg-" + i);
+}
+function showSugg(){
+  const inp = dlg.querySelector("#a-title"), q = inp.value.trim(), first = !sugg.open;
+  sugg.open = q.length > 1;
+  if (sugg.open && first && phone.matches) dlg.classList.add("tall");
+  if (sugg.open) { searchCatalog(q); if (!S.guest) searchOutside(q, segVal("media")); }
+  drawSugg();
+  if (sugg.open && first && phone.matches) { inp.closest(".f").scrollIntoView({block: "start"}); fitSugg(); }   // leaves room for the list above the keyboard
+}
+function hideSugg(){ sugg.open = false; sugg.at = -1; drawSugg(); }
+function pickSugg(i){
+  const r = (sugg.rows || [])[i]; if (!r) return;
+  hideSugg();
+  if (phone.matches) dlg.querySelector("#a-title").blur();   // puts the keyboard away
+  if (r.t) return pickTitle(r.t["Title ID"]);
+  if (r.d) return pickOutside(r.d);
+  sugg.byHand = true;
+  const more = dlg.querySelector("#titleMore"); more.open = true;
+  dlg.querySelector("#found").innerHTML = `<div class="found">Fill in what you know under Title details. Only the title is needed.</div>`;
+  if (!phone.matches) dlg.querySelector("#a-creator").focus();
+}
+/* Typing after a pick starts over, so a new title never keeps the last one's cover or details. */
+function clearPick(){
+  if (!found && !picked) return;
+  found = picked = null; S.lk = null;
+  fillTitle({}); setSoon("");
+  dlg.querySelector("#found").innerHTML = "";
+}
+function fillTitle(d){
+  const set = (id, val) => { dlg.querySelector("#" + id).value = Array.isArray(val) ? val.join(", ") : val ?? ""; };
+  set("a-creator", d.creator); set("a-year", d.year); set("a-release", d.releaseDate); set("a-genres", d.genres); set("a-series", d.series);
+  set("a-order", d.order); set("a-part", d.part); set("a-total", d.total); set("a-source", d.source); set("a-sid", d.sourceId); set("a-img", d.coverUrl);
+}
+/* A title that isn't out yet is marked Coming Soon. Picking another one puts the status back. */
+let soonFrom = "";
+function setSoon(release){
+  const days = daysUntil(release), soon = release === "TBA" || (days != null && days > 0), now = segVal("status");
+  const press = s => dlg.querySelectorAll('[data-seg="status"] button').forEach(x => x.setAttribute("aria-pressed", x.dataset.v === s));
+  if (soon && now !== "Coming Soon") { soonFrom = now; press("Coming Soon"); }
+  else if (!soon && soonFrom) { if (now === "Coming Soon") press(soonFrom); soonFrom = ""; }
+}
+/* A match from outside the catalog. A search doesn't say who directed a movie or how long a game is, so those are fetched now. */
+async function pickOutside(d){
+  const media = segVal("media"), ex = d.id ? await loadTitle(d.id) : inCatalog(d, media);
+  if (ex) return pickTitle(ex["Title ID"]);
+  const more = media === "Movie" || media === "Video Game", mine = {...d};
+  found = null; picked = mine;
+  const say = msg => { dlg.querySelector("#found").innerHTML = `<div class="found">${esc(msg)}</div>`; };
+  const show = x => {
+    fillTitle(x); setSoon(x.releaseDate);
+    S.lk = {"Hours (Main)": x.hoursMain ?? null, "Hours (100%)": x.hoursFull ?? null, "Length Source": x.lengthSource || ""};
+  };
+  const ready = x => `From the ${outside(media)}${x.creator ? ": " + x.creator : ""}${x.year ? ", " + x.year : ""}. ${x.coverUrl ? "Cover and details are ready." : "Details are ready, but it has no cover."}`;
+  dlg.querySelector("#a-title").value = d.title;
+  dlg.querySelector("#prev").innerHTML = d.coverUrl ? `<span class="pp"><span class="pic"><img src="${esc(d.coverUrl)}" alt="Cover of ${esc(d.title)}"></span></span>` : prevHTML(null, d.title);
+  show(d); say(more ? "Getting the details…" : ready(d));
+  if (!more) return;
+  mine.more = (async () => {
+    let full = null;
+    try {
+      const {data, error} = await SB.functions.invoke("lookup", {body: {sourceId: d.sourceId, media}});
+      if (error || !data || !data.found) throw error || new Error(data && data.error);
+      full = data.found;
+      if (data.existingId && picked === mine) { await loadTitle(data.existingId); if (picked === mine) return pickTitle(data.existingId); }
+    } catch (e) { console.warn("title details", e); }
+    if (picked !== mine) return;
+    if (full) show(full);
+    say(full ? ready(full) : `Some details didn’t load from the ${outside(media)}. You can log it now, or add them under Title details.`);
+  })();
 }
 /* The medium changed while adding a title: use its status names, and keep the picked status if that medium has it. */
 function refreshStatuses(media){
@@ -1052,7 +1194,7 @@ function refreshStatuses(media){
 }
 function pickTitle(id){
   const t = S.titles.get(id); if (!t) return;
-  found = t;
+  found = t; picked = null; S.lk = null;
   const media = t["Media Type"];
   if (segVal("media") !== media) {
     dlg.querySelectorAll('[data-seg="media"] button').forEach(b => b.setAttribute("aria-pressed", b.dataset.v === media));
@@ -1060,19 +1202,15 @@ function pickTitle(id){
     refreshStatuses(media);
     refreshTags(media);
   }
-  const set = (fid, val) => { const el = dlg.querySelector("#" + fid); if (el && val != null) el.value = val; };
-  set("a-title", t["Title"]); set("a-creator", t["Creator"]); set("a-year", t["Year"]); set("a-release", t["Release Date"]); set("a-genres", t["Genres"]);
-  set("a-series", t["Series"]); set("a-order", t["Series Order"] ?? ""); set("a-total", t["Total"] ?? ""); set("a-part", t["Part Type"] || "");
-  dlg.querySelector("#sugg").hidden = true; dlg.querySelector("#a-title").setAttribute("aria-expanded", "false");
+  dlg.querySelector("#a-title").value = t["Title"];
+  fillTitle({creator: t["Creator"], year: t["Year"], releaseDate: t["Release Date"], genres: t["Genres"], series: t["Series"], order: t["Series Order"], part: t["Part Type"], total: t["Total"]});
   dlg.querySelector("#prev").innerHTML = prevHTML(t); fetchArt(t);
-  const days = daysUntil(t["Release Date"]);
-  if (t["Release Date"] === "TBA" || (days != null && days > 0)) dlg.querySelectorAll('[data-seg="status"] button').forEach(x => x.setAttribute("aria-pressed", x.dataset.v === "Coming Soon"));
-  const already = S.entries.some(e => e["Member"] === S.me && e["Title ID"] === t["Title ID"]);
-  dlg.querySelector("#found").innerHTML = `<div class="found">${already ? "This one is already in your library." : `From the catalog${t["Creator"] ? ": " + esc(t["Creator"]) : ""}${t["Year"] ? ", " + esc(t["Year"]) : ""}. Cover and details are ready.`}</div>`;
+  setSoon(t["Release Date"]);
+  dlg.querySelector("#found").innerHTML = `<div class="found">${inLog(t) ? "This one is already in your library." : `From the catalog${t["Creator"] ? ": " + esc(t["Creator"]) : ""}${t["Year"] ? ", " + esc(t["Year"]) : ""}. Cover and details are ready.`}</div>`;
 }
 function addDialog(prefill){
   if (!S.set) return toast("The library is still loading.");
-  found = null; S.lk = null;
+  found = picked = null; sugg = {}; soonFrom = ""; S.lk = null;
   const media = prefill && prefill.media || (S.media === "All" ? "Video Game" : S.media);
   openDlg(`<form method="dialog"><div class="dh dh-logo">${LN(52)}<div><h3>Add a title to your log</h3><p>Adds to ${esc(S.me)}'s library</p></div><button class="x" value="cancel" aria-label="Close">×</button></div>
   <div class="db">
@@ -1080,8 +1218,10 @@ function addDialog(prefill){
    <div class="lpick">
     <div class="prev" id="prev">${prevHTML(null, prefill && prefill.title || "")}</div>
     <div class="pickr">
-     <label class="f">Title<div class="lookup"><input id="a-title" autocomplete="off" role="combobox" aria-autocomplete="list" aria-controls="sugg" aria-expanded="false" value="${esc(prefill && prefill.title || "")}" placeholder="Start typing to search the catalog"><button type="button" class="btn ghost" id="lookupBtn" >Look up</button></div></label>
-     <div class="sugg" id="sugg" role="listbox" hidden></div>
+     <div class="combo">
+      <label class="f">Title<input id="a-title" autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="search" role="combobox" aria-autocomplete="list" aria-controls="sugg" aria-expanded="false" value="${esc(prefill && prefill.title || "")}" placeholder="Start typing a title"></label>
+      <div class="sugg" id="suggBox" hidden><div id="sugg" role="listbox" aria-label="Matching titles"></div><p id="suggNote" role="status"></p></div>
+     </div>
      <div id="found"></div>
     </div>
    </div>
@@ -1097,7 +1237,7 @@ function addDialog(prefill){
    ${more("Format, store, tags and notes", `<div id="own">${ownershipFields({}, media, "Planned")}</div>
    ${tagsField([], media)}
    <label class="f">Your notes<textarea id="a-notes"></textarea></label>`)}
-   <details><summary class="lab" style="cursor:pointer">Title details (filled in by Look up)</summary><div class="row2" style="margin-top:10px">
+   <details id="titleMore"><summary class="lab" style="cursor:pointer">Title details (filled in when you pick a match)</summary><div class="row2" style="margin-top:10px">
     <label class="f">Creator<input id="a-creator"></label><label class="f">Year<input id="a-year" inputmode="numeric"></label>
     <label class="f">Release date<input id="a-release" placeholder="YYYY-MM-DD or TBA"></label><label class="f">Genres<input id="a-genres" placeholder="RPG, Adventure"></label>
     <label class="f">Series<input id="a-series"></label><label class="f">Series order<input id="a-order" inputmode="decimal"></label>
@@ -1109,48 +1249,30 @@ function addDialog(prefill){
   <div class="df"><button class="btn ghost" value="cancel">Cancel</button><button type="button" class="btn" id="saveAdd">Log It</button></div></form>`);
   const inp = dlg.querySelector("#a-title");
   inp.addEventListener("input", () => {
-    if (found && inp.value !== found["Title"]) { found = null; dlg.querySelector("#found").innerHTML = ""; }
-    if (!found) dlg.querySelector("#prev").innerHTML = prevHTML(null, inp.value.trim());
+    clearPick(); sugg.byHand = false;
+    dlg.querySelector("#prev").innerHTML = prevHTML(null, inp.value.trim());
     showSugg();
   });
+  const reopen = () => { if (!sugg.open && !found && !picked && !sugg.byHand) showSugg(); };
+  inp.addEventListener("click", reopen);
   inp.addEventListener("keydown", ev => {
-    if (ev.key === "ArrowDown") { const f = dlg.querySelector("#sugg:not([hidden]) .sg"); if (f) { ev.preventDefault(); f.focus(); } }
-    if (ev.key === "Escape" && !dlg.querySelector("#sugg").hidden) { ev.preventDefault(); ev.stopPropagation(); dlg.querySelector("#sugg").hidden = true; }
+    const n = (sugg.rows || []).length;
+    if (ev.key === "Enter") {
+      ev.preventDefault();
+      if (!sugg.open) return reopen();
+      pickSugg(sugg.at >= 0 ? sugg.at : sugg.rows.findIndex(r => !r.byHand));
+    } else if (ev.key === "ArrowDown" || ev.key === "ArrowUp") {
+      ev.preventDefault();
+      if (!sugg.open) return reopen();
+      if (n) markSugg(ev.key === "ArrowDown" ? (sugg.at + 1) % n : (sugg.at <= 0 ? n : sugg.at) - 1);
+    } else if (ev.key === "Escape" && sugg.open) { ev.preventDefault(); ev.stopPropagation(); hideSugg(); }
+    else if (ev.key === "Tab" && sugg.open) hideSugg();
   });
-  dlg.querySelector("#sugg").addEventListener("keydown", ev => {
-    const b = ev.target.closest(".sg"); if (!b) return;
-    if (ev.key === "ArrowDown" && b.nextElementSibling) { ev.preventDefault(); b.nextElementSibling.focus(); }
-    if (ev.key === "ArrowUp") { ev.preventDefault(); (b.previousElementSibling || inp).focus(); }
-  });
+  const box = dlg.querySelector("#suggBox");
+  box.addEventListener("mousedown", ev => ev.preventDefault());   // typing can go on after scrolling the list with a mouse
+  dlg.querySelector("form").addEventListener("pointerdown", ev => { if (sugg.open && !ev.target.closest(".combo")) hideSugg(); });
   inp.focus();
-}
-async function lookup(){
-  const t = v("a-title"), media = segVal("media"); if (!t) return toast("Type a title first.");
-  const b = dlg.querySelector("#lookupBtn"); b.disabled = true; b.textContent = "Searching…";
-  try {
-    const {data, error} = await SB.functions.invoke("lookup", {body: {query: t, media}});
-    if (error) throw error;
-    if (data && data.error) throw {code:"tool_error", message: data.error};
-    const d = data && data.found;
-    if (!d) { toast("Nothing found for that title. Fill in the details by hand."); b.disabled = false; b.textContent = "Look up"; return; }
-    if (data.existingId) {
-      const ex = await loadTitle(data.existingId);
-      if (ex) { pickTitle(ex["Title ID"]); b.disabled = false; b.textContent = "Look up"; return; }
-    }
-    const set = (id, val) => { if (val != null && val !== "") dlg.querySelector("#" + id).value = Array.isArray(val) ? val.join(", ") : val; };
-    set("a-title", d.title); set("a-creator", d.creator); set("a-year", d.year); set("a-release", d.releaseDate); set("a-genres", d.genres);
-    set("a-series", d.series); set("a-total", d.total); set("a-sid", d.sourceId); set("a-img", d.coverUrl);
-    dlg.querySelector("#a-source").value = d.source || "";
-    S.lk = {"Hours (Main)": d.hoursMain ?? null, "Hours (100%)": d.hoursFull ?? null, "Length Source": d.lengthSource || ""};
-    const days = daysUntil(d.releaseDate);
-    if (d.releaseDate === "TBA" || (days != null && days > 0)) dlg.querySelectorAll('[data-seg="status"] button').forEach(x => x.setAttribute("aria-pressed", x.dataset.v === "Coming Soon"));
-    const ex = [...S.titles.values()].find(x => simple(x["Title"]) === simple(d.title || t) && x["Media Type"] === media);
-    found = ex || null;
-    dlg.querySelector("#prev").innerHTML = ex ? prevHTML(ex) : d.coverUrl
-      ? `<span class="pp"><span class="pic"><img src="${esc(d.coverUrl)}" alt="Cover of ${esc(d.title)}"></span></span>` : prevHTML(null, d.title);
-    dlg.querySelector("#found").innerHTML = `<div class="found">${ex ? `Already in the catalog, so this entry will link to it${S.entries.some(e => e["Member"] === S.me && e["Title ID"] === ex["Title ID"]) ? ". It's already in your library, though." : "."}` : `Found on ${esc(d.source)}${d.creator ? ": " + esc(d.creator) : ""}${d.year ? ", " + esc(d.year) : ""}. Check the cover is the right one.`}</div>`;
-  } catch (e) { toast("Look-up didn't work (" + errText(e) + "). Fill in the details by hand."); }
-  b.disabled = false; b.textContent = "Look up";
+  if (prefill && prefill.title) showSugg();
 }
 /* ----- saving: the cover is taped onto a notebook page, then the entry types itself in ----- */
 async function postAnimation(o){
@@ -1198,11 +1320,16 @@ async function postAnimation(o){
   els.forEach(n => n.getAnimations().forEach(x => x.cancel()));
 }
 async function saveAdd(){
+  if (picked && picked.more) {   // the director or the length is still on its way
+    const b = dlg.querySelector("#saveAdd"), form = b.closest("form"), was = b.textContent;
+    b.disabled = true; b.textContent = "Getting the details…"; await picked.more; b.disabled = false; b.textContent = was;
+    if (!form.isConnected || !dlg.open) return;
+  }
   const title = v("a-title"); if (!title) return toast("An entry needs a title.");
   const media = segVal("media") || "Video Game"; let status = segVal("status") || "Planned";
   const release = v("a-release"), days = daysUntil(release);
   if ((release === "TBA" || (days != null && days > 0)) && (status === "Wishlist" || status === "Planned")) status = "Coming Soon";
-  const ex = found || [...S.titles.values()].find(x => simple(x["Title"]) === simple(title) && x["Media Type"] === media);
+  const ex = found || inCatalog(picked || {title, year: v("a-year")}, media);
   if (ex && S.entries.some(e => e["Member"] === S.me && e["Title ID"] === ex["Title ID"])) return toast(`“${ex["Title"]}” is already in your library.`);
   const titleId = ex ? ex["Title ID"] : rid("", 16);
   const entry = {"Entry ID": rid("e-", 6), "Member": S.me, "Title ID": titleId, "Format": v("f-format"), "Access": v("f-access"), "Copy": v("f-copy"),
@@ -1216,7 +1343,7 @@ async function saveAdd(){
     Object.assign(entry, {"Finished": fin, "Rating": rating, "Recommended": rec, "Review": review,
       "Review Date": rating != null || rec || review ? (fin || today()) : "", ...(status === "Finished" && total ? {"Progress": total} : {})});
   }
-  if (!ex && S.guest) return toast("Guests can log titles already in the catalog. Pick one from the suggestions, or keep your log (add an email) to add new titles.");
+  if (!ex && S.guest) return toast("Guests can log titles already in the catalog. Pick one from the list, or keep your log (add an email) to add new titles.");
   closeDlg();
   const save = (async () => {
     if (!ex) {
@@ -2050,7 +2177,7 @@ document.addEventListener("click", ev => {
   if (t.id === "saveReplay") return saveReplay(t);
   if (t.id === "savePic") return savePic(t);
   if (t.id === "addNext") return addExisting(d.title, t);
-  if (d.pick) return pickTitle(d.pick);
+  if (d.sugg) return pickSugg(Number(d.sugg));
   if (d.open) {
     if ("shut" in d) closeDlg();
     const strip = t.closest("[data-row-key]");
@@ -2096,7 +2223,6 @@ document.addEventListener("click", ev => {
   if (t.id === "setPassBtn") return passDialog();
   if (t.id === "savePass") return savePass(t);
   if (t.id === "writeBtn") return reviewDialog(null);
-  if (t.id === "lookupBtn") return lookup();
   if (t.id === "saveAdd") return saveAdd();
   if (t.id === "saveEdit") return saveEdit(byId(d.id));
   if (t.id === "saveRev") return saveReview(t);
@@ -2132,7 +2258,7 @@ document.addEventListener("click", ev => {
   if (sg && d.v !== undefined) {
     if (sg.hasAttribute("data-multi")) t.setAttribute("aria-pressed", t.getAttribute("aria-pressed") !== "true");
     else { const off = sg.hasAttribute("data-clear") && t.getAttribute("aria-pressed") === "true"; sg.querySelectorAll("button").forEach(b => b.setAttribute("aria-pressed", b === t && !off)); }
-    if (sg.dataset.seg === "media") { const own = dlg.querySelector("#own"); if (own) own.innerHTML = ownershipFields({}, d.v, segVal("status")); refreshStatuses(d.v); refreshTags(d.v); if (dlg.querySelector("#sugg")) showSugg(); }
+    if (sg.dataset.seg === "media") { const own = dlg.querySelector("#own"); if (own) own.innerHTML = ownershipFields({}, d.v, segVal("status")); refreshStatuses(d.v); refreshTags(d.v); if (dlg.querySelector("#sugg")) { clearPick(); if (!sugg.byHand) showSugg(); } }
     if (sg.dataset.seg === "status" && dlg.querySelector("#own") && d.v === "Wishlist") { const a = dlg.querySelector("#f-access"); if (a && !a.value) a.value = "Not Owned"; }
     if (sg.dataset.seg === "punit") paintUnit(d.v);
     if (sg.dataset.seg.endsWith("when")) showWhen(sg.dataset.seg.slice(0, -4));
@@ -2143,7 +2269,6 @@ document.addEventListener("click", ev => {
 dlg.addEventListener("change", ev => { const t = ev.target; if (t.id === "impFile" && t.files.length) importFiles(t.dataset.from, [...t.files]); if (t.dataset.item) importPick(t); });
 document.addEventListener("change", ev => { if (ev.target.id === "sortSel" || ev.target.id === "phSort") { S.sort = ev.target.value; renderLibrary(); } if (ev.target.id === "phStatus") { S.filter = ev.target.value; S.userFilter = true; renderLibrary(); } if (ev.target.id === "g-type") goalTypeFields(); if (ev.target.name === "p-vis") $("visNotes").hidden = ev.target.value !== "public"; });
 dlg.addEventListener("submit", ev => { if (!ev.submitter || ev.submitter.value !== "cancel") ev.preventDefault(); });
-dlg.addEventListener("keydown", ev => { if (ev.key === "Enter" && ev.target.id === "a-title") { ev.preventDefault(); if (S.sample) lookup(); } });
 phone.addEventListener("change", () => { if (S.loaded) render(); });
 dlg.addEventListener("input", ev => { slideProgress(ev.target); if (ev.target.id === "d-prog") autoFinish(); if (ev.target.id === "d-prog" || ev.target.id === "d-review") paintFinish(); });
 document.addEventListener("input", ev => { if (ev.target.id !== "lq") return; const pos = ev.target.selectionStart; S.q = ev.target.value; renderLibrary(); const q = $("lq"); q.focus(); try { q.setSelectionRange(pos, pos); } catch {} });
