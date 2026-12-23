@@ -18,6 +18,7 @@ Log Notes is a notebook-style tracker for the games, movies, books, manga and an
 - **Covers** come from the cover link stored with each title (from Look up, or a link someone pastes). Picture uploads are turned off, so covers use no Supabase storage.
 - **Look up** calls the `lookup` Edge Function. If the title is already in the catalog, the entry links to it.
 - **The yearly recap** opens on December 31, with a note on Home until the end of January. `recap.js` draws the card as one picture, so the saved or shared copy matches the page. Covers from sites that don't allow copying show on the page, but the saved picture uses the title instead.
+- **Light or dark** is chosen in the Settings window and kept in the browser (`look.js`). The dark colors are in `dark.css`. Use the color variables in new styles, so they work in both.
 - **Downloading a log** is in the Settings window on the profile. `download.js` makes a spreadsheet or a full backup in the browser. The backup's `version` number says what shape it has; raise it if that changes.
 - **Sharing a log**: `?log=name` shows someone's public log, read only and without logging in. It comes from the `shared_log()` database function, which leaves out goals, target prices, stores and copies, and includes notes only if the person allows it. A private log and a name nobody uses give the same answer. To show something new on that page, add it to the function.
 - `web/phone.css`: the phone layout (screens up to 700px wide). Pieces marked `ph-only` in `app.js` show only there.
