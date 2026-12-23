@@ -1064,14 +1064,19 @@ function inCatalog(d, media){
     || all.find(t => simple(t["Title"]) === simple(d.title) && simple(d.title) && !(d.sourceId && t["Source"] === d.source && t["Source ID"])
       && (!d.year || !t["Year"] || Math.abs(Number(t["Year"]) - Number(d.year)) < 2));
 }
+/* Does a word in the name start with what's typed? "it" finds "It Follows", not "Digital". Names without spaces, as in Japanese, match anywhere. */
+function hasWord(name, s){
+  const w = String(name || "").normalize("NFKD").toLowerCase().replace(/[\p{M}'’]/gu, "").split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+  return w.some((_, i) => w.slice(i).join("").startsWith(s)) || !/[a-z0-9]/.test(s) && simple(name).includes(s);
+}
 /* Up to 8 rows: {t} is a catalog title, {d} is one from outside. A better-known title with exactly this name goes first;
    otherwise catalog titles keep their place at the top, so rows don't jump when the outside matches arrive. */
 function suggRows(q, media){
-  const s = simple(q), hits = [...S.titles.values()].filter(t => s.length > 1 && simple(t["Title"]).includes(s));
+  const s = simple(q), hits = [...S.titles.values()].filter(t => s.length > 1 && hasWord(t["Title"], s));
   const near = t => simple(t["Title"]) === s ? 0 : simple(t["Title"]).startsWith(s) ? 1 : 2;
   const sorted = list => list.sort((a, b) => near(a) - near(b) || String(b["Year"]).localeCompare(String(a["Year"])));
   const mine = sorted(hits.filter(t => t["Media Type"] === media)), others = sorted(hits.filter(t => t["Media Type"] !== media && near(t) < 2));
-  const out = far.media === media && !S.guest ? far.titles.filter(d => far.state === "done" || simple(d.title).includes(s)).map(d => ({d, t: inCatalog(d, media)})) : [];
+  const out = far.media === media && !S.guest ? far.titles.filter(d => far.state === "done" || hasWord(d.title, s)).map(d => ({d, t: inCatalog(d, media)})) : [];
   const bare = x => simple(x.replace(/^(the|an?)\s+/i, "")), same = r => bare(r.t ? r.t["Title"] : r.d.title) === bare(q);
   const rows = [...(out[0] && same(out[0]) ? [out[0]] : []), ...mine.slice(0, out.length ? 4 : 6).map(t => ({t})), ...out], seen = new Set();
   return [...rows.map(r => r.t ? {t: r.t} : r).filter(r => !r.t || !seen.has(r.t["Title ID"]) && seen.add(r.t["Title ID"]))
