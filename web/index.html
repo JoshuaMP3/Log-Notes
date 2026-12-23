@@ -12,7 +12,7 @@
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Familjen+Grotesk:wght@400;500;600;700&family=Courier+Prime:ital,wght@0,400;0,700;1,400&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="dark.css?v=4">
+<link rel="stylesheet" href="dark.css?v=5">
 <style>
 :root{color-scheme:light;--paper:#F1F6FD;--desk:#E8EDF5;--tab:#DCE3ED;--white:#FFFFFF;--ink:#091726;--muted:#5B6775;--line:#CFD5DE;
 --primary:#77A3D8;--ptext:#4973A5;--secondary:#A1CCDB;--accent:#7964AE;--atint:#E9E4F4;--good:#47935F;--gtint:#D6EADB;--warn:#D1A255;--wtint:#F3E3C3;--bad:#C25E55;--action:#2F5FA7;--danger:#9A2F2F;--caution:#8A5A00;--stamp:#7964AE;--pad:#E9E4F4;--grid:#D5DDE8;--dot:#A9B6C7;
@@ -232,13 +232,13 @@ h1,h2,h3{margin:0;color:var(--ink)}
 .ph.load::after{content:"";position:absolute;inset:0;background:linear-gradient(100deg,transparent 30%,#ffffff80 50%,transparent 70%);background-size:200% 100%;animation:sh 1.4s infinite}
 @keyframes sh{from{background-position:200% 0}to{background-position:-200% 0}}
 .strip{position:absolute;left:0;right:0;top:0;height:6px;z-index:1}
-/* a ribbon marks the place in a title. --p is the progress, from 0 to 1. It starts at the top edge of the cover, and so do its outline and shadow (clip-path). */
+/* a ribbon marks the place in a title. --p is the progress, from 0 to 1. It starts at the top edge of the cover, and so do its outline and shadow (clip-path). Its color is the medium's. The thin light line and the shadow keep it apart from any cover, even one in the same color. */
 .cv{display:block;position:relative;transition:transform .18s}
 .pc:hover .cv,.pc:focus-visible .cv{transform:translateY(-3px)}
 .pc:hover .cv .pp,.pc:focus-visible .cv .pp{transform:none}
-.rib{--w:18px;--cut:9px;--first:26px;--spare:40px;position:absolute;z-index:2;right:7px;top:0;clip-path:inset(0 -8px -12px);width:var(--w);height:calc(var(--first) + (100% - var(--spare))*var(--p));pointer-events:none;filter:drop-shadow(0 0 1px #fff) drop-shadow(0 2px 2px rgba(9,23,38,.45));transition:height .35s cubic-bezier(.3,1.2,.5,1)}
-.rib i{display:block;height:100%;background:#C25E55;clip-path:polygon(0 0,100% 0,100% 100%,50% calc(100% - var(--cut)),0 100%)}
-.rib.hold i{background:#76859A}
+.rib{--ribbon:var(--m,#76859A);--fold:linear-gradient(90deg,rgba(9,23,38,.32),rgba(9,23,38,.04) 11%,rgba(255,255,255,.2) 38%,rgba(255,255,255,0) 68%,rgba(9,23,38,.2));--w:18px;--cut:9px;--first:26px;--spare:40px;position:absolute;z-index:2;right:7px;top:0;clip-path:inset(0 -12px -16px);width:var(--w);height:calc(var(--first) + (100% - var(--spare))*var(--p));pointer-events:none;filter:drop-shadow(0 0 1px #fff) drop-shadow(1px 3px 3px rgba(9,23,38,.6));transition:height .35s cubic-bezier(.3,1.2,.5,1)}
+.rib i{display:block;height:100%;background:var(--fold),var(--ribbon);clip-path:polygon(0 0,100% 0,100% 100%,50% calc(100% - var(--cut)),0 100%)}
+.rib.hold{--ribbon:#76859A}
 .cv:has(.rib) .ph.card{padding-right:30px}
 .hl{display:block;height:10px;background:var(--desk);border-radius:3px;position:relative;margin-top:8px}
 .hl i{position:absolute;left:0;top:0;bottom:0;border-radius:3px 6px 3px 6px;transform:skewX(-8deg);background:var(--primary)}
@@ -313,6 +313,7 @@ h1,h2,h3{margin:0;color:var(--ink)}
 .firsts{display:flex;flex-wrap:wrap;gap:10px;margin-top:14px}
 .next-n{margin:8px 0 18px;font-size:14px;line-height:1.45;color:var(--muted)}
 .next-n .lnk{display:inline;min-height:0;padding:10px 0;font-size:inherit;text-align:left;text-decoration:underline;text-underline-offset:3px}
+.next-h+.ph-next,.next-h+.ph-next+.queue{margin-top:18px}   /* no line about the order when there is only one */
 .queue{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:12px}
 .queue li{display:grid;grid-template-columns:22px 48px minmax(0,1fr);gap:12px;align-items:center}
 .queue .no{font:700 20px var(--type);color:var(--accent)}
@@ -822,7 +823,7 @@ dialog:has(.qlist)>form{display:flex;flex-direction:column;min-height:0}
 </style>
 <link rel="stylesheet" href="recap.css?v=1">
 <link rel="stylesheet" href="phone.css?v=13">
-<link rel="stylesheet" href="looks.css?v=3">
+<link rel="stylesheet" href="looks.css?v=4">
 <div class="note-ov" id="post" hidden>
  <div class="note-wrap">
   <div class="note-pg" id="notePg">
