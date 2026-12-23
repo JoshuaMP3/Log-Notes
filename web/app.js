@@ -1527,7 +1527,7 @@ function settingsDialog(sharing){
 /* Light or dark, kept in this browser. Picking one shows it straight away; closing without saving puts the saved one back. */
 function lookHTML(){
   const now = LNLook.saved(), pick = (val, title) => visRadio("p-look", val, now === val, title);
-  return `<fieldset class="vis"><legend>Light or dark?</legend><div class="vis-row three">${pick("light", "Light")}${pick("dark", "Dark")}${pick("auto", "Auto")}</div><p class="empty-note" style="margin:10px 0 0">Auto matches your device.</p></fieldset>`;
+  return `<fieldset class="vis"><legend>Light or dark?</legend><div class="vis-row three">${pick("light", "Light")}${pick("dark", "Dark")}${pick("auto", "Auto")}</div><p class="empty-note" style="margin:10px 0 0">Auto matches your device. Your choice is saved in this browser only.</p></fieldset>`;
 }
 const lookPicked = () => (dlg.querySelector("input[name=p-look]:checked") || {value: LNLook.saved()}).value;
 dlg.addEventListener("change", ev => { if (ev.target.name === "p-look") LNLook.show(ev.target.value); });
