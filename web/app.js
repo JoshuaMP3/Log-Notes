@@ -263,14 +263,14 @@ function artSet(url){
 }
 /* wide: about how many pixels across the cover is on the page */
 const artAttrs = (t, wide) => { const s = artSrc(t), set = artSet(s); return `${set ? `srcset="${esc(set)}" sizes="${wide === 190 ? "(max-width: 760px) 128px, " : ""}${wide}px" ` : ""}src="${esc(s)}"`; };
-const thumbHTML = t => artSrc(t) ? `<img ${artAttrs(t, 48)} alt="" loading="lazy" decoding="async">` : "";
+const thumbHTML = t => artSrc(t) ? `<img ${artAttrs(t, 48)} alt="" loading="lazy" decoding="async">` : `<i class="nocover" style="--m:${mcol(t["Media Type"])}"></i>`;
 const pending = new Set();
 function fetchArt(){}
 function artQueue(){}
+/* Without a cover, the title is typed on an index card in the medium's color. */
 function picHTML(t, wide = 190){   // wide covers are the one big picture on a title's page, so they load right away
   const s = artSrc(t);
-  const why = "No cover yet";
-  return s ? `<img ${artAttrs(t, wide)} alt="Cover of ${esc(t["Title"])}"${wide > 190 ? "" : ' loading="lazy"'} decoding="async" data-hide-broken>` : `<span class="ph ${pending.has(t["Title ID"]) ? "load" : ""}">${esc(t["Title"])}${why ? `<small>${esc(why)}</small>` : ""}</span>`;
+  return s ? `<img ${artAttrs(t, wide)} alt="Cover of ${esc(t["Title"])}"${wide > 190 ? "" : ' loading="lazy"'} decoding="async" data-hide-broken>` : `<span class="ph card${pending.has(t["Title ID"]) ? " load" : ""}" style="--m:${mcol(t["Media Type"])}"><span>${esc(t["Title"])}</span></span>`;
 }
 function paintPic(t){
   const id = CSS.escape(t["Title ID"]), s = artSrc(t);
@@ -381,8 +381,8 @@ function renderHeader(){
   $("mediaBar").hidden = S.view === "goals" || S.view === "profile" || S.view === "recap" || !S.me;
   $("mediaBar").innerHTML = mediaButtons();
 }
-const mediaButtons = () => MEDIA.map(([k, l]) => `<button class="m-${MKEY[k]}" data-media="${esc(k)}" aria-pressed="${S.media === k}">${esc(l)}</button>`).join("");
-const mediaRow = () => `<div class="ph-only ph-meds${S.media === "All" ? "" : " one"}" role="group" aria-label="Show one medium">${mediaButtons()}</div>`;
+const mediaButtons = (all = "Everything") => MEDIA.map(([k, l]) => `<button class="m-${MKEY[k]}" data-media="${esc(k)}" aria-pressed="${S.media === k}">${esc(k === "All" ? all : l)}</button>`).join("");
+const mediaRow = () => `<div class="ph-only ph-meds${S.media === "All" ? "" : " one"}" role="group" aria-label="Show one medium">${mediaButtons("All")}</div>`;
 
 /* ---------- home ---------- */
 /* An import brings its own history. What happened before the day it came in isn't news here, and doesn't count for or against the backlog. */
@@ -462,6 +462,14 @@ function catchUp(e, to){
   setProgress(id, to || Math.max(outNow(t), was || 0), "Caught Up");
   toast(`You’re caught up on ${t["Title"]}. It’s under On Hold & Caught Up in your library.`, () => setProgress(id, was, "In Progress"));
 }
+/* Nothing in progress. Up next is only suggested when there's something in it. */
+function emptyDesk(queued){
+  if (!canEdit() || !S.loaded) return `<p class="empty">Nothing in progress.</p>`;
+  if (queued) return `<p class="empty">Nothing in progress. Pick something from Up next.</p>`;
+  const brandNew = !mineAll().length;
+  return `<p class="empty">${brandNew ? "Start with something you’re playing, watching or reading." : "Nothing in progress. Log something you’re playing, watching or reading."}</p>
+   <div class="firsts"><button class="btn act" data-add>Log It</button>${brandNew && !S.guest ? `<button class="btn" data-import>Import a log</button>` : ""}</div>`;
+}
 function renderHome(){
   const all = mine(), yr = thisYear(), ym = new Date().toISOString().slice(0, 7);
   const by = st => all.filter(e => (Array.isArray(st) ? st : [st]).includes(e["Status"]));
@@ -483,13 +491,13 @@ function renderHome(){
    ${recapNote()}<h1 class="h1" style="font-size:44px">${esc(S.viewing ? S.viewing + "’s log" : "Log Notes")}</h1>
    <p class="lede">${summary}</p>
    <h2 class="sec" style="margin-top:38px">On the desk</h2>
-   ${desk.length ? deskHTML(desk) : `<p class="empty">${canEdit() ? "Nothing in progress. Pick something from Up next." : "Nothing in progress."}</p>`}
+   ${desk.length ? deskHTML(desk) : emptyDesk(next.length)}
   </div>
   <div class="log"><h2>${logTitle}</h2>
    ${rows.length ? `<div class="logrows">${rows.map(x => { const t = titleOf(x.e); return `<div class="d">${esc(shortDate(x.d))}</div><div class="e">${esc(x.text)} <button data-open="${esc(x.e["Entry ID"])}">${esc(t["Title"])}</button>${x.score != null ? " " + stamp(x.score) : ""}${x.quote ? ` <span class="q">“${esc(x.quote.length > 60 ? x.quote.slice(0, 58).trim() + "…" : x.quote)}”</span>` : ""}</div>`; }).join("")}</div>` : `<p class="empty" style="padding-left:128px;line-height:44px;margin:0">Nothing logged yet.</p>`}
   </div></div>
   <aside class="home-side">
-   <div><div class="next-h"><h2 class="sec">Up next</h2>${canEdit() ? `<button class="btn act" id="nextBtn">What’s next?</button>` : ""}</div>
+   <div><div class="next-h"><h2 class="sec">Up next</h2>${canEdit() ? `<button class="btn" id="nextBtn">What’s next?</button>` : ""}</div>
     ${canEdit() && next.length > 1 ? `<p class="next-n">Want a different order? <button class="lnk" id="queueBtn">Drag titles in your queue</button>.</p>` : ""}
     ${next.length ? `<div class="ph-only ph-next" data-row-key="next">${next.slice(0, 3).map(e => `<button class="pc" data-open="${esc(e["Entry ID"])}" aria-label="Open ${esc(titleOf(e)["Title"])}">${coverBox(titleOf(e))}</button>`).join("")}</div>` : ""}${next.length ? `<ol class="queue">${next.slice(0, 5).map((e, i) => { const t = titleOf(e); return `<li><span class="no">${i + 1}</span><button data-open="${esc(e["Entry ID"])}" data-row-key="next" aria-label="${esc(t["Title"])}"><span class="th" data-thumb-of="${esc(t["Title ID"])}">${thumbHTML(t)}</span><span><b>${esc(t["Title"])}</b><small>${esc(kindOf(t))}</small></span></button></li>`; }).join("")}</ol>` : `<p class="empty">Your queue is empty.</p>`}
    </div>
@@ -529,7 +537,8 @@ function shelfMeta(e, t){
 function renderLibrary(){
   const all = mine(), rows = libRows(); setCtx(rows);
   const counts = k => all.filter(e => inGroup(e, k)).length;
-  const chips = [["All",[],"All"]].concat(GROUPS).map(g => `<button class="chip" data-filter="${esc(g[0])}" aria-pressed="${S.filter === g[0]}">${esc(g[0] === "All" ? "All" : groupLabel(g, S.media))}${g[0] === "All" ? "" : `<span class="n">${counts(g[0])}</span>`}</button>`).join("");
+  const groups = GROUPS.filter(g => counts(g[0]) || S.filter === g[0]);   // the picked one stays, even when it empties
+  const chips = !groups.length ? "" : [["All",[],"All"]].concat(groups).map(g => `<button class="chip" data-filter="${esc(g[0])}" aria-pressed="${S.filter === g[0]}">${esc(g[0] === "All" ? "All" : groupLabel(g, S.media))}${g[0] === "All" ? "" : `<span class="n">${counts(g[0])}</span>`}</button>`).join("");
   let body;
   if (!rows.length) body = `<p class="empty">${S.loaded ? (S.q ? "No titles match that search." : all.length ? "No titles with this status yet." : "Nothing logged yet.") : "Reading your log…"}</p>`;
   else if (S.mode === "grid" || phone.matches) body = `<div class="shelf">${rows.map(e => { const t = titleOf(e), pct = (e["Status"] === "In Progress" || e["Status"] === "On Hold") ? progressPct(e, t) : null;
@@ -541,19 +550,20 @@ function renderLibrary(){
     <div class="ctl"><label><span hidden>Search the library</span><input id="lq" type="search" placeholder="Search titles, creators, tags" value="${esc(S.q)}"></label>
      <label class="muted" style="display:flex;gap:8px;align-items:center;font-size:14px">Sort <select id="sortSel"><option value="added">Recently added</option><option value="title">Title A to Z</option><option value="score">Highest score</option><option value="progress">Most progress</option><option value="release">Release date</option></select></label>
      <div class="seg2" role="group" aria-label="View"><button id="m-grid" aria-pressed="${S.mode === "grid"}">Covers</button><button id="m-list" aria-pressed="${S.mode === "list"}">List</button></div></div></div>
-   ${mediaRow()}<div class="ph-only ph-pick"><select id="phStatus" aria-label="Status">${[["All",[],"Any status"]].concat(GROUPS).map(g => `<option value="${esc(g[0])}">${esc(g[0] === "All" ? "Any status" : groupLabel(g, S.media))} (${counts(g[0])})</option>`).join("")}</select>
+   ${mediaRow()}<div class="ph-only ph-pick"><select id="phStatus" aria-label="Status">${[["All",[],"Any status"]].concat(groups).map(g => `<option value="${esc(g[0])}">${esc(g[0] === "All" ? "Any status" : groupLabel(g, S.media))} (${counts(g[0])})</option>`).join("")}</select>
     <select id="phSort" aria-label="Sort by"><option value="added">Recently added</option><option value="title">Title A to Z</option><option value="score">Highest score</option><option value="progress">Most progress</option><option value="release">Release date</option></select></div>
-   <div class="filters" role="group" aria-label="Status">${chips}</div>${body}</div>`;
+   ${chips && `<div class="filters" role="group" aria-label="Status">${chips}</div>`}${body}</div>`;
   $("sortSel").value = $("phSort").value = S.sort; $("phStatus").value = S.filter;
 }
 
 /* ---------- reviews ---------- */
 function reviewHTML(e){
   const t = titleOf(e), ns = newestScore(e), runs = runsOf(e), tags = list(e["Tags"]);
-  return `<article class="rv"><button class="pc" data-open="${esc(e["Entry ID"])}" aria-label="Open ${esc(t["Title"])}">${coverBox(t, `<span class="strip" style="background:${mcol(t["Media Type"])}"></span>`)}</button>
+  const brief = !e["Review"] && !tags.length;   // only a score or a verdict: one line is enough
+  return `<article class="rv${brief ? " brief" : ""}"><button class="pc" data-open="${esc(e["Entry ID"])}" aria-label="Open ${esc(t["Title"])}">${coverBox(t, `<span class="strip" style="background:${mcol(t["Media Type"])}"></span>`)}</button>
    <div><h2><button data-open="${esc(e["Entry ID"])}">${esc(t["Title"])}</button></h2>
     <p class="by">${esc([mediaName(t["Media Type"]).replace(/s$/, ""), [t["Creator"], t["Year"]].filter(Boolean).join(", ")].filter(Boolean).join(", "))}</p>
-    ${e["Review"] ? `<p class="txt">${esc(e["Review"])}</p>` : `<p class="txt muted">No written review, just a score.</p>`}
+    ${e["Review"] ? `<p class="txt">${esc(e["Review"])}</p>` : ""}
     ${tags.length ? `<div class="tagrow" style="margin-top:14px">${tags.map(x => `<span>${esc(x)}</span>`).join("")}</div>` : ""}</div>
    <div class="side">${ns ? `<span class="bigstamp" aria-label="${esc(ns.score)} out of 10">${esc(ns.score)}</span><span class="muted" style="font-size:13px">out of 10${ns.from !== "Original" ? ", " + esc(ns.from.toLowerCase()) : ""}</span>` : ""}
     ${e["Recommended"] === "Recommended" ? `<span class="badge b-good">Recommended</span>` : e["Recommended"] ? `<span class="badge b-plain">Not recommended</span>` : ""}
@@ -622,7 +632,7 @@ function goalCard(g){
     const pool = [...new Set(s.mineE.flatMap(e => byMedia ? [mediaName(titleOf(e)["Media Type"])] : list(titleOf(e)["Genres"])))].filter(x => !got.includes(x)).slice(0, 8);
     title = title || `Try ${s.target || ""} ${byMedia ? "media" : "genres"}`.replace("  ", " "); sub = `Variety: different ${byMedia ? "media" : "genres"} finished in ${s.yr}`;
     body = `<div class="genres">${got.map(x => `<span class="on">${esc(x)}</span>`).join("")}${pool.map(x => `<span>${esc(x)}</span>`).join("")}</div>
-     <p class="muted" style="margin:0;font-size:15px;line-height:1.5">${s.target && got.length >= s.target ? "Goal met." : `${got.length}${s.target ? " of " + s.target : ""} so far.`} Dashed ones are in your library but not finished yet this year.</p>`;
+     <p class="muted" style="margin:0;font-size:15px;line-height:1.5">${s.target && got.length >= s.target ? "Goal met." : `${got.length}${s.target ? " of " + s.target : ""} so far.`}${pool.length ? " Dashed ones are in your library but not finished yet this year." : ""}</p>`;
   } else { title = title || type || "Goal"; body = `<p class="muted" style="margin:0">${esc(g["Progress"] || "")}</p>`; }
   return `<article class="goal"><div class="gh"><div><h2>${esc(title)}</h2><p class="sub">${esc(sub)}</p></div>
    <div class="right">${pace ? `<span class="badge ${paceClass(pace)}">${esc(pace)}</span>` : ""}</div></div>${body}
@@ -735,10 +745,14 @@ function detailHTML(e){
   const copy = [e["Copy"], e["Format"], e["Store"]].filter(Boolean).join(", "); if (copy) facts.push(["Copy", copy]);
   if (e["Access"]) facts.push(["Access", e["Access"]]);
   if (e["Started"]) facts.push(["Started", fmtDate(e["Started"])]);
-  if (e["Status"] === "Finished") facts.push(["Finished", e["Finished"] ? (/^\d{4}$/.test(e["Finished"]) ? e["Finished"] : fmtDate(e["Finished"])) : "Date not noted"]);
+  if (e["Status"] === "Finished" && !e["Finished"]) facts.push(["Finished", "Date not noted"]);   // the date itself is in the line under the title
   if (t["Series"]) facts.push(["Series", t["Series"] + (t["Series Order"] ? ", no. " + t["Series Order"] : "")]);
   if (e["Tags"]) facts.push(["Tags", list(e["Tags"]).join(", ")]);
   if (e["Status"] === "Wishlist" && own && e["Target Price"] != null) facts.push(["Target price", money(e["Target Price"]) + ", private"]);
+  /* The likely next step goes first. A finished title has no progress left to update, so its review or its replay does. */
+  const act = (kind, text) => `<button class="btn" data-${kind}="${esc(e["Entry ID"])}">${text}</button>`, done = e["Status"] === "Finished", replaying = runs.some(r => r["Status"] === "In Progress");
+  const review = act("review", e["Rating"] != null || e["Review"] ? "Edit review" : "Write a review"), replay = act("replay", replaying ? "Update replay" : "Start a replay");
+  const acts = !done ? [act("edit", "Update progress"), review] : [...(replaying ? [replay, review] : [review, replay]), act("edit", "Edit details")];
   const i = S.ctx.indexOf(e["Entry ID"]), n = S.ctx.length;
   const by = {"Movie":"Directed by ","TV Series":"Created by ","Video Game":"","Book":"By ","Manga":"By ","Anime":""}[media] ?? "";
   return `<div class="wrap" style="padding-right:28px">
@@ -765,9 +779,7 @@ function detailHTML(e){
       <div class="tenbar" aria-hidden="true">${Array.from({length: 10}, (_, k) => `<i class="${k < Math.round(ns.score) ? "on" : ""}"></i>`).join("")}</div>` : `<p class="muted" style="margin:8px 0 0">Not scored yet.</p>`}
      ${e["Recommended"] ? `<p style="margin:14px 0 0"><span class="badge ${e["Recommended"] === "Recommended" ? "b-good" : "b-plain"}">${e["Recommended"] === "Recommended" ? "Recommended" : "Not recommended"}</span></p>` : ""}
      ${runs.length || (ns && ns.from !== "Original") ? `<button class="lnk" data-hist="${esc(e["Entry ID"])}" style="margin-top:8px">Score history${runs.length ? ", " + plural(runs.length, "replay") : ""}</button>` : ""}</div>
-    ${own ? `<div class="upbar"><button class="btn ink" data-edit="${esc(e["Entry ID"])}">Update progress</button></div>
-     <button class="btn" data-review="${esc(e["Entry ID"])}">${e["Rating"] != null || e["Review"] ? "Edit review" : "Write a review"}</button>
-     ${e["Status"] === "Finished" ? `<button class="btn" data-replay="${esc(e["Entry ID"])}">${runs.some(r => r["Status"] === "In Progress") ? "Update replay" : "Start a replay"}</button>` : ""}
+    ${own ? `<div class="upbar">${acts[0].replace('class="btn"', 'class="btn ink"')}</div>${acts.slice(1).join("")}
      <div class="delrow"><button class="btn del" data-delentry="${esc(e["Entry ID"])}">${TRASH}Remove from library</button></div>` : `<p class="ro">You’re looking at ${esc(S.viewing)}’s library.</p>`}
     ${t["Length Source"] && media === "Video Game" && /IGDB/.test(t["Length Source"]) ? `<p class="muted" style="margin:6px 0 0;font-size:13px;line-height:1.5">Play times come from ${esc(t["Length Source"])}.</p>` : ""}
    </aside>
@@ -912,7 +924,7 @@ function renderProfile(){
     <div class="tops" data-row-key="tops">${tops.map((x, i) => { const e = x.best, t = e && titleOf(e), m = t && t["Media Type"];
       return `<div style="min-width:0"><p class="grp"><i style="background:${x.col}" aria-hidden="true"></i>${esc(x.name)}</p>${e ? `<button class="pc" data-open="${esc(e["Entry ID"])}"><span class="tilt" style="transform:rotate(${rot[i]}deg)">${coverBox(t)}<i class="tape" aria-hidden="true" style="background:${TAPE[m] || "rgba(207,213,222,.9)"};transform:rotate(${[-6, 5, -4][i]}deg)"></i></span><span class="t">${esc(t["Title"])}</span><span class="row"><span>${esc(MKEY[m] || m)}</span>${stamp(scoreOf(e))}</span></button>` : `<div class="none">Nothing rated yet</div>`}</div>`; }).join("")}</div>
     <h2 style="font-size:24px;font-weight:700;margin:52px 0 0">${me ? "Your notes" : "Notes"}</h2>
-    ${notes.length ? `<ul class="pnotes">${few.map(e => { const t = titleOf(e); return `<li><button class="pc" data-open="${esc(e["Entry ID"])}" aria-label="Open ${esc(t["Title"])}">${coverBox(t)}</button><div><h3><button data-open="${esc(e["Entry ID"])}">${esc(t["Title"])}</button></h3><p>${esc(e["Notes"])}</p></div></li>`; }).join("")}</ul>${few.length < notes.length ? `<button class="lnk" id="allNotes">Show all ${notes.length} notes</button>` : ""}` : `<p class="empty">No notes yet.${me ? " To add one, open a title and choose Update progress." : ""}</p>`}
+    ${notes.length ? `<ul class="pnotes">${few.map(e => { const t = titleOf(e); return `<li><button class="pc" data-open="${esc(e["Entry ID"])}" aria-label="Open ${esc(t["Title"])}">${coverBox(t)}</button><div><h3><button data-open="${esc(e["Entry ID"])}">${esc(t["Title"])}</button></h3><p>${esc(e["Notes"])}</p></div></li>`; }).join("")}</ul>${few.length < notes.length ? `<button class="lnk" id="allNotes">Show all ${notes.length} notes</button>` : ""}` : `<p class="empty">No notes yet.${me ? " To add one, open a title and choose Update progress or Edit details." : ""}</p>`}
    </div>
    <aside class="pside">
     <section class="nums"><h2>By the numbers</h2><dl>
@@ -1191,7 +1203,7 @@ async function pickOutside(d){
   if (ex) return pickTitle(ex["Title ID"]);
   const more = ["Movie", "TV Series", "Video Game"].includes(media), mine = {...d};
   found = null; picked = mine;
-  const say = msg => { dlg.querySelector("#found").innerHTML = `<div class="found">${esc(msg)}</div>`; };
+  const say = (msg, warn) => { dlg.querySelector("#found").innerHTML = `<div class="found${warn ? " warn" : ""}">${esc(msg)}</div>`; };
   const show = x => {
     fillTitle(x); setSoon(x.releaseDate); refreshStatuses(media, x.ended);
     S.lk = {"Hours (Main)": x.hoursMain ?? null, "Hours (100%)": x.hoursFull ?? null, "Length Source": x.lengthSource || "",
@@ -1212,7 +1224,7 @@ async function pickOutside(d){
     } catch (e) { console.warn("title details", e); }
     if (picked !== mine) return;
     if (full) show(full);
-    say(full ? ready(full) : `Some details didn’t load from the ${outside(media)}. You can log it now, or add them under Title details.`);
+    say(full ? ready(full) : `Some details didn’t load from the ${outside(media)}. You can log it now, or add them under Title details.`, !full);
   })();
 }
 /* The medium changed while adding a title, or a show was picked: use its status names, and keep the picked status if it's still offered. */
@@ -1258,8 +1270,7 @@ function addDialog(prefill){
    <div id="doneExtra" hidden>
     <p class="empty-note" style="margin:0 0 8px">Already done? Add what you remember. Every field here is optional.</p>
     <div id="finWrap">${whenField("af", "", "unknown")}</div>
-    <div class="row2" style="margin-top:12px">
-     <label class="f">Score out of 10<input id="a-rating" type="number" min="1" max="10" step="0.5"></label></div>
+    <div style="margin-top:12px">${scoreField("")}</div>
     <div style="margin-top:12px"><p class="lab">Do you recommend it?</p>${seg("arec", [["Recommended","Recommended"],["Not Recommended","Not recommended"]], "")}</div>
     <label class="f" style="margin-top:12px">Your review<textarea id="a-review"></textarea></label>
    </div>
@@ -1366,8 +1377,7 @@ async function saveAdd(){
   const show = {"Media Type": media, ...(ex || S.lk)};
   if (status === "Caught Up" && outNow(show)) entry["Progress"] = outNow(show);
   if (status === "Finished" || status === "Dropped") {
-    const rating = num(v("a-rating"));
-    if (rating != null && (rating < 1 || rating > 10)) return toast("Scores run from 1 to 10.");
+    const rating = scoreVal();
     const fin = status === "Finished" ? whenVal("af") : "", rec = segVal("arec"), review = v("a-review");
     const total = media === "Video Game" ? 100 : outNow(show) || (ex ? ex["Total"] : num(v("a-total")));
     Object.assign(entry, {"Finished": fin, "Rating": rating, "Recommended": rec, "Review": review,
@@ -1394,10 +1404,11 @@ async function saveAdd(){
 }
 
 /* ----- a score from 1 to 10, with an optional half point; pressing the picked number again clears it ----- */
-function scoreField(val){
-  return `<div id="scoreBox" data-value="${esc(val ?? "")}"><p class="lab" id="scoreLab">Score out of 10</p>
-   <div class="score10" role="group" aria-labelledby="scoreLab">${Array.from({length: 10}, (_, i) => `<button type="button" data-score="${i + 1}" aria-pressed="false">${i + 1}</button>`).join("")}</div>
-   <div class="halfrow seg"><button type="button" id="halfPt" aria-pressed="false">Add a half point</button><output id="scoreOut"></output></div></div>`;
+function scoreField(val, label = "Score out of 10"){
+  const n = num(val);
+  return `<div id="scoreBox" data-value="${esc(val ?? "")}"><p class="lab" id="scoreLab">${label}</p>
+   <div class="score10" role="group" aria-labelledby="scoreLab">${Array.from({length: 10}, (_, i) => `<button type="button" data-score="${i + 1}" aria-pressed="${n != null && Math.floor(n) === i + 1}">${i + 1}</button>`).join("")}</div>
+   <div class="halfrow seg"><button type="button" id="halfPt" aria-pressed="${n != null && n % 1 !== 0}"${n == null || n >= 10 ? " disabled" : ""}>Add a half point</button><output id="scoreOut">${n == null ? "" : esc(n) + "/10"}</output></div></div>`;
 }
 const scoreVal = () => { const b = dlg.querySelector("#scoreBox"); return b ? num(b.dataset.value) : null; };
 function paintScore(){
@@ -1488,7 +1499,6 @@ function editDialog(e, finishing){
    ${media === "Video Game" ? `<label class="f">DLC &amp; expansions<input id="d-dlc" value="${esc(e["DLC & Expansions"])}" placeholder="e.g. Shadow of the Erdtree: finished"></label>` : ""}`)}
   </div>
   <div class="df"><button class="btn ghost" value="cancel">Cancel</button><button type="button" class="btn" id="saveEdit" data-id="${esc(e["Entry ID"])}" data-end="${esc(end ?? "")}" data-out="${esc(outNow(t) ?? "")}">Save</button></div></form>`);
-  if (!was) paintScore();
   if (hrs) paintUnit("hours");
   paintSeen();
   if (finishing) paintFinish();
@@ -1546,21 +1556,20 @@ function reviewDialog(e){
   openDlg(`<form method="dialog">${dlgHead(pick ? "Write a review" : "Review: " + esc(titleOf(e)["Title"]), "Score it, recommend it, say a few words")}
   <div class="db">
    ${pick ? `<label class="f">Title<select id="r-entry">${opts.map(o => `<option value="${esc(o["Entry ID"])}">${esc(titleOf(o)["Title"])}</option>`).join("")}</select></label>` : `<input type="hidden" id="r-entry" value="${esc(e["Entry ID"])}">`}
+   ${scoreField(e["Rating"], runsOf(e).length ? "Score out of 10 (original run)" : undefined)}
    <div><p class="lab">Do you recommend it?</p>${seg("rec", [["Recommended","Recommended"],["Not Recommended","Not recommended"]], e["Recommended"])}</div>
-   <div class="row2"><label class="f">Score out of 10${runsOf(e).length ? " (original run)" : ""}<input id="r-rating" type="number" min="1" max="10" step="0.5" value="${esc(e["Rating"] ?? "")}"></label>
-    <label class="f">Date filed<input id="r-date" type="date" value="${esc(String(e["Review Date"] || today()).slice(0,10))}"></label></div>
+   <label class="f">Date filed<input id="r-date" type="date" value="${esc(String(e["Review Date"] || today()).slice(0,10))}"></label>
    <label class="f">Your review<textarea id="r-text" style="min-height:140px">${esc(e["Review"])}</textarea></label>
    ${tagsField(list(e["Tags"]), titleOf(e)["Media Type"])}
    <label style="display:flex;gap:10px;align-items:center;min-height:44px"><input type="checkbox" id="r-fin" style="width:20px;height:20px" ${e["Status"] === "Finished" ? "checked" : ""}> Mark as finished</label>
   </div>
   <div class="df">${written ? `<button type="button" class="lnk del first" data-delreview="${esc(e["Entry ID"])}">${TRASH}Delete review</button>` : ""}<button class="btn ghost" value="cancel">Cancel</button><button type="button" class="btn" id="saveRev">Save review</button></div></form>`);
-  if (pick) { const sel = dlg.querySelector("#r-entry"); sel.onchange = () => { const o = S.entries.find(i => i["Entry ID"] === sel.value); dlg.querySelector("#r-rating").value = o["Rating"] ?? ""; dlg.querySelector("#r-text").value = o["Review"]; refreshTags(titleOf(o)["Media Type"], list(o["Tags"])); }; }
+  if (pick) { const sel = dlg.querySelector("#r-entry"); sel.onchange = () => { const o = S.entries.find(i => i["Entry ID"] === sel.value); dlg.querySelector("#scoreBox").dataset.value = o["Rating"] ?? ""; paintScore(); dlg.querySelector("#r-text").value = o["Review"]; refreshTags(titleOf(o)["Media Type"], list(o["Tags"])); }; }
 }
 async function saveReview(btn){
   const e = S.entries.find(i => i["Entry ID"] === v("r-entry")); if (!e) return;
-  const rec = segVal("rec"), rating = num(v("r-rating"));
+  const rec = segVal("rec"), rating = scoreVal();
   if (!rec && rating == null && !v("r-text")) return toast("Give a verdict, a score or a few words.");
-  if (rating != null && (rating < 1 || rating > 10)) return toast("Scores run from 1 to 10.");
   let fields = {"Recommended": rec, "Rating": rating, "Review": v("r-text"), "Review Date": v("r-date") || today(), "Tags": tagsVal()};
   const finishing = dlg.querySelector("#r-fin").checked && e["Status"] !== "Finished";
   if (finishing) {
@@ -1644,15 +1653,15 @@ function replayDialog(e){
   <div class="db">
    <div><p class="lab">Status</p>${seg("rstatus", S.set.replayStatus, r["Status"])}</div>
    <div class="row2"><label class="f">Format<select id="p-format">${opt(S.set.formats[t["Media Type"]] || [], r["Format"] || "")}</select></label>
-    <label class="f">Started<input id="p-start" type="date" value="${esc(String(r["Started"] || "").slice(0,10))}"></label>
-    <label class="f">Updated score (optional)<input id="p-rating" type="number" min="1" max="10" step="0.5" value="${esc(r["Updated Rating"] ?? "")}"></label></div>
+    <label class="f">Started<input id="p-start" type="date" value="${esc(String(r["Started"] || "").slice(0,10))}"></label></div>
+   ${scoreField(r["Updated Rating"], "Updated score (optional)")}
    <label class="f">How it's going<textarea id="p-how">${esc(r["How It's Going"] || "")}</textarea></label>
   </div>
   <div class="df"><button class="btn ghost" value="cancel">Cancel</button><button type="button" class="btn" id="saveReplay" data-entry="${esc(e["Entry ID"])}" data-rid="${esc(cur ? cur["Replay ID"] : "")}" data-run="${esc(r["Run #"])}">${cur ? "Save" : "Start replay"}</button></div></form>`);
 }
 async function saveReplay(btn){
   const e = S.entries.find(x => x["Entry ID"] === btn.dataset.entry); if (!e) return;
-  const rating = num(v("p-rating")); if (rating != null && (rating < 1 || rating > 10)) return toast("Scores run from 1 to 10.");
+  const rating = scoreVal();
   const status = segVal("rstatus") || "In Progress";
   const fields = {"Format": v("p-format"), "Status": status, "Started": v("p-start") || today(), "Finished": status === "Finished" ? today() : "", "How It's Going": v("p-how"), "Updated Rating": rating};
   btn.disabled = true; btn.textContent = "Saving…";
@@ -2348,6 +2357,8 @@ document.addEventListener("click", ev => {
   if (t.id === "pBtn") { if (!S.me) return joinDialog(); return setView("profile"); }
   if (t.id === "editProf") return profileDialog();
   if (t.id === "saveProf") return saveProfile(t);
+  if ("add" in d) return $("addBtn").click();
+  if ("import" in d) return importDialog();
   if (t.id === "openSet") return settingsDialog();
   if (t.id === "openShare") return shareDialog();
   if (t.id === "whoSees") return settingsDialog(true);
