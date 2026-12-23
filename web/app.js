@@ -937,27 +937,30 @@ const FAVS = 4;
 const taped = (t, i, st) => `<span class="tilt" style="transform:rotate(${[-2, 1.5, -1, 2][i]}deg)">${t ? coverBox(t) : `<span class="pp"></span>`}<i class="tape" aria-hidden="true" style="background:${TAPES[st.tape] || (t && TAPE[t["Media Type"]]) || "rgba(207,213,222,.9)"};transform:rotate(${[-6, 5, -4, 6][i]}deg)"></i></span>`;
 /* A title that has left the log leaves the favorites too. */
 const favEntries = ids => (ids || []).map(id => mineAll().find(e => e["Title ID"] === id)).filter(Boolean).slice(0, FAVS);
-function favsHTML(me, st){
-  const favs = favEntries(DB.prof && DB.prof.favorites);
-  if (!me || !mineAll().length) return "";
-  return `<section class="favs" aria-labelledby="favsH"><div class="phd"><h2 id="favsH"><span class="hi">Favorites</span></h2>${favs.length ? `<button class="lnk" id="editFavs"><span class="hi">Change favorites</span></button>` : ""}</div>
-   ${favs.length ? "" : `<p class="favs-p"><span class="hi">Pick up to four titles for the top of your profile.</span></p>`}
-   <div class="favrow${favs.length ? "" : " none-yet"}" data-row-key="favs">${favs.map((e, i) => `<button class="pc" data-open="${esc(e["Entry ID"])}">${taped(titleOf(e), i, st)}<span class="t"><span class="hi">${esc(titleOf(e)["Title"])}</span></span></button>`).join("")}${Array.from({length: FAVS - favs.length}, (_, i) => `<button class="none" data-favspot="${favs.length + i}">Tape a favorite here</button>`).join("")}</div></section>`;
+function favsHTML(favs, st){
+  return `<section class="favs" aria-labelledby="favsH"><div class="phd"><h2 id="favsH"><span class="hi">Favorites</span></h2><button class="lnk" id="editFavs"><span class="hi">Change favorites</span></button></div>
+   <div class="favrow" data-row-key="favs">${favs.map((e, i) => `<button class="pc" data-open="${esc(e["Entry ID"])}">${taped(titleOf(e), i, st)}<span class="t"><span class="hi">${esc(titleOf(e)["Title"])}</span></span></button>`).join("")}${Array.from({length: FAVS - favs.length}, (_, i) => `<button class="none" data-favspot="${favs.length + i}">Tape a favorite here</button>`).join("")}</div></section>`;
+}
+/* The highest score on each shelf. It shows on the profile until there are favorites, and it's where the first favorites are suggested from. */
+const scoreOf = e => { const x = newestScore(e); return x ? x.score : null; };
+const topRated = () => TOP_GROUPS.map(([name, kinds, col]) => ({name, col, best: mineAll().filter(e => kinds.includes(titleOf(e)["Media Type"]) && scoreOf(e) != null)
+  .sort((a, b) => scoreOf(b) - scoreOf(a) || String(b["Review Date"] || b["Finished"] || "").localeCompare(String(a["Review Date"] || a["Finished"] || "")))[0]}));
+function topsHTML(tops, who, me, st){
+  return `<div class="phd"><h2>Top rated</h2></div>
+    <p style="margin:4px 0 0;font-size:15px;color:var(--muted)">${me ? "Your" : esc(who) + "’s"} highest score on each shelf.</p>
+    <div class="tops" data-row-key="tops">${tops.map((x, i) => { const e = x.best, t = e && titleOf(e), m = t && t["Media Type"];
+      return `<div style="min-width:0"><p class="grp"><i style="background:${x.col}" aria-hidden="true"></i>${esc(x.name)}</p>${e ? `<button class="pc" data-open="${esc(e["Entry ID"])}">${taped(t, i, st)}<span class="t">${esc(t["Title"])}</span><span class="row"><span>${esc(MKEY[m] || m)}</span>${stamp(scoreOf(e))}</span></button>` : `<div class="none">Nothing rated yet</div>`}</div>`; }).join("")}</div>
+    ${me && mineAll().length ? `<div class="favask"><p>Pick up to four favorites to show here instead.</p><button class="btn" id="editFavs">Pick favorites</button></div>` : ""}`;
 }
 function renderProfile(){
   const who = S.viewing, all = mineAll(), me = who === S.me && canEdit();
   const prof = (S.profiles || []).find(p => p["Member"] === who) || {}, st = pageStyle(DB.prof && DB.prof.page_style, who);
   const counts = MEDIA.filter(([k]) => k !== "All").map(([k, l]) => [k, l, all.filter(e => titleOf(e)["Media Type"] === k).length]);
-  const scoreOf = e => { const x = newestScore(e); return x ? x.score : null; };
-  const tops = TOP_GROUPS.map(([name, kinds, col]) => {
-    const best = all.filter(e => kinds.includes(titleOf(e)["Media Type"]) && scoreOf(e) != null)
-      .sort((a, b) => scoreOf(b) - scoreOf(a) || String(b["Review Date"] || b["Finished"] || "").localeCompare(String(a["Review Date"] || a["Finished"] || "")))[0];
-    return {name, col, best};
-  });
+  const favs = favEntries(DB.prof && DB.prof.favorites), tops = favs.length ? [] : topRated();   // one or the other, so no cover shows twice
   const reviews = all.filter(e => e["Review"] || e["Rating"] != null);
   const notes = all.filter(e => e["Notes"]).sort((a, b) => String(b["Updated"] || "").localeCompare(String(a["Updated"] || ""))), few = S.allNotes ? notes : notes.slice(0, NOTES_SHOWN);
   const others = (S.set ? S.set.members : []).filter(m => m !== who);
-  setCtx(tops.filter(x => x.best).map(x => x.best));
+  setCtx(favs.length ? favs : tops.filter(x => x.best).map(x => x.best));
   $("v-profile").innerHTML = `<div class="prof">
   <section class="plate" aria-label="Nameplate"><div class="plate-in paper-${st.paper}">
    ${monoHTML(st)}
@@ -965,16 +968,13 @@ function renderProfile(){
     <h1 class="h1" style="font-size:52px;margin:2px 0 0"><span class="hi">${esc(who || "Nobody yet")}</span></h1>
     <div class="ruled"><div><span class="hi">${esc(sinceText(prof, all))}</span></div>${prof["Bio"] ? `<div class="bio"><span class="hi">${esc(prof["Bio"])}</span></div>` : me ? `<div style="font-style:italic"><span class="hi">Add a line about what you play, watch and read.</span></div>` : ""}</div></div>
    ${me ? `<div class="plate-act"><button class="btn ink" id="editProf">Edit profile</button><button class="btn" id="openSet">Settings</button><button class="btn" id="openShare">Share your log</button></div>` : !S.me && S.canWrite !== false && S.uid ? `<div class="plate-act"><button class="btn ink" id="joinBtn">Start your log</button></div>` : ""}
-   ${favsHTML(me, st)}
+   ${me && favs.length ? favsHTML(favs, st) : ""}
   </div></section>
   <section class="mcounts" aria-label="Titles by medium">${counts.map(([k, l, n]) => `<div class="${n ? "" : "zero"}" style="border-top-color:${mcol(k)}"><b>${n}</b><span>${esc(l)}</span></div>`).join("")}</section>
   <div class="pcols">
    <div class="pmain">
-    <div class="phd"><h2>Top rated</h2></div>
-    <p style="margin:4px 0 0;font-size:15px;color:var(--muted)">${me ? "Your" : esc(who) + "’s"} highest score on each shelf.</p>
-    <div class="tops" data-row-key="tops">${tops.map((x, i) => { const e = x.best, t = e && titleOf(e), m = t && t["Media Type"];
-      return `<div style="min-width:0"><p class="grp"><i style="background:${x.col}" aria-hidden="true"></i>${esc(x.name)}</p>${e ? `<button class="pc" data-open="${esc(e["Entry ID"])}">${taped(t, i, st)}<span class="t">${esc(t["Title"])}</span><span class="row"><span>${esc(MKEY[m] || m)}</span>${stamp(scoreOf(e))}</span></button>` : `<div class="none">Nothing rated yet</div>`}</div>`; }).join("")}</div>
-    <h2 style="font-size:24px;font-weight:700;margin:52px 0 0">${me ? "Your notes" : "Notes"}</h2>
+    ${favs.length ? "" : topsHTML(tops, who, me, st)}
+    <h2>${me ? "Your notes" : "Notes"}</h2>
     ${notes.length ? `<ul class="pnotes">${few.map(e => { const t = titleOf(e); return `<li><button class="pc" data-open="${esc(e["Entry ID"])}" aria-label="Open ${esc(t["Title"])}">${coverBox(t)}</button><div><h3><button data-open="${esc(e["Entry ID"])}">${esc(t["Title"])}</button></h3><p>${esc(e["Notes"])}</p></div></li>`; }).join("")}</ul>${few.length < notes.length ? `<button class="lnk" id="allNotes">Show all ${notes.length} notes</button>` : ""}` : `<p class="empty">No notes yet.${me ? " To add one, open a title and choose Update progress or Edit details." : ""}</p>`}
    </div>
    <aside class="pside">
@@ -1842,13 +1842,15 @@ async function saveProfile(btn){
 /* The window for picking favorites: four spots on top, the whole log below. A title goes into the chosen spot. */
 let FV = null;   // {spots: title ids or null, at: the chosen spot, list: the log, best first}
 const FAV_SHOWN = 24;
-function favsDialog(at = 0){
-  const ids = favEntries(DB.prof.favorites).map(e => e["Title ID"]), score = e => (newestScore(e) || {score: -1}).score;
-  FV = {spots: Array.from({length: FAVS}, (_, i) => ids[i] || null), at, list: mineAll().sort((a, b) => score(b) - score(a) || String(b["Finished"] || "").localeCompare(String(a["Finished"] || "")) || titleOf(a)["Title"].localeCompare(titleOf(b)["Title"]))};
-  openDlg(`<form method="dialog">${dlgHead("Pick your favorites", DB.prof.is_public ? "Up to four, at the top of your profile and your public page." : "Up to four, at the top of your profile. Your log is private, so only you see them.")}
+function favsDialog(at){
+  const saved = favEntries(DB.prof.favorites), tips = saved.length ? [] : topRated().map(x => x.best).filter(Boolean), score = e => scoreOf(e) ?? -1;
+  const ids = (saved.length ? saved : tips).map(e => e["Title ID"]), spots = Array.from({length: FAVS}, (_, i) => ids[i] || null);
+  FV = {spots, at: at ?? (saved.length ? 0 : spots.indexOf(null)), list: mineAll().sort((a, b) => score(b) - score(a) || String(b["Finished"] || "").localeCompare(String(a["Finished"] || "")) || titleOf(a)["Title"].localeCompare(titleOf(b)["Title"]))};
+  openDlg(`<form method="dialog">${dlgHead("Pick your favorites", tips.length ? "These are your top rated. Change any you like, then save." : DB.prof.is_public ? "Up to four, at the top of your profile and your public page." : "Up to four, at the top of your profile. Your log is private, so only you see them.")}
   <div class="db favpick"><div class="spots" id="favSpots" role="group" aria-label="Your four spots"></div>
    <div class="phd"><p class="lab" id="favSay" aria-live="polite"></p><button type="button" class="lnk" id="favOff">Remove from favorites</button></div>
    <label><span hidden>Search your log</span><input id="favQ" type="search" placeholder="Search your log" autocomplete="off" enterkeyhint="search"></label>
+   ${FV.list.some(e => scoreOf(e) != null) ? `<p class="empty-note" id="favHint">Your highest scores come first.</p>` : ""}
    <div class="favgrid" id="favGrid" role="group" aria-label="Titles in your log"></div><p class="empty-note" id="favMore" role="status"></p></div>
   <div class="df"><button class="btn ghost" value="cancel">Cancel</button><button type="button" class="btn" id="saveFavs">Save favorites</button></div></form>`);
   dlg.classList.add("tall"); drawSpots(); drawFavGrid();
@@ -1864,6 +1866,7 @@ function drawFavGrid(){
   const q = $("favQ").value.trim().toLowerCase();
   const hits = FV.list.filter(e => { const t = titleOf(e); return !q || [t["Title"], t["Creator"], t["Series"]].some(x => String(x || "").toLowerCase().includes(q)); });
   $("favGrid").innerHTML = hits.slice(0, FAV_SHOWN).map(e => { const t = titleOf(e), id = t["Title ID"]; return `<button type="button" class="pc" data-fav="${esc(id)}" aria-pressed="${FV.spots.includes(id)}">${coverBox(t)}<span class="t">${esc(t["Title"])}</span></button>`; }).join("");
+  if ($("favHint")) $("favHint").hidden = !!q;
   $("favMore").textContent = !hits.length ? "No titles match that search." : hits.length > FAV_SHOWN ? `Showing ${FAV_SHOWN} of ${hits.length} titles. Search to find the rest.` : "";
 }
 /* Tapping a picked title takes it off. Any other goes into the chosen spot, and the next empty spot is up. */

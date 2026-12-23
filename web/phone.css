@@ -167,14 +167,14 @@
  .mcounts span{font-size:14px;font-weight:400}
  .pcols{margin-top:30px;gap:32px}
  .phd h2,.pmain>h2{font-size:19px!important}
- .pmain>h2,.pmain>.phd:not(:first-child){margin-top:32px!important}
+ .pmain>h2:not(:first-child),.pmain>.phd:not(:first-child){margin-top:32px!important}
  .nums{background:none;border-radius:0;padding:0}
  .tops .grp{min-height:44px;margin-bottom:18px;align-items:flex-start;font-size:14px;line-height:1.3}
  .tops .grp i{margin-top:3px}
  .favs{grid-column:1/-1;margin-top:26px}
  .shared .plate{margin-top:14px}
  .shared .mono{grid-row:auto}.shared .plate-tx>h1{align-self:center}.shared .plate-tx>p:not(:first-child){grid-column:1/-1}
- .favrow.none-yet{grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}.favrow.none-yet .none{padding:2px;font-size:13px;line-height:1.25}
+ .favask .btn{width:100%;min-height:48px}
  .favpick{padding-top:8px!important}
  #lookPrev .plate-in{display:flex;padding:14px 12px;gap:14px}
  .phd .lnk{min-height:44px}
