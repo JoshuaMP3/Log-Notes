@@ -317,7 +317,8 @@ h1,h2,h3{margin:0;color:var(--ink)}
 .queue li{display:grid;grid-template-columns:22px 48px minmax(0,1fr);gap:12px;align-items:center}
 .queue .no{font:700 20px var(--type);color:var(--accent)}
 .queue [data-open]{display:contents;font:inherit;color:inherit}
-.queue .btn{grid-column:3;justify-self:start;min-height:38px;padding:0 16px;border-radius:9px;font-size:14px}
+.queue .btn{grid-column:3;justify-self:start;min-height:30px;padding:0 12px;border-radius:8px;font-size:13px}
+:is(.queue,.ph-next) .btn{position:relative}:is(.queue,.ph-next) .btn::after{content:"";position:absolute;inset:-7px -6px}   /* small to look at, but still easy to tap */
 .queue:has(.btn){gap:20px}.queue li:has(.btn){row-gap:6px}.queue li:has(.btn) :is(.no,.th){grid-row:1/3}.queue li:has(.btn) .th+span{align-self:end}
 .queue .th{width:48px;height:72px;border-radius:4px;overflow:hidden;background:var(--tab)}
 .queue .th img{width:100%;height:100%;object-fit:cover;display:block}
