@@ -49,3 +49,7 @@
 [data-theme=dark] ::placeholder{color:#A3B2C5;opacity:1}
 [data-theme=dark] .go{background:#CBD9EA}
 [data-theme=dark] .rc-quote{border-color:rgba(179,162,230,.5)}
+/* the What's next card: the same red edge as by day */
+[data-theme=dark] dialog:has(.wn),[data-theme=dark] .cardface,[data-theme=dark] .ghostcard{border-top-color:#C25E55}
+[data-theme=dark] .wn .seg button[aria-pressed=false]{border-color:#5C7089}
+[data-theme=dark] .wn-l .stamp{color:var(--good);border-color:var(--good)}
