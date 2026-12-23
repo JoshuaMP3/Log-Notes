@@ -2065,14 +2065,16 @@ function matHTML(){
   const now = LNLook.known(DB.prof.page_style), pick = (name, v, on, label, i) => `<label><input type="radio" name="${name}" value="${v}"${on ? " checked" : ""}>${i}${label}</label>`;
   return `<fieldset class="vis"><legend>What should Log Notes look like?</legend>
     <div class="mats">${[["", "Standard", "plain"], ["cloth", "Cloth", "cloth"], ["paper", "Paper", "paper"], ["print", "Print", "print"]].map(([v, l, k]) => pick("p-mat", v, now.look === v, l, `<i class="mat-${k}"></i>`)).join("")}</div></fieldset>
-   <fieldset class="vis" id="dyes"${now.look === "cloth" ? "" : " hidden"}><legend>Cloth color</legend>
-    <div class="dyes">${Object.entries(LNLook.CLOTHS).map(([k, c]) => pick("p-dye", k, now.cloth === k, k[0].toUpperCase() + k.slice(1), `<i style="--dye:${c}"></i>`)).join("")}</div></fieldset>
+   <fieldset class="vis" id="dyes"${now.look ? "" : " hidden"}>${dyesHTML(now)}</fieldset>
    <p class="empty-note" style="margin:0">With Cloth, Paper or Print, a title’s page takes its color from the cover. Your public page keeps the standard look.</p>`;
 }
+/* The colors of the material that's picked. */
+const dyesHTML = m => m.look ? `<legend>${{cloth: "Cloth", paper: "Paper", print: "Ink"}[m.look]} color</legend>
+    <div class="dyes">${Object.entries(LNLook.COLORS[m.look]).map(([k, c]) => `<label><input type="radio" name="p-dye" value="${k}"${m.cloth === k ? " checked" : ""}><i class="dye-${m.look}" style="--dye:${c}"></i>${k[0].toUpperCase() + k.slice(1)}</label>`).join("")}</div>` : "";
 const matPicked = () => { const on = n => (dlg.querySelector(`input[name=${n}]:checked`) || {}).value; return LNLook.known({look: on("p-mat"), cloth: on("p-dye")}); };
-const matChanged = () => { if (!dlg.querySelector("[name=p-mat]")) return false; const a = matPicked(), b = LNLook.known(DB.prof.page_style); return a.look !== b.look || (a.look === "cloth" && a.cloth !== b.cloth); };
+const matChanged = () => { if (!dlg.querySelector("[name=p-mat]")) return false; const a = matPicked(), b = LNLook.known(DB.prof.page_style); return a.look !== b.look || a.cloth !== b.cloth; };
 /* The page's style with another material in it. The standard one isn't written down. */
-const withMaterial = (style, m) => { const {look, cloth, ...rest} = style || {}; return {...rest, ...(m.look ? {look: m.look} : {}), ...(m.look === "cloth" ? {cloth: m.cloth} : {})}; };
+const withMaterial = (style, m) => { const {look, cloth, ...rest} = style || {}; return {...rest, ...(m.look ? {look: m.look, cloth: m.cloth} : {})}; };
 /* Light or dark, kept in this browser. Picking one shows it straight away; closing without saving puts the saved one back. */
 function lookHTML(){
   const now = LNLook.saved(), pick = (val, title) => visRadio("p-look", val, now === val, title);
@@ -2082,7 +2084,12 @@ const lookPicked = () => (dlg.querySelector("input[name=p-look]:checked") || {va
 const settingsChanged = () => visChanged() || matChanged() || lookPicked() !== LNLook.saved();   // another window would lose these
 dlg.addEventListener("change", ev => {
   if (ev.target.name === "p-look") LNLook.show(ev.target.value);
-  if (/^p-(mat|dye)$/.test(ev.target.name)) { const m = matPicked(); $("dyes").hidden = m.look !== "cloth"; if (m.look === "cloth") LNMove.spread(ev.target.closest("label").querySelector("i"), () => LNLook.wear(m)); else { LNMove.clearCloth(); LNLook.wear(m); } }
+  if (!/^p-(mat|dye)$/.test(ev.target.name)) return;
+  if (ev.target.name === "p-mat") {   // back on the saved look, its saved color is picked again
+    const was = DB.prof.page_style || {}; $("dyes").innerHTML = dyesHTML(LNLook.known(was.look === ev.target.value ? was : {look: ev.target.value}));
+  }
+  const m = matPicked(); $("dyes").hidden = !m.look;
+  if (m.look) LNMove.spread(ev.target.closest("label").querySelector("i"), () => LNLook.wear(m)); else { LNMove.clearCloth(); LNLook.wear(m); }
 });
 dlg.addEventListener("close", () => { LNMove.clearCloth(); LNLook.show(LNLook.saved()); if (!$("app").hidden) LNLook.wear(LNLook.keptMaterial()); });
 /* Whether the window holds a choice that hasn't been saved. */
