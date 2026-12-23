@@ -26,11 +26,12 @@ function nameScore(typed: string, name: string): number {
 const score = (typed: string, h: Hit) =>
   Math.log10(h.fame + 1) + Math.max(...h.names.map((n, i) => nameScore(typed, n) * (i ? 0.5 : 1)));
 
+/* any: keep titles whose name doesn't fit too, but further down. */
 export function rank(typed: string, hits: Hit[], any = false): Suggestion[] {
   const t = bare(typed), fit = any ? hits : hits.filter((h) => h.names.some((n) => fits(t, n)));
   /* No name fits? Then it's a typo or a name the source knows and we don't: trust the source's own order. */
   if (!fit.length) return hits.slice(0, 5).map((h) => h.title);
-  return fit.map((h) => ({ h, s: score(typed, h) })).sort((a, b) => b.s - a.s).slice(0, MOST).map((x) => x.h.title);
+  return fit.map((h) => ({ h, s: score(typed, h) - (any && !fits(t, h.names[0]) ? 1.5 : 0) })).sort((a, b) => b.s - a.s).slice(0, MOST).map((x) => x.h.title);
 }
 
 /* ---------- the sources ---------- */
