@@ -45,7 +45,7 @@
  [data-theme=dark] .ctl input,[data-theme=dark] .seg button[aria-pressed=false],[data-theme=dark] .more select{border-color:#5C7089}
  [data-theme=dark] .ph-meds.one button[aria-pressed=false]{color:#A3B2C5}
 }
-[data-theme=dark] .queue .th{background:#24384E}
+[data-theme=dark] .queue .th,[data-theme=dark] .wn-l .th,[data-theme=dark] .qlist .th{background:#24384E}
 [data-theme=dark] ::placeholder{color:#A3B2C5;opacity:1}
 [data-theme=dark] .go{background:#CBD9EA}
 [data-theme=dark] .rc-quote{border-color:rgba(179,162,230,.5)}

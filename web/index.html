@@ -278,6 +278,11 @@ h1,h2,h3{margin:0;color:var(--ink)}
 .logrows .e button{background:none;border:0;padding:0;font:inherit;font-weight:600;color:var(--ink);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:0 1 auto;max-width:60%}
 .logrows .e button:hover{text-decoration:underline}
 .home-side{border-left:1px solid var(--line);padding:40px 30px 44px;display:flex;flex-direction:column;gap:34px}
+.next-h{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.next-h .sec{margin:0}
+.next-h .btn{min-height:38px;padding:0 13px;border-radius:9px;font-size:14px}
+.next-n{margin:8px 0 18px;font-size:14px;line-height:1.45;color:var(--muted)}
+.next-n .lnk{display:inline;min-height:0;padding:10px 0;font-size:inherit;text-align:left;text-decoration:underline;text-underline-offset:3px}
 .queue{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:12px}
 .queue li{display:grid;grid-template-columns:22px 48px minmax(0,1fr);gap:12px;align-items:center}
 .queue .no{font:700 20px var(--type);color:var(--accent)}
@@ -570,6 +575,36 @@ details summary{cursor:pointer}
 .set-row p{margin:0;min-width:0;font-size:15px;color:var(--muted);overflow-wrap:anywhere}
 .set-row b{display:block;font-size:16px;font-weight:600;color:var(--ink)}
 .set-row .btn{flex:none;min-width:116px;border-color:var(--line)}
+/* what's next: an index card */
+dialog:has(.wn){background:var(--white);border-top:8px solid var(--bad);border-radius:8px 8px 16px 16px}
+.wn .dh h3{font:700 30px/1.15 var(--type);letter-spacing:0;color:var(--accent)}
+.wn h4{margin:0;font-size:16px;font-weight:600}
+.wn .seg{gap:8px}
+.wn .seg button{min-height:44px;padding:0 16px;border-radius:10px;font-size:15px;background:var(--white)}
+.wn .seg button[aria-pressed=true]{background:var(--atint);border-color:var(--accent);color:var(--ink);box-shadow:inset 0 0 0 1px var(--accent)}
+.wn-l{list-style:none;margin:0;padding:0}
+.wn-l li{display:flex;align-items:center;gap:14px;padding:10px 0;border-bottom:1px solid var(--line)}
+.wn-l .th,.qlist .th{flex:none;width:48px;height:72px;border-radius:4px;overflow:hidden;background:var(--tab)}
+.wn-l .th img,.qlist .th img{width:100%;height:100%;object-fit:cover;display:block}
+.wn-l .tx,.qlist .tx{flex:1;min-width:0;overflow-wrap:anywhere}
+.wn-l b,.qlist b{display:block;font-weight:600;line-height:1.25}
+.wn-l small,.qlist small{display:block;font-size:14px;color:var(--muted)}
+.wn-l .acts{flex:none;display:flex;align-items:center;gap:8px}
+.wn-l .btn.stay{border-color:var(--line)}
+.wn-l .stamp{font-size:15px;color:var(--good);border-color:var(--good)}
+.df .first{margin-right:auto}
+dialog.deal{animation:deal .5s cubic-bezier(.2,.8,.25,1) both}
+@keyframes deal{0%{transform:translate(70px,-46px) rotate(5deg);opacity:0}100%{transform:none}}
+/* the whole queue: the rows scroll, the heading and Done stay put */
+dialog[open]:has(.qlist){display:flex;flex-direction:column;overflow:hidden}
+dialog:has(.qlist)>form{display:flex;flex-direction:column;min-height:0}
+.db:has(.qlist){display:block;position:relative;overflow-y:auto;min-height:0;padding-top:6px;padding-bottom:6px}
+.qlist{list-style:none;margin:0;padding:0;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+.qlist li{display:flex;align-items:center;gap:12px;padding:6px 8px 6px 0;border-bottom:1px solid var(--line);background:var(--paper);cursor:grab;transition:transform .15s}
+.qlist li.held{position:relative;z-index:2;background:var(--atint);border-radius:8px;box-shadow:0 10px 24px -12px rgba(9,23,38,.6);cursor:grabbing;transition:none}
+.qlist .th{width:40px;height:60px}
+.qlist .no{flex:none;min-width:22px;font:700 19px var(--type);color:var(--accent)}
+.grip{flex:none;width:44px;height:52px;display:grid;place-items:center;border:0;background:none;color:var(--muted);cursor:inherit;touch-action:none;border-radius:8px}
 /* bringing in a log */
 .imp-how{margin:0;padding-left:22px;display:grid;gap:10px}
 .imp-n{display:grid;grid-template-columns:44px minmax(0,1fr);gap:14px;align-items:baseline;padding:11px 0;border-top:1px solid var(--line)}
@@ -660,7 +695,7 @@ details summary{cursor:pointer}
 @media (max-width:520px){[data-seg=media] button{font-size:13px;padding:0 2px}}
 </style>
 <link rel="stylesheet" href="recap.css?v=1">
-<link rel="stylesheet" href="phone.css?v=4">
+<link rel="stylesheet" href="phone.css?v=5">
 <div class="note-ov" id="post" hidden>
  <div class="note-wrap">
   <div class="note-pg" id="notePg">
