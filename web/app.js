@@ -462,7 +462,7 @@ function quietNudges(days){   // days by title, or "any" for all of them. 0 ends
 }
 function nudgeLater(id){
   quietNudges({any: 7, [id]: 30}); render();
-  const b = [...document.querySelectorAll(`#v-home [data-step="${CSS.escape(id)}"]`)].find(x => x.offsetParent); if (b) b.focus({preventScroll: true});
+  const b = [...document.querySelectorAll(`#v-home :is([data-step],[data-where])`)].filter(x => [x.dataset.step, x.dataset.where].includes(id)).find(x => x.offsetParent); if (b) b.focus({preventScroll: true});
 }
 /* ----- a title finished from the desk stays there with a stamp until the person leaves Home -----
    before: the numbers on the meter until the stamp lands. */
@@ -477,8 +477,8 @@ const deskButtons = (e, row) => !sentOff(e) ? quickButtons(e) : row ? clearedSta
 const deskText = (e, kind) => `<span data-said="${esc(e["Entry ID"])}" data-kind="${kind}">${esc(kind === "line" ? deskLine(e) : deskSaid(e))}</span>`;
 function quickButtons(e){
   if (!canEdit()) return "";
-  const t = titleOf(e), id = esc(e["Entry ID"]), name = esc(t["Title"]), step = stepOf(e, t)[1];
-  return `<div class="quick"><button class="btn act" data-step="${id}" aria-label="${step}, ${name}">${step}</button>${outNow(t) ? `<button class="btn" data-catchup="${id}" aria-label="Caught up, ${name}">Caught up</button>` : `<button class="btn" data-finish="${id}" aria-label="Finish, ${name}">Finish</button>`}${notNow(e)}</div>`;
+  const t = titleOf(e), id = esc(e["Entry ID"]), name = esc(t["Title"]), [kind, step] = seasonsOf(t).length ? ["where", "Set episode"] : ["step", stepOf(e, t)[1]];
+  return `<div class="quick"><button class="btn act" data-${kind}="${id}" aria-label="${step}, ${name}">${step}</button>${outNow(t) ? `<button class="btn" data-catchup="${id}" aria-label="Caught up, ${name}">Caught up</button>` : `<button class="btn" data-finish="${id}" aria-label="Finish, ${name}">Finish</button>`}${notNow(e)}</div>`;
 }
 function deskHTML(desk){
   const id = e => esc(e["Entry ID"]), name = e => esc(titleOf(e)["Title"]);
@@ -549,11 +549,23 @@ function stepProgress(e){
   setProgress(id, to);
   toast(`${t["Title"]}: ${deskSaid(byId(id))}`, () => { if (NUDGE.thanks === id) { NUDGE.thanks = ""; quietNudges({any: 0}); } setProgress(id, was); });
 }
+/* A show's episode, picked in its own window. It saves at once, and "Undo" puts the last one back. */
+function setEpisode(e, to){
+  const t = titleOf(e), id = e["Entry ID"], was = e["Progress"], st = e["Status"], end = num(endOf(e, t));
+  if (end && to >= end) return editDialog(e, true);
+  closeDlg();
+  if (to === was && st === "In Progress") return;
+  if (outNow(t) && to >= outNow(t)) return catchUp(e, to);
+  const cheer = NUDGE.id === id && to > (was || 0), put = (p, status) => { setProgress(id, p, status); if (S.cur) render(); };
+  if (cheer) { NUDGE.thanks = id; quietNudges({any: 7}); }
+  put(to, st === "In Progress" ? "" : "In Progress");
+  toast(`${t["Title"]}: ${deskSaid(byId(id))}`, () => { if (cheer) { NUDGE.thanks = ""; quietNudges({any: 0}); } put(was, st === "In Progress" ? "" : st); });
+}
 /* The newest episode of a show that's still running: it leaves the desk until more come out. */
 function catchUp(e, to){
-  const t = titleOf(e), id = e["Entry ID"], was = e["Progress"];
+  const t = titleOf(e), id = e["Entry ID"], was = e["Progress"], st = e["Status"];
   setProgress(id, to || Math.max(outNow(t), was || 0), "Caught Up");
-  toast(`You’re caught up on ${t["Title"]}. It’s under On Hold & Caught Up in your library.`, () => setProgress(id, was, "In Progress"));
+  toast(`You’re caught up on ${t["Title"]}. It’s under On Hold & Caught Up in your library.`, () => setProgress(id, was, st));
 }
 /* Nothing in progress. Up next is only suggested when there's something in it. */
 function emptyDesk(queued){
@@ -941,7 +953,7 @@ function detailHTML(e){
   /* The likely next step goes first. A finished title has no progress left to update, so its review or its replay does. */
   const act = (kind, text) => `<button class="btn" data-${kind}="${esc(e["Entry ID"])}">${text}</button>`, done = e["Status"] === "Finished", replaying = runs.some(r => r["Status"] === "In Progress");
   const review = act("review", e["Rating"] != null || e["Review"] ? "Edit review" : "Write a review"), replay = act("replay", replaying ? "Update replay" : "Start a replay");
-  const acts = !done ? [act("edit", "Update progress"), review] : [...(replaying ? [replay, review] : [review, replay]), act("edit", "Edit details")];
+  const acts = seasonsOf(t).length && ["In Progress", "On Hold", "Caught Up"].includes(e["Status"]) ? [act("where", "Set episode"), review, act("edit", "Edit details")] : !done ? [act("edit", "Update progress"), review] : [...(replaying ? [replay, review] : [review, replay]), act("edit", "Edit details")];
   const i = S.ctx.indexOf(e["Entry ID"]), n = S.ctx.length;
   const by = {"Movie":"Directed by ","TV Series":"Created by ","Video Game":"","Book":"By ","Manga":"By ","Anime":""}[media] ?? "";
   return `<div class="wrap" style="padding-right:28px">
@@ -1447,7 +1459,7 @@ function pickSugg(i){
 function clearPick(){
   if (!found && !picked) return;
   found = picked = null; S.lk = null;
-  fillTitle({}); setSoon(""); refreshStatuses(segVal("media"));
+  fillTitle({}); setSoon(""); refreshStatuses(segVal("media")); addPlace();
   dlg.querySelector("#found").innerHTML = "";
 }
 function fillTitle(d){
@@ -1475,6 +1487,7 @@ async function pickOutside(d){
     fillTitle(x); setSoon(x.releaseDate); refreshStatuses(media, x.ended);
     S.lk = {"Hours (Main)": x.hoursMain ?? null, "Hours (100%)": x.hoursFull ?? null, "Length Source": x.lengthSource || "",
       ...(media === "TV Series" ? {"Seasons": x.seasons || [], "Aired": x.aired ?? null, "Ended": x.ended ?? null} : {})};
+    addPlace();
   };
   const ready = x => `From the ${outside(media)}${x.creator ? ": " + x.creator : ""}${x.year ? ", " + x.year : ""}. ${x.coverUrl ? "Cover and details are ready." : "Details are ready, but it has no cover."}`;
   dlg.querySelector("#a-title").value = d.title;
@@ -1512,7 +1525,7 @@ function pickTitle(id){
   dlg.querySelector("#a-title").value = t["Title"];
   fillTitle({creator: t["Creator"], year: t["Year"], releaseDate: t["Release Date"], genres: t["Genres"], series: t["Series"], order: t["Series Order"], part: t["Part Type"], total: t["Total"], seasons: t["Seasons"]});
   dlg.querySelector("#prev").innerHTML = prevHTML(t); fetchArt(t);
-  setSoon(t["Release Date"]);
+  setSoon(t["Release Date"]); addPlace();
   dlg.querySelector("#found").innerHTML = `<div class="found">${inLog(t) ? "This one is already in your library." : `From the catalog${t["Creator"] ? ": " + esc(t["Creator"]) : ""}${t["Year"] ? ", " + esc(t["Year"]) : ""}. Cover and details are ready.`}</div>`;
 }
 function addDialog(prefill){
@@ -1534,6 +1547,7 @@ function addDialog(prefill){
    </div>
    <div><p class="lab">Status</p><div id="stWrap">${statusSeg(media, "Planned")}</div></div>
    ${notesField("a-notes", "")}
+   <div id="placeWrap"></div>
    <div id="doneExtra" hidden>
     <p class="empty-note" style="margin:0 0 8px">Already done? Add what you remember. Every field here is optional.</p>
     <div id="finWrap">${whenField("af", "", "unknown")}</div>
@@ -1643,6 +1657,7 @@ async function saveAdd(){
     "Added": new Date().toISOString(), "Started": status === "In Progress" ? today() : ""};
   const show = {"Media Type": media, ...(ex || S.lk)};
   if (status === "Caught Up" && outNow(show)) entry["Progress"] = outNow(show);
+  if (PLACED.includes(status) && dlg.querySelector("#place") && place.p) entry["Progress"] = place.p;
   if (status === "Finished" || status === "Dropped") {
     const rating = scoreVal();
     const fin = status === "Finished" ? whenVal("af") : "", rec = segVal("arec"), review = v("a-review");
@@ -1700,7 +1715,7 @@ function autoFinish(){
   const out = num(f.dataset.out), to = p == null ? "" : end && p >= end ? "Finished" : out && p >= out && st !== "Finished" ? "Caught Up" : "";
   if (to) { if (st !== to) { autoFrom = st; set(to); } }
   else if (autoFrom) { set(autoFrom); autoFrom = ""; }
-  else if (dlg.querySelector("#d-ep") && ["Caught Up", "Finished"].includes(st)) set("In Progress");   // back to a show that has more to watch
+  else if (dlg.querySelector("#place") && ["Caught Up", "Finished"].includes(st)) set("In Progress");   // back to a show that has more to watch
 }
 /* The slider on a phone and the progress box are the same number. */
 function slideProgress(el){
@@ -1714,28 +1729,80 @@ function paintFinish(){
   dlg.querySelector("#dfWrap").hidden = !fin; paintSeen();
   b.textContent = !fin || !rate ? "Save" : scoreVal() != null || segVal("frec") || v("d-review") ? "Finish and rate" : "Finish";
 }
-/* Which season and episode. A show with many seasons gets a drop-down, because a button for each would fill the window. */
-const SEASON_BUTTONS = 12;
-function showField(e, t){
-  const c = seasonsOf(t), at = showAt(t, e["Progress"]), names = c.map((_, i) => String(i + 1)), now = String(at.season);
+/* ----- where someone is in a show: the season, and the last episode they watched -----
+   The same field is in its own window (whereDialog), in Update and in Log It. p counts every episode watched, as in "TV shows" above.
+   Many seasons get a drop-down, and a very long season a box to type in, because a button for each would fill the window. */
+const SEASON_BUTTONS = 12, EPISODE_BUTTONS = 30;
+let place = null;   // {t, p, season, was, picked}. picked: what to do with the new number
+const placeField = (t, p, picked) => { place = {t, p: p || 0, was: p || 0, season: showAt(t, p).season, picked}; return `<div class="place" id="place">${placeHTML()}</div>`; };
+function placeHTML(){
+  const {t, p, season} = place, c = seasonsOf(t), of = c[season - 1], before = episodesTo(t, season, 0), here = Math.max(0, p - before), now = String(season), names = c.map((_, i) => String(i + 1));
+  const out = outNow(t) ? outNow(t) - before : of, soon = Math.max(0, out) + 1;
   return `${c.length < 2 ? "" : c.length <= SEASON_BUTTONS ? `<div role="group" aria-labelledby="d-slab"><p class="lab" id="d-slab">Season</p>${seg("season", names, now)}</div>`
     : `<label class="f">Season<select id="d-season">${names.map(n => `<option${n === now ? " selected" : ""}>${n}</option>`).join("")}</select></label>`}
-   <input type="hidden" id="d-prog" value="${esc(e["Progress"] ?? "")}">`;
+   ${of > EPISODE_BUTTONS ? `<label class="f">Last episode you watched (of ${of})<input id="d-ep" inputmode="numeric" value="${here && here <= of ? here : ""}"></label>`
+    : `<div role="group" aria-labelledby="d-elab"><p class="lab" id="d-elab">Last episode you watched</p>
+    <div class="eps">${Array.from({length: of}, (_, i) => i + 1).map(n => `<button type="button" data-ep="${n}" class="${n <= here ? "seen" : ""}${n >= soon ? " soon" : ""}" aria-pressed="${n === here}" aria-label="Episode ${n}${n >= soon ? ", not out yet" : ""}">${n}</button>`).join("")}</div></div>`}
+   ${soon > of ? "" : `<p class="empty-note">${soon === 1 ? "This season isn’t out yet." : soon === of ? `Episode ${of} isn’t out yet.` : `Episodes ${soon} to ${of} aren’t out yet.`}</p>`}`;
 }
-/* The season and the episode box make one number, kept in the hidden progress box. */
-function syncShow(el){
-  const box = dlg.querySelector("#d-ep"), e = byId(dlg.querySelector("#saveEdit").dataset.id), t = titleOf(e), s = Number(segVal("season") || v("d-season") || 1), of = seasonsOf(t)[s - 1], was = showAt(t, e["Progress"]);
-  if (el !== box) box.value = s === was.season && was.episode || "";
-  else if (num(box.value) > of) box.value = of;
-  dlg.querySelector("#d-prog").value = episodesTo(t, s, Math.max(0, Math.floor(num(box.value) || 0)));
-  dlg.querySelector("#d-elab").textContent = `Episode (of ${of})`;
-  autoFinish(); paintFinish();
+function drawPlace(focus){
+  dlg.querySelector("#place").innerHTML = placeHTML();
+  const to = dlg.querySelector(`#place ${focus}`); if (to) to.focus({preventScroll: true});
+}
+/* Another season on its own counts the seasons before it. Going back to the first one brings its episode back. */
+function pickSeason(n){
+  const back = n === showAt(place.t, place.was).season;
+  place.season = n;
+  if (!dlg.querySelector(".wherewin")) place.p = back ? place.was : episodesTo(place.t, n, 0);
+  drawPlace(dlg.querySelector("#d-season") ? "#d-season" : `[data-seg=season] [data-v="${n}"]`); place.picked(place.p, true);
+}
+/* Pressing the picked episode again unpicks it. */
+function pickEpisode(n){
+  const {t, season, p} = place, to = episodesTo(t, season, n), off = to === p && !dlg.querySelector(".wherewin");
+  place.p = off ? episodesTo(t, season, 0) : to;
+  drawPlace(`[data-ep="${n}"]`); place.picked(place.p);
+}
+function typeEpisode(box){
+  const of = seasonsOf(place.t)[place.season - 1], n = Math.min(of, Math.max(0, Math.floor(num(box.value) || 0)));
+  if (n === of) box.value = of;
+  place.p = episodesTo(place.t, place.season, n); place.picked(place.p, true);
+}
+/* The window behind "Set episode". Picking an episode saves it, so there's no Save button, except where the number is typed. */
+function whereDialog(e){
+  const t = titleOf(e), long = () => dlg.querySelector("#d-ep");
+  openDlg(`<form method="dialog" class="wherewin">${dlgHead("Where are you in " + esc(t["Title"]) + "?", "Your pick saves right away.")}
+  <div class="db">${placeField(t, e["Progress"], (p, wait) => { if (!wait) return setEpisode(e, p); dlg.querySelector("#saveWhere").hidden = !long(); })}</div>
+  <div class="df"><button type="button" class="lnk first" data-edit="${esc(e["Entry ID"])}">Add a note or change the status</button><button type="button" class="btn" id="saveWhere" hidden>Save</button></div></form>`);
+  dlg.querySelector("#saveWhere").onclick = () => setEpisode(e, place.p);
+  dlg.querySelector("#saveWhere").hidden = !long();
+}
+/* The same field while a title is being logged, for a show that has been started. */
+const PLACED = ["In Progress", "On Hold", "Dropped"];
+function addPlace(){
+  const box = dlg.querySelector("#placeWrap"); if (!box) return;
+  const t = {"Media Type": segVal("media"), "Title": v("a-title"), ...(found || {...S.lk, "Total": num(v("a-total"))})}, st = segVal("status");
+  const same = place && dlg.querySelector("#place") && place.t["Title"] === t["Title"] && String(place.t["Seasons"]) === String(t["Seasons"]);
+  if (same && (PLACED.includes(st) || atEnd(place) === st)) return;
+  place = null; box.innerHTML = seasonsOf(t).length && PLACED.includes(st) ? placeField(t, 0, addPicked) : "";
+}
+/* The question sits below the notes, so on a small screen it scrolls into view when the status brings it up. */
+function showPlace(){ const box = dlg.querySelector("#placeWrap"); if (box && place && box.firstChild) box.scrollIntoView({block: "nearest", behavior: reduce ? "auto" : "smooth"}); }
+const atEnd = ({t, p}) => p && p >= (outNow(t) || t["Total"]) ? stillOn(t) ? "Caught Up" : "Finished" : "";
+/* The last episode finishes the show, as it does in Update. An earlier one takes that back. */
+function addPicked(){
+  const st = segVal("status"), to = atEnd(place) || (["Caught Up", "Finished"].includes(st) ? "In Progress" : st);
+  if (to === st || st === "Dropped") return;
+  dlg.querySelectorAll('[data-seg="status"] button').forEach(b => b.setAttribute("aria-pressed", b.dataset.v === to)); doneFields(to);
+}
+function doneFields(status){
+  const x = dlg.querySelector("#doneExtra"); if (!x) return;
+  x.hidden = !["Finished", "Dropped"].includes(status); dlg.querySelector("#finWrap").hidden = status !== "Finished";
 }
 function paintSeen(){
   const line = dlg.querySelector("#d-seen"); if (!line) return;
-  const e = byId(dlg.querySelector("#saveEdit").dataset.id), t = titleOf(e), st = segVal("status"), p = num(v("d-prog")) || 0, out = outNow(t), some = out && out < t["Total"];
-  line.textContent = ["Caught Up", "Finished"].includes(st) && st !== e["Status"] && p < (out || t["Total"]) ? `Saving marks all ${out || t["Total"]} episodes${some ? " that are out" : ""} as watched.`
-    : `${p} of ${plural(t["Total"], "episode")} watched.${some ? ` ${out} ${out === 1 ? "is" : "are"} out so far.` : ""}`;
+  const e = byId(dlg.querySelector("#saveEdit").dataset.id), t = titleOf(e), st = segVal("status"), p = num(v("d-prog")) || 0, out = outNow(t);
+  line.textContent = ["Caught Up", "Finished"].includes(st) && st !== e["Status"] && p < (out || t["Total"]) ? `Saving marks all ${out || t["Total"]} episodes${out && out < t["Total"] ? " that are out" : ""} as watched.`
+    : `${p} of ${plural(t["Total"], "episode")} watched.`;
 }
 /* finishing: opened by a Finish button, so it only asks how it was. The other fields are there but out of sight, and keep their values. */
 function editDialog(e, finishing){
@@ -1753,12 +1820,12 @@ function editDialog(e, finishing){
     <label class="f">Your review<textarea id="d-review" placeholder="A few words, if you like">${esc(e["Review"])}</textarea></label>
     ${when}</section>`}
    ${game ? `<div><p class="lab">Track progress by</p>${seg("punit", [["%","Percentage"],["hours","Hours played"]], hrs ? "hours" : "%")}</div>` : ""}
-   ${show ? showField(e, t) : ""}${end && !show ? `<input class="ph-only" id="d-slide" type="range" min="0" max="${esc(end)}" step="${end % 1 ? 0.1 : 1}" value="${esc(hrs ? 0 : e["Progress"] ?? 0)}" aria-label="Progress">` : ""}
-   <div class="row2 prog">
-    ${show ? `<label class="f"><span id="d-elab">Episode (of ${showAt(t, e["Progress"]).of})</span><input id="d-ep" inputmode="numeric" value="${esc(showAt(t, e["Progress"]).episode || "")}"></label>` : `<label class="f"><span id="d-plab">Progress (${esc(unit === "%" ? "percent complete" : unit)}${t["Total"] && unit !== "%" ? " of " + esc(t["Total"]) : ""})</span><input id="d-prog" inputmode="decimal" data-unit="${hrs ? "" : "%"}" value="${esc(e["Progress"] ?? "")}"></label>`}
+   ${show ? `${placeField(t, e["Progress"], p => { dlg.querySelector("#d-prog").value = p; autoFinish(); paintFinish(); })}<input type="hidden" id="d-prog" value="${esc(e["Progress"] ?? "")}">
+   <p class="empty-note" id="d-seen" role="status" style="margin:-6px 0 0"></p>` : ""}${end && !show ? `<input class="ph-only" id="d-slide" type="range" min="0" max="${esc(end)}" step="${end % 1 ? 0.1 : 1}" value="${esc(hrs ? 0 : e["Progress"] ?? 0)}" aria-label="Progress">` : ""}
+   <div class="row2 prog${show ? " dateonly" : ""}">
+    ${show ? "" : `<label class="f"><span id="d-plab">Progress (${esc(unit === "%" ? "percent complete" : unit)}${t["Total"] && unit !== "%" ? " of " + esc(t["Total"]) : ""})</span><input id="d-prog" inputmode="decimal" data-unit="${hrs ? "" : "%"}" value="${esc(e["Progress"] ?? "")}"></label>`}
     <label class="f">Started<input id="d-start" type="date" value="${esc(String(e["Started"]).slice(0,10))}"></label>
    </div>
-   ${show ? `<p class="empty-note" id="d-seen" role="status" style="margin:-6px 0 0"></p>` : ""}
    ${game ? `<p class="empty-note" id="d-hours" style="margin:-6px 0 0" hidden>${t["Hours (Main)"] ? `The main story takes about ${esc(t["Hours (Main)"])} hours. ` : ""}Set the status to Finished when you’re done.</p>` : ""}
    ${was ? `<div id="dfWrap">${when}</div>` : ""}
    ${more("Start date, format, store and tags", `${ownershipFields(e, media, e["Status"])}
@@ -2765,6 +2832,8 @@ document.addEventListener("click", ev => {
   if (t.id === "allNotes") { S.allNotes = true; renderProfile(); document.querySelectorAll(".pnotes h3 button")[NOTES_SHOWN].focus(); return; }
   if (t.id === "saveGoal") return saveGoal(t);
   if (d.edit) { const e = byId(d.edit); if (e) editDialog(e); return; }
+  if (d.where) { const e = byId(d.where); if (e) whereDialog(e); return; }
+  if (d.ep) return pickEpisode(Number(d.ep));
   if (d.step) { const e = byId(d.step); if (e) stepProgress(e); return; }
   if (d.finish) { const e = byId(d.finish); if (e) editDialog(e, true); return; }
   if (d.later) return nudgeLater(d.later);
@@ -2852,17 +2921,17 @@ document.addEventListener("click", ev => {
     if (sg.dataset.seg === "status" && dlg.querySelector("#own") && d.v === "Wishlist") { const a = dlg.querySelector("#f-access"); if (a && !a.value) a.value = "Not Owned"; }
     if (sg.dataset.seg === "punit") paintUnit(d.v);
     if (sg.dataset.seg === "nkind") { NOTE.kind = d.v; $("n-text").placeholder = NOTE_KINDS[d.v]; }
-    if (sg.dataset.seg === "season") syncShow(t);
+    if (sg.dataset.seg === "season") return pickSeason(Number(d.v));
     if (sg.dataset.seg.endsWith("when")) showWhen(sg.dataset.seg.slice(0, -4));
     if (dlg.querySelector("#saveEdit")) { if (sg.dataset.seg === "status") autoFrom = ""; paintFinish(); }
-    if (sg.dataset.seg === "status" && dlg.querySelector("#doneExtra")) { const x = dlg.querySelector("#doneExtra"); x.hidden = !(d.v === "Finished" || d.v === "Dropped"); dlg.querySelector("#finWrap").hidden = d.v !== "Finished"; }
+    if (sg.dataset.seg === "status") { doneFields(d.v); addPlace(); if (PLACED.includes(d.v)) showPlace(); }
   }
 });
-dlg.addEventListener("change", ev => { const t = ev.target; if (t.id === "impFile" && t.files.length) importFiles(t.dataset.from, [...t.files]); if (t.dataset.item) importPick(t); if (t.id === "d-season") syncShow(t); });
+dlg.addEventListener("change", ev => { const t = ev.target; if (t.id === "impFile" && t.files.length) importFiles(t.dataset.from, [...t.files]); if (t.dataset.item) importPick(t); if (t.id === "d-season") pickSeason(Number(t.value)); });
 document.addEventListener("change", ev => { if (ev.target.id === "sortSel" || ev.target.id === "phSort") { S.sort = ev.target.value; renderLibrary(); } if (ev.target.id === "phStatus") { S.filter = ev.target.value; S.userFilter = true; renderLibrary(); } if (ev.target.id === "g-type" || ev.target.name === "g-kind") goalTypeFields(true); if (["g-media", "g-series"].includes(ev.target.id)) goalTypeFields(); if (ev.target.name === "p-vis") $("visNotes").hidden = ev.target.value !== "public"; });
 dlg.addEventListener("submit", ev => { if (!ev.submitter || ev.submitter.value !== "cancel") ev.preventDefault(); });
 phone.addEventListener("change", () => { if (S.loaded) render(); });
-dlg.addEventListener("input", ev => { slideProgress(ev.target); if (ev.target.id === "d-ep") syncShow(ev.target); if (ev.target.id === "d-prog") autoFinish(); if (ev.target.id === "d-prog" || ev.target.id === "d-review") paintFinish(); if (ev.target.id === "favQ") drawFavGrid(); if (ev.target.id === "s-initials") drawLook(); if (ev.target.id === "g-year") goalTypeFields(); });
+dlg.addEventListener("input", ev => { slideProgress(ev.target); if (ev.target.id === "d-ep") typeEpisode(ev.target); if (ev.target.id === "d-prog") autoFinish(); if (ev.target.id === "d-prog" || ev.target.id === "d-review") paintFinish(); if (ev.target.id === "favQ") drawFavGrid(); if (ev.target.id === "s-initials") drawLook(); if (ev.target.id === "g-year") goalTypeFields(); });
 document.addEventListener("input", ev => { if (ev.target.id !== "lq") return; const pos = ev.target.selectionStart; S.q = ev.target.value; renderLibrary(); const q = $("lq"); q.focus(); try { q.setSelectionRange(pos, pos); } catch {} });
 document.addEventListener("keydown", ev => {
   const r = ev.target.closest && ev.target.closest("tr[data-row]");

@@ -257,6 +257,11 @@
  .tall .db:has(.sugg:not([hidden])){padding-bottom:70vh}
  .more>summary,dialog details>summary{display:list-item;min-height:44px;padding:10px 0;font-size:15px;font-weight:600;cursor:pointer}
  dialog form:has(.more:not([open])) .prog label:not(:first-child){display:none}
+ dialog form:has(.more:not([open])) .prog.dateonly{display:none}
+ .dateonly>label{max-width:none}
+ .eps{grid-template-columns:repeat(5,minmax(0,1fr));gap:8px}
+ .eps button{min-height:46px;font-size:17px;border-color:#AEB8C6;background:var(--white)}
+ dialog:has(.wherewin){width:100%}
  .note-ov{padding:var(--edge)}
 
  /* what's next and the queue */
