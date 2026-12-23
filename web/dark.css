@@ -1,0 +1,55 @@
+/* Log Notes, dark: a navy desk, paper one step lighter, and light ink. look.js sets data-theme on the page.
+   Most of it is the color variables; the rules after them cover colors written out elsewhere. */
+[data-theme=dark][data-theme]{color-scheme:dark;
+ --desk:#0B1521;--tab:#101D2B;--paper:#162536;--white:#1E3044;--strip:#0B1521;
+ --ink:#E9F0F9;--muted:#A3B2C5;--line:#34475C;
+ --primary:#77A3D8;--ptext:#94BDEB;--secondary:#A1CCDB;--accent:#B3A2E6;--atint:#2B2A4C;
+ --good:#86C79A;--gtint:#1D3B2E;--warn:#DDB26C;--wtint:#40331C;--bad:#E58A80;--action:#3A6DB8;--danger:#B5433F;
+ --stamp:#B3A2E6;--pad:#2B2A4C}
+[data-theme=dark] :focus-visible{outline-color:#94BDEB}
+/* do-something buttons: still the action blue, with a quieter edge */
+[data-theme=dark] .btn.act,[data-theme=dark] .df .btn[type=button]:not(.ghost):not(.stay){border-color:#6C98D6}
+[data-theme=dark] .btn.logit{border-color:#A9C6EC;box-shadow:3px 3px 0 #4B6A93}
+[data-theme=dark] .btn.logit:hover{box-shadow:4px 4px 0 #4B6A93}
+[data-theme=dark] .btn:not(.ink):not(.act):not(.logit):not(.del):not(.danger):not(.ghost){border-color:#5C7089}
+[data-theme=dark] .btn.ink{background:#CBD9EA;border-color:#CBD9EA}
+[data-theme=dark] .genres span.on{background:#3A4F68;border-color:#3A4F68;color:var(--ink)}
+[data-theme=dark] .score10 button[aria-pressed=true]{color:#0B1521}
+[data-theme=dark] .b-good{color:#0B1521}
+[data-theme=dark] .plate{border-color:#5C7089}
+[data-theme=dark] .box .ok.yes,[data-theme=dark] .auth-msg.good{color:#9AD6AC}
+[data-theme=dark] .box .ok.no,[data-theme=dark] .auth-msg.bad,[data-theme=dark] .lnk.del,[data-theme=dark] .btn.del{color:#F0A29A}
+[data-theme=dark] .btn.del{border-color:#8A4B4B}
+[data-theme=dark] .lnk.del:hover,[data-theme=dark] .btn.del:hover{color:#F7C1BB}
+[data-theme=dark] .vis-row label:has(input:checked){background:var(--atint)}
+[data-theme=dark] .auth-side{background:#101D2B}
+[data-theme=dark] .auth-side>p,[data-theme=dark] .auth-note p{color:#C3CFDE}
+[data-theme=dark] .auth-form .margin,[data-theme=dark] .margin,[data-theme=dark] .logrows .d,[data-theme=dark] .auth-rows .d{border-color:rgba(179,162,230,.5)}
+/* the panel that is dark by day becomes violet by night, so it still stands out */
+[data-theme=dark] .wrapped{background:var(--atint);color:var(--ink)}
+[data-theme=dark] .wrapped h2{color:var(--ink)}
+[data-theme=dark] .ph{background:#24384E}
+[data-theme=dark] .ph.load::after{background-image:linear-gradient(100deg,transparent 30%,#ffffff1f 50%,transparent 70%)}
+[data-theme=dark] dialog{box-shadow:0 0 0 1px #34475C,0 24px 60px -18px #000}
+[data-theme=dark] dialog::backdrop{background:rgba(3,8,15,.68)}
+[data-theme=dark] .cardface,[data-theme=dark] .ghostcard{background-color:#1E3044;background-image:repeating-linear-gradient(to bottom,transparent 0,transparent 31px,#3A5573 31px,#3A5573 32px)}
+[data-theme=dark] .note-pg{background-color:#162536;background-image:repeating-linear-gradient(to bottom,transparent 0,transparent 39px,#34475C 39px,#34475C 40px)}
+[data-theme=dark] .note-rule{background:#B3A2E6}
+[data-theme=dark] .toast{box-shadow:0 12px 30px -10px #000}
+@media (max-width:700px){
+ [data-theme=dark] .tabs button{color:#A3B2C5;background:#1C2C3E;box-shadow:inset 0 5px 5px -5px #000}
+ [data-theme=dark] .tabs button[aria-selected=true]{color:var(--ink);background:var(--paper);box-shadow:none}
+ [data-theme=dark] .btn.logit{box-shadow:none}
+ [data-theme=dark] .plate-act .btn.ink{border-color:#5C7089;background:var(--paper);color:var(--ink)}
+ [data-theme=dark] .upbar .btn{background:var(--action);border-color:var(--action);color:#fff}
+ [data-theme=dark] .ctl input,[data-theme=dark] .seg button[aria-pressed=false],[data-theme=dark] .more select{border-color:#5C7089}
+ [data-theme=dark] .ph-meds.one button[aria-pressed=false]{color:#A3B2C5}
+}
+[data-theme=dark] .queue .th,[data-theme=dark] .wn-l .th,[data-theme=dark] .qlist .th{background:#24384E}
+[data-theme=dark] ::placeholder{color:#A3B2C5;opacity:1}
+[data-theme=dark] .go{background:#CBD9EA}
+[data-theme=dark] .rc-quote{border-color:rgba(179,162,230,.5)}
+/* the What's next card: the same red edge as by day */
+[data-theme=dark] dialog:has(.wn),[data-theme=dark] .cardface,[data-theme=dark] .ghostcard{border-top-color:#C25E55}
+[data-theme=dark] .wn .seg button[aria-pressed=false]{border-color:#5C7089}
+[data-theme=dark] .wn-l .stamp{color:var(--good);border-color:var(--good)}

@@ -222,6 +222,20 @@
  .more>summary,dialog details>summary{display:list-item;min-height:44px;padding:10px 0;font-size:15px;font-weight:600;cursor:pointer}
  dialog form:has(.more:not([open])) .prog label:not(:first-child){display:none}
  .note-ov{padding:var(--edge)}
+
+ /* what's next and the queue */
+ .next-h .btn{min-height:44px;padding:0 16px;font-size:15px}
+ dialog:has(.wn){border-radius:8px 8px 0 0}
+ dialog[open].deal{animation:deal .5s cubic-bezier(.2,.8,.25,1)}
+ .wn .dh h3{font-size:26px}
+ .wn-l li{display:grid;grid-template-columns:48px minmax(0,1fr);gap:10px 14px}
+ .wn-l .acts{grid-column:2;flex-wrap:wrap}
+ .wn-l .btn{flex:1 1 auto;padding:0 12px;white-space:nowrap}
+ .wn .df:has(#wnAgain){grid-template-columns:3fr 2fr}
+ .wn .df .btn{padding:0 8px}
+ .wn #wnAgain{grid-column:1/-1;order:-1}
+ .df .first{margin-right:0}
+ .qlist li{gap:8px}
 }
 @keyframes phrise{from{transform:translateY(100%)}}
 @media (max-width:350px){.tabs{grid-template-columns:repeat(2,minmax(0,1fr)) 74px repeat(2,minmax(0,1fr))!important;gap:3px!important;padding:0 4px!important}.tabs button,.tabs button[aria-selected=true]{font-size:14px!important}.btn.logit,.btn.logit:hover{width:74px!important;margin-left:-37px!important}.ph-meds button{font-size:14px!important}.ph-lead,.ph-head{grid-template-columns:104px minmax(0,1fr)!important}}

@@ -8,12 +8,14 @@
 <meta name="theme-color" content="#E8EDF5">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' https: data: blob:; connect-src 'self' https://gzoeoeforgbeglzhianu.supabase.co wss://gzoeoeforgbeglzhianu.supabase.co; object-src 'none'; base-uri 'self'; form-action 'self'; upgrade-insecure-requests">
 <meta name="referrer" content="strict-origin-when-cross-origin">
+<script src="look.js?v=1"></script>
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Familjen+Grotesk:wght@400;500;600;700&family=Courier+Prime:ital,wght@0,400;0,700;1,400&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="dark.css?v=1">
 <style>
 :root{color-scheme:light;--paper:#F1F6FD;--desk:#E8EDF5;--tab:#DCE3ED;--white:#FFFFFF;--ink:#091726;--muted:#5B6775;--line:#CFD5DE;
---primary:#77A3D8;--ptext:#4973A5;--secondary:#A1CCDB;--accent:#7964AE;--atint:#E9E4F4;--good:#47935F;--gtint:#D6EADB;--warn:#D1A255;--wtint:#F3E3C3;--bad:#C25E55;--action:#2F5FA7;--danger:#9A2F2F;
+--primary:#77A3D8;--ptext:#4973A5;--secondary:#A1CCDB;--accent:#7964AE;--atint:#E9E4F4;--good:#47935F;--gtint:#D6EADB;--warn:#D1A255;--wtint:#F3E3C3;--bad:#C25E55;--action:#2F5FA7;--danger:#9A2F2F;--stamp:#7964AE;--pad:#E9E4F4;
 --sans:"Familjen Grotesk",system-ui,sans-serif;--type:"Courier Prime",ui-monospace,Menlo,monospace;--r:14px}
 *{box-sizing:border-box;min-width:0}
 html{background:var(--desk)}
@@ -33,7 +35,7 @@ h1,h2,h3{margin:0;color:var(--ink)}
 <!-- The LN stamp. The letters are outlines, so they look the same before the fonts load. -->
 <svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
  <filter id="lnink" x="0" y="0" width="100%" height="100%"><feTurbulence type="fractalNoise" baseFrequency="1.1" numOctaves="2" seed="12" result="n"/><feColorMatrix in="n" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 -16 11.9" result="m"/><feComposite in="SourceGraphic" in2="m" operator="in"/></filter>
- <symbol id="lnmark" viewBox="0 0 120 120"><g transform="rotate(-6 60 60)"><rect x="12" y="12" width="96" height="96" rx="18" fill="#E9E4F4"/><g filter="url(#lnink)"><rect x="12" y="12" width="96" height="96" rx="18" fill="none" stroke="#7964AE" stroke-width="6"/><rect x="22" y="22" width="76" height="76" rx="10" fill="none" stroke="#7964AE" stroke-width="2"/><path fill="#7964AE" d="M53 51.6Q53 52.6 52.8 53.1Q52.7 53.6 52.4 53.8Q52.1 54 51.5 54H46.4V72H54.6V64.6Q54.6 63.9 55.3 63.5Q56 63.2 57.7 63.2Q58.8 63.2 59.4 63.3Q60 63.5 60.2 63.8Q60.5 64.1 60.5 64.6V75.5Q60.5 76.3 60.1 76.6Q59.8 77 58.9 77H37.1Q36.5 77 36.2 76.8Q35.9 76.6 35.8 76.1Q35.6 75.6 35.6 74.6Q35.6 73.6 35.8 73.1Q35.9 72.6 36.2 72.4Q36.5 72.2 37.1 72.2H40.5V54H37.1Q36.5 54 36.2 53.8Q35.9 53.6 35.8 53.1Q35.6 52.6 35.6 51.6Q35.6 50.6 35.8 50.1Q35.9 49.6 36.2 49.4Q36.5 49.2 37.1 49.2H51.5Q52.1 49.2 52.4 49.4Q52.7 49.6 52.8 50.1Q53 50.6 53 51.6ZM88.1 51.6Q88.1 52.6 87.9 53.1Q87.8 53.6 87.5 53.8Q87.2 54 86.6 54H85.3V76Q85.3 76.7 84.7 77.1Q84.1 77.5 82.7 77.5Q81.6 77.5 81.1 77.2Q80.6 76.9 80.2 76.3L69.6 58.8H69.5V72.2H72.1Q72.7 72.2 73 72.4Q73.3 72.6 73.4 73.1Q73.6 73.6 73.6 74.6Q73.6 75.6 73.4 76.1Q73.3 76.6 73 76.8Q72.7 77 72.1 77H62.6Q62.1 77 61.8 76.8Q61.5 76.6 61.3 76.1Q61.2 75.6 61.2 74.6Q61.2 73.6 61.3 73.1Q61.5 72.6 61.8 72.4Q62.1 72.2 62.6 72.2H64.2V54H62.6Q62.1 54 61.8 53.8Q61.5 53.6 61.3 53.1Q61.2 52.6 61.2 51.6Q61.2 50.6 61.3 50.1Q61.5 49.6 61.8 49.4Q62.1 49.2 62.6 49.2H68.8Q69.8 49.2 70.1 49.8L79.9 65.9H80V54H77.8Q77.2 54 76.9 53.8Q76.6 53.6 76.5 53.1Q76.3 52.6 76.3 51.6Q76.3 50.6 76.5 50.1Q76.6 49.6 76.9 49.4Q77.2 49.2 77.8 49.2H86.6Q87.2 49.2 87.5 49.4Q87.8 49.6 87.9 50.1Q88.1 50.6 88.1 51.6Z"/></g></g></symbol>
+ <symbol id="lnmark" viewBox="0 0 120 120"><g transform="rotate(-6 60 60)"><rect x="12" y="12" width="96" height="96" rx="18" style="fill:var(--pad)"/><g filter="url(#lnink)"><rect x="12" y="12" width="96" height="96" rx="18" fill="none" style="stroke:var(--stamp)" stroke-width="6"/><rect x="22" y="22" width="76" height="76" rx="10" fill="none" style="stroke:var(--stamp)" stroke-width="2"/><path style="fill:var(--stamp)" d="M53 51.6Q53 52.6 52.8 53.1Q52.7 53.6 52.4 53.8Q52.1 54 51.5 54H46.4V72H54.6V64.6Q54.6 63.9 55.3 63.5Q56 63.2 57.7 63.2Q58.8 63.2 59.4 63.3Q60 63.5 60.2 63.8Q60.5 64.1 60.5 64.6V75.5Q60.5 76.3 60.1 76.6Q59.8 77 58.9 77H37.1Q36.5 77 36.2 76.8Q35.9 76.6 35.8 76.1Q35.6 75.6 35.6 74.6Q35.6 73.6 35.8 73.1Q35.9 72.6 36.2 72.4Q36.5 72.2 37.1 72.2H40.5V54H37.1Q36.5 54 36.2 53.8Q35.9 53.6 35.8 53.1Q35.6 52.6 35.6 51.6Q35.6 50.6 35.8 50.1Q35.9 49.6 36.2 49.4Q36.5 49.2 37.1 49.2H51.5Q52.1 49.2 52.4 49.4Q52.7 49.6 52.8 50.1Q53 50.6 53 51.6ZM88.1 51.6Q88.1 52.6 87.9 53.1Q87.8 53.6 87.5 53.8Q87.2 54 86.6 54H85.3V76Q85.3 76.7 84.7 77.1Q84.1 77.5 82.7 77.5Q81.6 77.5 81.1 77.2Q80.6 76.9 80.2 76.3L69.6 58.8H69.5V72.2H72.1Q72.7 72.2 73 72.4Q73.3 72.6 73.4 73.1Q73.6 73.6 73.6 74.6Q73.6 75.6 73.4 76.1Q73.3 76.6 73 76.8Q72.7 77 72.1 77H62.6Q62.1 77 61.8 76.8Q61.5 76.6 61.3 76.1Q61.2 75.6 61.2 74.6Q61.2 73.6 61.3 73.1Q61.5 72.6 61.8 72.4Q62.1 72.2 62.6 72.2H64.2V54H62.6Q62.1 54 61.8 53.8Q61.5 53.6 61.3 53.1Q61.2 52.6 61.2 51.6Q61.2 50.6 61.3 50.1Q61.5 49.6 61.8 49.4Q62.1 49.2 62.6 49.2H68.8Q69.8 49.2 70.1 49.8L79.9 65.9H80V54H77.8Q77.2 54 76.9 53.8Q76.6 53.6 76.5 53.1Q76.3 52.6 76.3 51.6Q76.3 50.6 76.5 50.1Q76.6 49.6 76.9 49.4Q77.2 49.2 77.8 49.2H86.6Q87.2 49.2 87.5 49.4Q87.8 49.6 87.9 50.1Q88.1 50.6 88.1 51.6Z"/></g></g></symbol>
 </svg>
 
 <style>
@@ -116,6 +118,7 @@ h1,h2,h3{margin:0;color:var(--ink)}
 .vis{border:0;margin:0;padding:0}
 .vis legend{padding:0;margin-bottom:10px}
 .vis-row{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.vis-row.three{grid-template-columns:repeat(3,minmax(0,1fr))}
 .vis-row label{display:flex;gap:10px;align-items:flex-start;padding:14px;border-radius:10px;border:1.5px solid var(--line);background:var(--white);cursor:pointer}
 .vis-row label:has(input:checked){border:2px solid var(--accent);background:#EFEBF7}
 .vis-row input{flex:none;margin:3px 0 0;width:18px;height:18px;accent-color:var(--accent)}
@@ -275,6 +278,11 @@ h1,h2,h3{margin:0;color:var(--ink)}
 .logrows .e button{background:none;border:0;padding:0;font:inherit;font-weight:600;color:var(--ink);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:0 1 auto;max-width:60%}
 .logrows .e button:hover{text-decoration:underline}
 .home-side{border-left:1px solid var(--line);padding:40px 30px 44px;display:flex;flex-direction:column;gap:34px}
+.next-h{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.next-h .sec{margin:0}
+.next-h .btn{min-height:38px;padding:0 13px;border-radius:9px;font-size:14px}
+.next-n{margin:8px 0 18px;font-size:14px;line-height:1.45;color:var(--muted)}
+.next-n .lnk{display:inline;min-height:0;padding:10px 0;font-size:inherit;text-align:left;text-decoration:underline;text-underline-offset:3px}
 .queue{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:12px}
 .queue li{display:grid;grid-template-columns:22px 48px minmax(0,1fr);gap:12px;align-items:center}
 .queue .no{font:700 20px var(--type);color:var(--accent)}
@@ -567,6 +575,45 @@ details summary{cursor:pointer}
 .set-row p{margin:0;min-width:0;font-size:15px;color:var(--muted);overflow-wrap:anywhere}
 .set-row b{display:block;font-size:16px;font-weight:600;color:var(--ink)}
 .set-row .btn{flex:none;min-width:116px;border-color:var(--line)}
+/* what's next: an index card */
+dialog:has(.wn){background:var(--white);border-top:8px solid var(--bad);border-radius:8px 8px 16px 16px}
+.wn .dh h3{font:700 30px/1.15 var(--type);letter-spacing:0;color:var(--accent)}
+.wn h4{margin:0;font-size:16px;font-weight:600}
+.wn .seg{gap:8px}
+.wn .seg button{min-height:44px;padding:0 16px;border-radius:10px;font-size:15px;background:var(--white)}
+.wn .seg button[aria-pressed=true]{background:var(--atint);border-color:var(--accent);color:var(--ink);box-shadow:inset 0 0 0 1px var(--accent)}
+.wn-l{list-style:none;margin:0;padding:0}
+.wn-l li{display:flex;align-items:center;gap:14px;padding:10px 0;border-bottom:1px solid var(--line)}
+.wn-l .th,.qlist .th{flex:none;width:48px;height:72px;border-radius:4px;overflow:hidden;background:var(--tab)}
+.wn-l .th img,.qlist .th img{width:100%;height:100%;object-fit:cover;display:block}
+.wn-l .tx,.qlist .tx{flex:1;min-width:0;overflow-wrap:anywhere}
+.wn-l b,.qlist b{display:block;font-weight:600;line-height:1.25}
+.wn-l small,.qlist small{display:block;font-size:14px;color:var(--muted)}
+.wn-l .acts{flex:none;display:flex;align-items:center;gap:8px}
+.wn-l .btn.stay{border-color:var(--line)}
+.wn-l .stamp{font-size:15px;color:#2F7048;border-color:#2F7048}
+.df .first{margin-right:auto}
+dialog.deal{animation:deal .5s cubic-bezier(.2,.8,.25,1) both}
+@keyframes deal{0%{transform:translate(70px,-46px) rotate(5deg);opacity:0}100%{transform:none}}
+/* the whole queue: the rows scroll, the heading and Done stay put */
+dialog[open]:has(.qlist){display:flex;flex-direction:column;overflow:hidden}
+dialog:has(.qlist)>form{display:flex;flex-direction:column;min-height:0}
+.db:has(.qlist){display:block;position:relative;overflow-y:auto;min-height:0;padding-top:6px;padding-bottom:6px}
+.qlist{list-style:none;margin:0;padding:0;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+.qlist li{display:flex;align-items:center;gap:12px;padding:6px 8px 6px 0;border-bottom:1px solid var(--line);background:var(--paper);cursor:grab;transition:transform .15s}
+.qlist li.held{position:relative;z-index:2;background:var(--atint);border-radius:8px;box-shadow:0 10px 24px -12px rgba(9,23,38,.6);cursor:grabbing;transition:none}
+.qlist .th{width:40px;height:60px}
+.qlist .no{flex:none;min-width:22px;font:700 19px var(--type);color:var(--accent)}
+.grip{flex:none;width:44px;height:52px;display:grid;place-items:center;border:0;background:none;color:var(--muted);cursor:inherit;touch-action:none;border-radius:8px}
+/* bringing in a log */
+.imp-how{margin:0;padding-left:22px;display:grid;gap:10px}
+.imp-n{display:grid;grid-template-columns:44px minmax(0,1fr);gap:14px;align-items:baseline;padding:11px 0;border-top:1px solid var(--line)}
+.imp-n:first-child{border-top:0}
+.imp-n b{font:700 22px/1.2 var(--type);text-align:right}
+.imp-now{margin:0;font-weight:600}
+.imp-bad{margin:0;padding:12px 14px;border-radius:10px;background:var(--wtint)}
+.imp-none{margin:4px 0 0;padding-left:22px;font-size:15px;overflow-wrap:anywhere}
+.db summary{font-size:15px;font-weight:600}
 .share-h{display:flex;justify-content:space-between;align-items:flex-start;gap:16px}
 .share-h p{margin:0;font-size:16px;line-height:1.5}
 .share-h .stamp{flex:none;margin-top:2px}
@@ -648,7 +695,7 @@ details summary{cursor:pointer}
 @media (max-width:520px){[data-seg=media] button{font-size:13px;padding:0 2px}}
 </style>
 <link rel="stylesheet" href="recap.css?v=1">
-<link rel="stylesheet" href="phone.css?v=4">
+<link rel="stylesheet" href="phone.css?v=5">
 <div class="note-ov" id="post" hidden>
  <div class="note-wrap">
   <div class="note-pg" id="notePg">
@@ -663,6 +710,7 @@ details summary{cursor:pointer}
 <script src="config.js"></script>
 <script src="recap.js?v=1"></script>
 <script src="download.js?v=1"></script>
-<script src="app.js?v=10"></script>
+<script src="import.js?v=1"></script>
+<script src="app.js?v=11"></script>
 </body>
 </html>

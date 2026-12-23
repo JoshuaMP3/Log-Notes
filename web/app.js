@@ -24,7 +24,7 @@ try { S.mode = localStorage.getItem("ln-mode") || "grid"; S.viewing = localStora
 
 const $ = id => document.getElementById(id);
 const esc = v => String(v ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`; };
+const dayOf = d => `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`, today = () => dayOf(new Date());
 const fmtDate = s => { if (!s || !/^\d{4}-\d\d-\d\d/.test(s)) return s || ""; const [y,m,d] = s.slice(0,10).split("-").map(Number); return new Date(y,m-1,d).toLocaleDateString(undefined,{month:"short",day:"numeric",year:"numeric"}); };
 const daysUntil = s => { if (!/^\d{4}-\d\d-\d\d/.test(s||"")) return null; const [y,m,d] = s.slice(0,10).split("-").map(Number); const t = new Date(); return Math.round((new Date(y,m-1,d) - new Date(t.getFullYear(),t.getMonth(),t.getDate()))/86400000); };
 const money = n => n == null ? "" : Number(n).toLocaleString(undefined,{style:"currency",currency:"USD"});
@@ -70,7 +70,7 @@ const T_MAP = [["Title ID","id"],["Title","title"],["Media Type","media_type"],[
 const E_MAP = [["Entry ID","id"],["Title ID","title_id"],["Status","status"],["Priority","priority"],["Progress","progress","num"],["Progress Unit","progress_unit"],["Up Next","up_next","int"],
   ["Started","started"],["Finished","finished"],["Format","format"],["Access","access"],["Copy","copy"],["Store","store"],["Tags","tags","list"],
   ["Notes","notes"],["DLC & Expansions","dlc_expansions"],["Rating","rating","num"],["Recommended","recommended"],["Review","review"],
-  ["Review Date","review_date"],["Added","added_at"],["Updated","updated_at","ro"]];
+  ["Review Date","review_date"],["Added","added_at"],["Imported","imported_at","ro"],["Updated","updated_at","ro"]];
 const R_MAP = [["Replay ID","id"],["Entry ID","entry_id"],["Run #","run_no","int"],["Status","status"],["Format","format"],["Started","started"],
   ["Finished","finished"],["How It's Going","how_its_going"],["Updated Rating","updated_rating","num"],["Added","added_at"]];
 const G_MAP = [["Goal ID","id"],["Year","year","int"],["Goal Type","goal_type"],["Media Type","media_type"],["Target","target","int"],["Details","details"],
@@ -129,6 +129,17 @@ function rebuild(){
   cancelAnimationFrame(rq); rq = requestAnimationFrame(() => render());
 }
 const one = x => Array.isArray(x) ? x[0] : x;
+/* The database gives at most 1,000 rows at a time, so long logs come in pages. The query has to ask for EXACT, which says how many rows there are. */
+const EXACT = {count: "exact"};
+async function allRows(query){
+  const page = async from => { const r = await query().range(from, from + 999); if (r.error) throw r.error; return r; };
+  const {data, count} = await page(0), size = data.length;
+  if (!size || size >= count) return data;
+  const rest = await Promise.all(Array.from({length: Math.ceil(count / size) - 1}, (_, i) => page((i + 1) * size)));
+  const rows = [data, ...rest.map(r => r.data)].flat();
+  if (rows.length < count) throw {code:"tool_error", message:"Part of your log didn’t load. Try again."};
+  return rows;
+}
 /* Reads this person's whole log again. */
 const stepping = new Map();   // entry id -> {want, kept}: see setProgress
 async function refresh(){
@@ -137,17 +148,16 @@ async function refresh(){
   DB.prof = prof || null;
   if (prof) {
     const [ents, gls, reps] = await Promise.all([
-      SB.from("entries").select("*, titles(*), entry_private(target_price)").eq("profile_id", prof.id).limit(5000),
-      SB.from("goals").select("*").eq("profile_id", prof.id).limit(1000),
-      SB.from("replays").select("*, entries!inner(profile_id)").eq("entries.profile_id", prof.id).limit(5000)]);
-    for (const r of [ents, gls, reps]) if (r.error) throw r.error;
-    DB.ent = ents.data.map(row => {
+      allRows(() => SB.from("entries").select("*, titles(*), entry_private(target_price)", EXACT).eq("profile_id", prof.id).order("id")),
+      allRows(() => SB.from("goals").select("*", EXACT).eq("profile_id", prof.id).order("id")),
+      allRows(() => SB.from("replays").select("*, entries!inner(profile_id)", EXACT).eq("entries.profile_id", prof.id).order("id"))]);
+    DB.ent = ents.map(row => {
       const t = one(row.titles); if (t) DB.tit.set(t.id, fromRow(T_MAP, t));
       const p = one(row.entry_private);
       return {...fromRow(E_MAP, row), "Target Price": p && p.target_price != null ? Number(p.target_price) : null};
     });
-    DB.goa = gls.data.map(row => fromRow(G_MAP, row));
-    DB.rep = reps.data.map(row => fromRow(R_MAP, row));
+    DB.goa = gls.map(row => fromRow(G_MAP, row));
+    DB.rep = reps.map(row => fromRow(R_MAP, row));
   } else { DB.ent = []; DB.goa = []; DB.rep = []; }
   rebuild();
   stepping.forEach((q, id) => { const e = byId(id); if (e) e["Progress"] = q.want; });   // quick taps still being saved
@@ -298,12 +308,12 @@ const runtime = m => m >= 60 ? `${Math.floor(m / 60)} h${m % 60 ? " " + (m % 60)
 function lengthText(t){
   if (t["Media Type"] === "Movie") return t["Total"] ? `${t["Length"] ? t["Length"] + ", " : ""}${runtime(t["Total"])}` : (t["Length"] || "—");
   if (t["Media Type"] === "Video Game") return t["Hours (Main)"] ? `${t["Length"] ? t["Length"] + ", " : ""}${t["Hours (Main)"]} h main${t["Hours (100%)"] ? ", " + t["Hours (100%)"] + " h full" : ""}` : (t["Length"] || "—");
-  return t["Total"] ? `${t["Length"] ? t["Length"] + ", " : ""}${t["Total"]} ${t["Unit"]}` : (t["Length"] || "Still running");
+  return t["Total"] ? `${t["Length"] ? t["Length"] + ", " : ""}${t["Total"]} ${t["Unit"]}` : (t["Length"] || (t["Media Type"] === "Book" ? "—" : "Still running"));
 }
 function deckFor(e, t){
   const st = e["Status"], name = NOUN[t["Media Type"]] || "title";
   if (st === "In Progress") { const p = progressText(e, t); return p === "—" ? "In progress." : `At ${p}${e["Started"] ? ", since " + fmtDate(e["Started"]) : ""}.`; }
-  if (st === "Planned") return `On the shelf${e["Priority"] ? ", " + e["Priority"].toLowerCase() + " priority" : ""}${e["Up Next"] ? ", number " + e["Up Next"] + " in the queue" : ""}.`;
+  if (st === "Planned") return `On the shelf${e["Priority"] ? ", " + e["Priority"].toLowerCase() + " priority" : ""}${e["Up Next"] ? ", number " + (queueOf(mineAll()).findIndex(x => x["Entry ID"] === e["Entry ID"]) + 1 || e["Up Next"]) + " in the queue" : ""}.`;
   if (st === "Wishlist") return `On the wishlist${e["Store"] ? ", to buy from " + e["Store"] : ""}.`;
   if (st === "Coming Soon") { const d = daysUntil(t["Release Date"]); return t["Release Date"] && t["Release Date"] !== "TBA" ? `Out ${fmtDate(t["Release Date"])}${d != null && d >= 0 ? ", in " + d + (d === 1 ? " day" : " days") : ""}.` : "Release date to be announced."; }
   if (st === "On Hold") { const p = progressText(e, t); return p === "—" ? "On hold." : `Paused at ${p}.`; }
@@ -352,6 +362,8 @@ const mediaButtons = () => MEDIA.map(([k, l]) => `<button class="m-${MKEY[k]}" d
 const mediaRow = () => `<div class="ph-only ph-meds${S.media === "All" ? "" : " one"}" role="group" aria-label="Show one medium">${mediaButtons()}</div>`;
 
 /* ---------- home ---------- */
+/* An import brings its own history. What happened before the day it came in isn't news here, and doesn't count for or against the backlog. */
+const sinceImport = (e, day) => !e["Imported"] || day >= dayOf(new Date(e["Imported"]));
 function logEvents(all){
   const ev = [];
   all.forEach(e => {
@@ -364,7 +376,7 @@ function logEvents(all){
     if (dateOnly(e["Review Date"]) && (e["Review"] || e["Rating"] != null) && dateOnly(e["Review Date"]) !== dateOnly(e["Finished"])) ev.push({d: dateOnly(e["Review Date"]), k: 3, e, text: "Reviewed", score: newestScore(e) && newestScore(e).score, quote: e["Review"]});
     else if (dateOnly(e["Finished"]) && e["Review"]) ev[ev.length - 1].quote = e["Review"];
   });
-  return ev.sort((a, b) => b.d.localeCompare(a.d) || b.k - a.k);
+  return ev.filter(x => sinceImport(x.e, x.k === 0 ? "" : x.d)).sort((a, b) => b.d.localeCompare(a.d) || b.k - a.k);
 }
 /* On the desk: up to three titles show as covers, four or more as a list. Each has one button that adds a step and one that finishes it. */
 const DESK_COVERS = 3, DESK_ROWS = 6;
@@ -421,9 +433,7 @@ function stepProgress(e){
 function renderHome(){
   const all = mine(), yr = thisYear(), ym = new Date().toISOString().slice(0, 7);
   const by = st => all.filter(e => (Array.isArray(st) ? st : [st]).includes(e["Status"]));
-  const desk = by("In Progress").sort((a, b) => String(b["Started"]).localeCompare(String(a["Started"])));
-  const prio = p => ({"High":0,"Medium":1,"Low":2}[p] ?? 3);
-  const next = by("Planned").sort((a, b) => (a["Up Next"] ?? 999) - (b["Up Next"] ?? 999) || prio(a["Priority"]) - prio(b["Priority"]) || String(a["Added"]).localeCompare(String(b["Added"])));
+  const desk = deskOf(all), next = queueOf(all);
   const soon = by("Coming Soon").sort((a, b) => String(titleOf(a)["Release Date"] || "9").localeCompare(String(titleOf(b)["Release Date"] || "9")));
   const doneMonth = all.filter(e => e["Status"] === "Finished" && String(e["Finished"]).startsWith(ym)).length;
   const doneYear = all.filter(e => finishedIn(e, yr)).length;
@@ -447,8 +457,9 @@ function renderHome(){
    ${rows.length ? `<div class="logrows">${rows.map(x => { const t = titleOf(x.e); return `<div class="d">${esc(shortDate(x.d))}</div><div class="e">${esc(x.text)} <button data-open="${esc(x.e["Entry ID"])}">${esc(t["Title"])}</button>${x.score != null ? " " + stamp(x.score) : ""}${x.quote ? ` <span class="q">“${esc(x.quote.length > 60 ? x.quote.slice(0, 58).trim() + "…" : x.quote)}”</span>` : ""}</div>`; }).join("")}</div>` : `<p class="empty" style="padding-left:128px;line-height:44px;margin:0">Nothing logged yet.</p>`}
   </div></div>
   <aside class="home-side">
-   <div><h2 class="sec">Up next</h2>
-    ${next.length ? `<div class="ph-only ph-next" data-row-key="next">${next.slice(0, 3).map(e => `<button class="pc" data-open="${esc(e["Entry ID"])}" aria-label="Open ${esc(titleOf(e)["Title"])}">${coverBox(titleOf(e))}</button>`).join("")}</div>` : ""}${next.length ? `<ol class="queue">${next.slice(0, 5).map((e, i) => { const t = titleOf(e); return `<li><span class="no">${i + 1}</span><button data-open="${esc(e["Entry ID"])}" data-row-key="next" aria-label="${esc(t["Title"])}"><span class="th" data-thumb-of="${esc(t["Title ID"])}">${thumbHTML(t)}</span><span><b>${esc(t["Title"])}</b><small>${esc([mediaName(t["Media Type"]).replace(/s$/, ""), lengthText(t) !== "—" ? lengthText(t) : ""].filter(Boolean).join(", "))}</small></span></button></li>`; }).join("")}</ol>${next.length > 5 ? `<button class="lnk" data-see="Planned">All ${next.length} in the queue</button>` : ""}` : `<p class="empty">Your queue is empty.</p>`}
+   <div><div class="next-h"><h2 class="sec">Up next</h2>${canEdit() ? `<button class="btn act" id="nextBtn">What’s next?</button>` : ""}</div>
+    ${canEdit() && next.length > 1 ? `<p class="next-n">Want a different order? <button class="lnk" id="queueBtn">Change priority in your queue</button>.</p>` : ""}
+    ${next.length ? `<div class="ph-only ph-next" data-row-key="next">${next.slice(0, 3).map(e => `<button class="pc" data-open="${esc(e["Entry ID"])}" aria-label="Open ${esc(titleOf(e)["Title"])}">${coverBox(titleOf(e))}</button>`).join("")}</div>` : ""}${next.length ? `<ol class="queue">${next.slice(0, 5).map((e, i) => { const t = titleOf(e); return `<li><span class="no">${i + 1}</span><button data-open="${esc(e["Entry ID"])}" data-row-key="next" aria-label="${esc(t["Title"])}"><span class="th" data-thumb-of="${esc(t["Title ID"])}">${thumbHTML(t)}</span><span><b>${esc(t["Title"])}</b><small>${esc(kindOf(t))}</small></span></button></li>`; }).join("")}</ol>` : `<p class="empty">Your queue is empty.</p>`}
    </div>
    <div class="yearcard"><h2 style="font-size:18px">This year</h2>
     ${target ? `<p class="muted" style="margin:4px 0 12px;font-size:15px">Goal: finish ${target} in ${yr}.</p>
@@ -549,6 +560,7 @@ function goalStats(g){
   const frac = now < start ? 0 : now >= end ? 1 : (now - start) / (end - start);
   return {yr, media, target, mineE, done, frac, daysLeft: Math.max(0, Math.ceil((end - now) / 864e5)), past: now >= end, future: now < start};
 }
+const backlogOf = s => ({added: s.mineE.filter(e => !e["Imported"] && String(e["Added"] || "").startsWith(s.yr)).length, done: s.done.filter(e => sinceImport(e, dateOnly(e["Finished"]))).length});
 function paceClass(p){ p = String(p || "").toLowerCase(); return p.startsWith("on pace") ? "p-on" : p.startsWith("behind") || p.startsWith("missed") ? "p-behind" : p.startsWith("done") ? "p-done" : "p-other"; }
 function goalCard(g){
   const s = goalStats(g), type = g["Goal Type"], pace = g["Pace"] || "", scope = s.media ? mediaName(s.media).toLowerCase() : "any medium";
@@ -560,7 +572,7 @@ function goalCard(g){
      ${cap ? `<div class="boxes" role="img" aria-label="${n} of ${t} finished; on pace would be ${at}">${Array.from({length: cap}, (_, i) => `<span class="${i < n ? "on" : ""} ${i === at && at < t && !s.past ? "pace" : ""}"></span>`).join("")}</div>` : ""}
      <p class="muted" style="margin:0;font-size:15px;line-height:1.5">${n >= t ? "Goal met." : s.past ? `Finished ${n} of ${t}.` : `${at > n ? `The line marks where you’d be on pace today. ` : ""}Finish <b style="color:var(--ink)">${t - n} more</b> in the next ${plural(s.daysLeft, "day")} to make it.`}</p>`;
   } else if (type === "Backlog Cleanup") {
-    const added = s.mineE.filter(e => String(e["Added"] || "").startsWith(s.yr)).length, n = s.done.length, need = s.target || 1, max = Math.max(1, n, added);
+    const {added, done: n} = backlogOf(s), need = s.target || 1, max = Math.max(1, n, added);
     title = title || "Finish more than you add"; sub = `Backlog cleanup, ${scope}`;
     body = `<div class="duo"><span>Finished</span><span class="bar"><i style="width:${n / max * 100}%;background:var(--primary)"></i></span><span style="text-align:right;font-weight:700">${n}</span>
      <span>Added</span><span class="bar"><i style="width:${added / max * 100}%;background:var(--line)"></i></span><span style="text-align:right;font-weight:700">${added}</span></div>
@@ -822,8 +834,8 @@ function goalBrief(g){
   let title = g["Goal"] || "", n = 0, t = 0, note = "";
   if (type === "Finish Count") { t = s.target || 0; n = s.done.length; title = title || `Finish ${t} titles`;
     const at = Math.round(t * s.frac); note = n >= t ? "Goal met." : s.past ? `Finished ${n} of ${t}.` : at > n ? `Behind by ${at - n}, with ${plural(s.daysLeft, "day")} left.` : `On pace, with ${plural(s.daysLeft, "day")} left.`; }
-  else if (type === "Backlog Cleanup") { const added = s.mineE.filter(e => String(e["Added"] || "").startsWith(s.yr)).length; t = s.target || 1; n = Math.max(0, s.done.length - added); title = title || "Finish more than you add";
-    note = `${s.done.length} finished, ${added} added.`; }
+  else if (type === "Backlog Cleanup") { const {added, done} = backlogOf(s); t = s.target || 1; n = Math.max(0, done - added); title = title || "Finish more than you add";
+    note = `${done} finished, ${added} added.`; }
   else if (type === "Challenge") { const names = String(g["Details"] || "").split(";").map(x => x.trim()).filter(Boolean); t = names.length;
     n = names.filter(nm => s.mineE.some(x => simple(titleOf(x)["Title"]) === simple(nm) && x["Status"] === "Finished")).length; title = title || `Finish ${plural(t, "picked title")}`; note = t - n ? `${t - n} to go.` : "Goal met."; }
   else if (type === "Variety") { const byMedia = String(g["Details"] || "").toLowerCase().includes("media");
@@ -928,14 +940,14 @@ const openDlg = h => { ["role", "aria-labelledby", "aria-describedby"].forEach(a
 /* On a phone the less-used fields of a long form start folded away. Elsewhere they are always open. */
 const more = (what, inner) => `<details class="more" ${phone.matches ? "" : "open"}><summary>${esc(what)}</summary><div class="more-in">${inner}</div></details>`;
 const closeDlg = () => { if (dlg.open) dlg.close(); };
-/* The logging window pulls out of the Log It button like an index card, and tucks back in when it closes. */
+/* The Log It and What’s next windows pull out of their buttons like an index card, and tuck back in when they close. */
 const cardVars = (el, b, r) => { el.style.setProperty("--dx", (b.left + b.width / 2 - (r.left + r.width / 2)) + "px"); el.style.setProperty("--dy", (b.top + b.height / 2 - r.top) + "px"); };
-function pullCard(btn){
+function pullCard(btn, name = "Log It"){
   if (reduce || !dlg.open) return;
   let rect = dlg.getBoundingClientRect();
   cardVars(dlg, btn.getBoundingClientRect(), rect);
   const face = document.createElement("div");
-  face.className = "cardface"; face.setAttribute("aria-hidden", "true"); face.innerHTML = "<p>Log It</p>";
+  face.className = "cardface"; face.setAttribute("aria-hidden", "true"); face.innerHTML = `<p>${name}</p>`;
   dlg.append(face); dlg.classList.remove("pull"); void dlg.offsetWidth; dlg.classList.add("pull", "pulled");
   let ended = false;
   const done = () => { if (ended) return; ended = true; dlg.classList.remove("pull"); face.remove(); if (dlg.open) rect = dlg.getBoundingClientRect(); };
@@ -943,13 +955,13 @@ function pullCard(btn){
   setTimeout(done, 1300);
   const keep = () => { if (dlg.open) rect = dlg.getBoundingClientRect(); };
   dlg.addEventListener("click", keep, true); dlg.addEventListener("keydown", keep, true);
-  dlg.addEventListener("close", () => { done(); dlg.removeEventListener("click", keep, true); dlg.removeEventListener("keydown", keep, true); setTimeout(() => { if ($("post").hidden) tuckCard(btn, rect); }, 30); }, {once:true});
+  dlg.addEventListener("close", () => { done(); dlg.removeEventListener("click", keep, true); dlg.removeEventListener("keydown", keep, true); setTimeout(() => { if ($("post").hidden) tuckCard(btn.isConnected ? btn : $(btn.id) || btn, rect, name); }, 30); }, {once:true});
 }
 /* After a save the typewriter note takes the stage, so the card only tucks back on Cancel or Esc. */
-function tuckCard(btn, r){
-  if (reduce || btn.hidden || !r.width) return;
+function tuckCard(btn, r, name){
+  if (reduce || btn.hidden || !btn.isConnected || !r.width) return;
   const g = document.createElement("div");
-  g.className = "ghostcard"; g.setAttribute("aria-hidden", "true"); g.innerHTML = "<p>Log It</p>";
+  g.className = "ghostcard"; g.setAttribute("aria-hidden", "true"); g.innerHTML = `<p>${name}</p>`;
   Object.assign(g.style, {left: r.left + "px", top: r.top + "px", width: r.width + "px", height: r.height + "px"});
   cardVars(g, btn.getBoundingClientRect(), r);
   document.body.append(g);
@@ -1513,20 +1525,32 @@ function visSaid(was){
   if (now.is_public && now.notes_public !== was.notes_public) return now.notes_public ? "Anyone can now see your notes." : "Only you can see your notes now.";
   return "";
 }
-/* The settings window: who can see the log, a copy of it to download, and logging out.
+/* The settings window: who can see the log, light or dark, a copy of the log to download, and logging out.
    sharing: opened from the Share window, so saving goes back there. */
 function settingsDialog(sharing){
   const row = (text, id, label) => `<div class="set-row"><p>${text}</p><button type="button" class="btn" id="${id}">${label}</button></div>`;
   openDlg(`<form method="dialog">${dlgHead("Settings")}
   <div class="db">${S.guest ? `<p class="empty-note" style="margin:0">Guest logs are always private. To make yours public, add an email to keep it first.</p>` : visHTML()}
+   ${lookHTML()}
    <div>${row("<b>Your data</b>Keep a copy of your log.", "getData", "Download")}
+   ${row(`<b>Bring in a log</b>${S.guest ? "To import one, add an email to keep this log first." : "From another app or a backup."}`, "getLog", S.guest ? "Keep my log" : "Import")}
    ${row(S.guest ? "<b>Guest log</b>You’re trying Log Notes as a guest." : `<b>Account</b>You’re logged in as ${esc(S.me)}.`, "logoutBtn", "Log out")}</div></div>
-  <div class="df">${S.guest ? `<button class="btn" value="cancel">Close</button>` : `<button class="btn ghost" value="cancel">Cancel</button><button type="button" class="btn" id="saveSet"${sharing ? " data-sharing" : ""}>Save changes</button>`}</div></form>`);
+  <div class="df"><button class="btn ghost" value="cancel">Cancel</button><button type="button" class="btn" id="saveSet"${sharing ? " data-sharing" : ""}>Save changes</button></div></form>`);
 }
+/* Light or dark, kept in this browser. Picking one shows it straight away; closing without saving puts the saved one back. */
+function lookHTML(){
+  const now = LNLook.saved(), pick = (val, title) => visRadio("p-look", val, now === val, title);
+  return `<fieldset class="vis"><legend>Light or dark?</legend><div class="vis-row three">${pick("light", "Light")}${pick("dark", "Dark")}${pick("auto", "Auto")}</div><p class="empty-note" style="margin:10px 0 0">Auto matches your device. Your choice is saved in this browser only.</p></fieldset>`;
+}
+const lookPicked = () => (dlg.querySelector("input[name=p-look]:checked") || {value: LNLook.saved()}).value;
+const settingsChanged = () => visChanged() || lookPicked() !== LNLook.saved();   // another window would lose these
+dlg.addEventListener("change", ev => { if (ev.target.name === "p-look") LNLook.show(ev.target.value); });
+dlg.addEventListener("close", () => LNLook.show(LNLook.saved()));
 /* Whether the window holds a choice that hasn't been saved. */
 const visChanged = () => { const x = visVals(); return "Public" in x && (x["Public"] !== !!DB.prof.is_public || (x["Public"] && x["Notes Public"] !== !!DB.prof.notes_public)); };
 async function saveSettings(btn){
   const done = () => "sharing" in btn.dataset ? shareDialog() : closeDlg();
+  LNLook.save(lookPicked());
   if (!visChanged()) return done();
   const was = DB.prof; btn.disabled = true; btn.textContent = "Saving…";
   try { await saveMember(visVals()); done(); const said = visSaid(was); if (said) toast(said); }
@@ -1556,31 +1580,364 @@ function downloadDialog(){
    <p class="empty-note" style="margin:0">Keep this file private. It includes your notes and target prices.</p></div>
   <div class="df"><button class="btn ghost" value="cancel">Cancel</button><button type="button" class="btn" id="saveData">Download</button></div></form>`);
 }
-/* The database hands over a limited number of rows at a time, so ask again until every row has arrived. */
-async function allRows(query){
-  const rows = [];
-  for (;;) {
-    const {data, error, count} = await query().range(rows.length, rows.length + 999);
-    if (error) throw error;
-    rows.push(...data);
-    if (rows.length >= count) return rows;
-    if (!data.length) throw {code:"tool_error", message:"Part of your log didn’t download. Try again."};
-  }
-}
 async function saveData(btn){
-  const csv = dlg.querySelector("input[name=d-kind]:checked").value === "csv", id = DB.prof.id, exact = {count: "exact"};
+  const csv = dlg.querySelector("input[name=d-kind]:checked").value === "csv", id = DB.prof.id;
   btn.disabled = true; btn.textContent = "Preparing…";
   try {
     const [entries, goals, replays] = await Promise.all([
-      allRows(() => SB.from("entries").select("*, titles(*), entry_private(target_price)", exact).eq("profile_id", id).order("id")),
-      csv ? [] : allRows(() => SB.from("goals").select("*", exact).eq("profile_id", id).order("id")),
-      csv ? [] : allRows(() => SB.from("replays").select("*, entries!inner(profile_id)", exact).eq("entries.profile_id", id).order("id"))]);
+      allRows(() => SB.from("entries").select("*, titles(*), entry_private(target_price)", EXACT).eq("profile_id", id).order("id")),
+      csv ? [] : allRows(() => SB.from("goals").select("*", EXACT).eq("profile_id", id).order("id")),
+      csv ? [] : allRows(() => SB.from("replays").select("*, entries!inner(profile_id)", EXACT).eq("entries.profile_id", id).order("id"))]);
     const log = {profile: DB.prof, entries, goals, replays: replays.map(({entries: _, ...r}) => r)};
     const name = `log-notes-${(S.me.toLowerCase().normalize("NFKD").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") + "-").replace(/^-$/, "")}${today()}.${csv ? "csv" : "json"}`;
     LNDownload.save(name, csv ? LNDownload.spreadsheet(log) : LNDownload.backup(log), csv ? "text/csv;charset=utf-8" : "application/json");
     closeDlg(); toast(csv ? "Spreadsheet downloaded." : "Backup downloaded.");
   } catch (err) { toast(errText(err)); btn.disabled = false; btn.textContent = "Download"; }
 }
+/* ----- bring in a log: pick the app, choose the file, check what was found, add it ----- */
+const IMPORTS = {
+  "Goodreads": {what: "Books", noun: "book", files: ".csv", how: ["On a computer, open My Books on Goodreads and choose Import and export.", "Choose Export Library, then save the file when its link appears.", "Come back here and choose that file."]},
+  "Letterboxd": {what: "Movies", noun: "movie", files: ".zip,.csv", many: true, how: ["On the Letterboxd website, open Settings, then Data.", "Choose Export Your Data and save the zip file.", "Come back here and choose that file. There’s no need to unzip it."]},
+  "MyAnimeList": {what: "Anime and manga", noun: "title", files: ".xml,.gz", many: true, btn: "Choose files", how: ["On the MyAnimeList website, open the export page for your lists.", "Export your anime list, your manga list, or both. Each one is its own file.", "Come back here and choose one or both files."]},
+  "Log Notes": {what: "A full backup you downloaded here", noun: "title", files: ".json", how: ["Find the full backup you downloaded from Log Notes. Its name ends in .json.", "Choose that file here."]}
+};
+const LOOKUPS = {"Movie": 20, "Book": 15, "Anime": 50, "Manga": 50};   // how many titles the look-up takes at once
+const chunks = (a, n) => Array.from({length: Math.ceil(a.length / n)}, (_, i) => a.slice(i * n, i * n + n));
+let IM = null;   // the import in the open window: {id, source, items, goals}. Closing the window stops it.
+dlg.addEventListener("close", () => { IM = null; });
+function importDialog(source = "Goodreads"){
+  openDlg(`<form method="dialog">${dlgHead("Import your log")}
+  <div class="db"><fieldset class="vis"><legend>Where is your log now?</legend><div class="vis-row stack">${Object.entries(IMPORTS).map(([k, x]) =>
+    `<label><input type="radio" name="i-from" value="${k}"${k === source ? " checked" : ""}><span><b>${k}</b><span>${x.what}</span></span></label>`).join("")}</div></fieldset></div>
+  <div class="df"><button type="button" class="btn ghost" id="openSet">Back</button><button type="button" class="btn" id="impNext">Continue</button></div></form>`);
+}
+function importSteps(source, problem = ""){
+  const x = IMPORTS[source]; IM = null;
+  openDlg(`<form method="dialog">${dlgHead("Import from " + source)}
+  <div class="db">${problem ? `<p class="imp-bad" role="alert">${esc(problem)}</p>` : ""}<ol class="imp-how">${x.how.map(h => `<li>${h}</li>`).join("")}</ol>
+   <p class="empty-note" style="margin:0">Nothing is added until you’ve checked it.</p>
+   <input type="file" id="impFile" data-from="${source}" accept="${x.files}"${x.many ? " multiple" : ""} hidden></div>
+  <div class="df"><button type="button" class="btn ghost" id="impBack" data-from="${source}">Back</button><button type="button" class="btn" id="impPick">${x.btn || "Choose file"}</button></div></form>`);
+}
+async function importFiles(source, files){
+  const im = IM = {id: crypto.randomUUID(), source, noun: IMPORTS[source].noun, items: [], goals: []};
+  importProgress(im);
+  try { Object.assign(im, await LNImport.read(source, files)); }
+  catch (err) { if (IM === im) importSteps(source, err.code ? errText(err) : "That file didn’t open. Download it again, then choose the new one."); return; }
+  await importMatch(im);
+}
+function importProgress(im, stopped){
+  const n = im.items.filter(x => x.checked).length, all = im.items.length;
+  openDlg(`<form method="dialog">${dlgHead("Import from " + im.source)}
+  <div class="db"><div><p class="imp-now" role="status">${stopped ? "The look-up stopped" : all ? `Looking up your ${im.noun}s` : "Opening your file"}</p>
+    <span class="hl" role="progressbar" aria-label="Looked up" aria-valuemin="0" aria-valuemax="${all}" aria-valuenow="${n}"><i style="width:${all ? n / all * 100 : 0}%"></i></span>
+    ${all ? `<p class="empty-note" style="margin:10px 0 0">${n} of ${all}</p>` : ""}</div>
+   <p class="empty-note" style="margin:0">${stopped ? `${esc(stopped)} Nothing has been added yet.` : "Keep this window open. A long list can take a few minutes."}</p></div>
+  <div class="df"><button class="btn stay" value="cancel">Cancel</button>${stopped ? `<button type="button" class="btn" id="impRetry">Carry on</button>` : ""}</div></form>`);
+}
+/* Finds each title in the catalog or on the site its details come from. After a problem, it carries on with the ones that are left. */
+async function importMatch(im){
+  importProgress(im);
+  try {
+    if (im.source === "Log Notes") await matchBackup(im);
+    else for (const media of Object.keys(LOOKUPS)) for (const some of chunks(im.items.filter(x => x.media === media && !x.checked), LOOKUPS[media])) {
+      const got = await lookupBatch(im, media, some);
+      if (IM !== im) return;
+      some.forEach((x, i) => Object.assign(x, got[i], {checked: true}));
+      importProgress(im);
+    }
+  } catch (err) { if (IM === im) importProgress(im, errText(err)); return; }
+  if (IM === im) importCheck(im);
+}
+async function lookupBatch(im, media, some){
+  const items = some.map(({title, year, author, isbn, malId}) => ({title, year, author, isbn, malId}));
+  for (let tries = 1; ; tries++) {
+    const {data, error} = await SB.functions.invoke("lookup", {body: {media, items}});
+    if (IM !== im || (data && data.results)) return data && data.results;
+    if (tries === 5) throw {code:"tool_error", message:"The look-up isn’t answering. Try again in a few minutes."};
+    if (error) console.warn("lookup", error);
+    await wait(data && data.wait ? data.wait * 1000 : tries * 2000);
+  }
+}
+/* A backup already has every detail, so its titles only need finding in the catalog. */
+async function matchBackup(im){
+  const find = async (column, items, value) => (await Promise.all(chunks(items, 100).map(async some => {
+    const {data, error} = await SB.from("titles").select("id,media_type,source,source_id").in(column, some.map(value)); if (error) throw error; return data;
+  }))).flat();
+  const have = new Set((await find("id", im.items, x => x.titleId)).map(t => t.id)), left = im.items.filter(x => !have.has(x.titleId) && x.row.source_id);
+  const same = new Map((await find("source_id", left, x => x.row.source_id)).map(t => [sourceKey(t), t.id]));
+  im.items.forEach(x => { x.match = {id: have.has(x.titleId) ? x.titleId : same.get(sourceKey(x.row))}; });
+}
+const sourceKey = t => [t.media_type, t.source, t.source_id].join("|");
+
+/* Sorts what was found: added as it is, needs a choice, already in the log, in the file twice, or not found. */
+function importSort(im){
+  const inLog = new Set(S.entries.map(e => e["Title ID"])), taken = new Set();
+  const key = (x, m) => m.id || (m.sourceId ? m.sourceId : x.titleId);
+  [...im.items].sort((a, b) => (b.entry.status === "Finished") - (a.entry.status === "Finished")).forEach(x => {   // of two copies, the finished one is kept
+    const pick = x.choices && x.picked != null ? x.choices[x.picked] : null, m = x.match || pick;
+    x.use = null;
+    if ((x.match ? [x.match] : x.choices || []).some(c => c.id && inLog.has(c.id))) x.kind = "have";
+    else if (x.choices && !pick) x.kind = "pick";
+    else if (!m) x.kind = "none";
+    else if (taken.has(key(x, m))) x.kind = "twice";
+    else { taken.add(key(x, m)); x.kind = x.choices ? "pick" : "ready"; x.use = m; }
+  });
+  return kind => im.items.filter(x => x.kind === kind);
+}
+const addLabel = im => { const n = im.items.filter(x => x.use).length; return n ? `Add ${plural(n, im.noun)}` : im.goals.length ? `Add ${plural(im.goals.length, "goal")}` : "Nothing to add"; };
+const nothingToAdd = im => !im.items.some(x => x.use) && !im.goals.length;
+function importCheck(im){
+  const have = S.goals.map(goalKey); im.goals = im.goals.filter(g => !have.includes(goalKey(fromRow(G_MAP, g))));
+  const of = importSort(im), pick = of("pick"), none = of("none");
+  const count = (n, text) => n ? `<div class="imp-n"><b>${n}</b><span>${text}</span></div>` : "";
+  openDlg(`<form method="dialog">${dlgHead("Check your import")}
+  <div class="db"><p style="margin:0">We found <b>${plural(im.items.length, im.noun)}</b> in your file.</p>
+   <div>${count(of("ready").length, "ready to add")}
+    ${count(pick.length, pick.length === 1 ? "needs you to pick the right one" : "need you to pick the right one")}
+    ${count(of("have").length, of("have").length === 1 ? "already in your log, so it stays as it is" : "already in your log, so they stay as they are")}
+    ${count(of("twice").length, "listed more than once in your file. Each title is added once.")}
+    ${count(none.length, "not found. You can add " + (none.length === 1 ? "it" : "them") + " by hand later.")}
+    ${count(im.goals.length, im.goals.length === 1 ? "goal to add too" : "goals to add too")}</div>
+   ${none.length ? `<details><summary>See what wasn’t found</summary><ul class="imp-none">${none.map(x => `<li>${esc(x.title)}${x.year ? ` (${esc(x.year)})` : ""}</li>`).join("")}</ul></details>` : ""}
+   ${pick.map(x => { const i = im.items.indexOf(x), card = (v, b, d) => `<label><input type="radio" name="i-pick-${i}" data-item="${i}" value="${v}"><span><b>${b}</b>${d ? `<span>${d}</span>` : ""}</span></label>`;
+     return `<fieldset class="vis"><legend>Which ${im.noun} is ${esc(x.title)}${x.year ? ` (${esc(x.year)})` : ""}?</legend><div class="vis-row">${x.choices.map((c, n) => card(n, esc(c.title), esc([c.year, c.creator].filter(Boolean).join(", ")))).join("")}${card("", "None of these", "Leave it out")}</div></fieldset>`; }).join("")}</div>
+  <div class="df"><button class="btn ghost" value="cancel">Cancel</button><button type="button" class="btn" id="impAdd"${nothingToAdd(im) ? " disabled" : ""}>${addLabel(im)}</button></div></form>`);
+}
+function importPick(input){
+  IM.items[input.dataset.item].picked = input.value === "" ? null : Number(input.value);
+  importSort(IM);
+  const b = dlg.querySelector("#impAdd"); b.textContent = addLabel(IM); b.disabled = nothingToAdd(IM);
+}
+const goalKey = g => [g["Year"], g["Goal Type"], g["Media Type"], g["Target"], g["Details"], g["Goal"]].join("|");
+
+/* Every row here is skipped if it's already saved, so nothing in the log is changed and a stopped import can simply be run again. */
+async function saveNew(table, rows, conflict){
+  for (const some of chunks(rows, 200)) {
+    const {error} = await SB.from(table).upsert(some, {onConflict: conflict, ignoreDuplicates: true, defaultToNull: false});
+    if (error) throw error;
+  }
+}
+async function importTitles(use){
+  const fresh = use.filter(x => !x.use.id);
+  const rows = fresh.map(({titleId, row, media, series, order, use: d}) => ({id: titleId || rid("", 16), created_by: S.uid, ...(row || {title: d.title, media_type: media, creator: d.creator, year: d.year, release_date: d.releaseDate, genres: d.genres,
+    series: d.series || series, series_order: order, total: d.total, unit: d.unit, length_source: d.lengthSource, source: d.source, source_id: d.sourceId, cover_url: d.coverUrl})}));
+  await saveNew("titles", rows.filter(r => r.source_id), "media_type,source,source_id");
+  await saveNew("titles", rows.filter(r => !r.source_id), "id");
+  /* Someone else may have added the same title in the meantime, so ask which rows are really there. */
+  const ids = new Map();
+  for (const some of chunks(rows.filter(r => r.source_id), 100)) {
+    const {data, error} = await SB.from("titles").select("id,media_type,source,source_id").in("source_id", some.map(r => r.source_id));
+    if (error) throw error;
+    data.forEach(t => ids.set(sourceKey(t), t.id));
+  }
+  fresh.forEach((x, i) => { x.use.id = rows[i].source_id ? ids.get(sourceKey(rows[i])) : rows[i].id; });
+}
+async function importAdd(btn){
+  const im = IM, use = im.items.filter(x => x.use), by = {profile_id: DB.prof.id, import_id: im.id};
+  im.at = im.at || new Date().toISOString();
+  btn.disabled = true; btn.textContent = "Adding…"; dlg.querySelectorAll("[data-item]").forEach(x => { x.disabled = true; });
+  try {
+    await importTitles(use);
+    await saveNew("entries", use.map(x => {
+      const e = x.entry, d = x.use, days = daysUntil(d.releaseDate); x.id = x.id || rid("e-", 6);
+      return {...e, id: x.id, title_id: d.id, ...by, imported_at: im.at,
+        ...(e.status === "Planned" && (d.releaseDate === "TBA" || days > 0) ? {status: "Coming Soon"} : {}),
+        ...(e.status === "Finished" && d.total ? {progress: d.total} : {})};   // sites count chapters differently, and finished means all of it
+    }), "profile_id,title_id");
+    const added = new Set((await allRows(() => SB.from("entries").select("id", EXACT).eq("profile_id", by.profile_id).eq("import_id", im.id).order("id"))).map(r => r.id)), mine = use.filter(x => added.has(x.id));
+    await saveNew("replays", mine.flatMap(x => (x.runs || []).map(r => ({...r, entry_id: x.id}))), "entry_id,run_no");
+    await saveNew("entry_private", mine.filter(x => x.price != null).map(x => ({entry_id: x.id, target_price: x.price})), "entry_id");
+    await saveNew("goals", im.goals.map(g => ({...g, id: g.id = g.id || rid("g-", 6), ...by})), "id");
+    im.done = mine.length || !im.goals.length ? plural(mine.length, im.noun) : plural(im.goals.length, "goal");
+    await saved();
+    if (IM === im) importDone(im); else toast(`${im.done} added.`, () => undoImport(im));
+  } catch (err) {
+    toast("The import stopped partway: " + errText(err));
+    if (IM === im) { btn.disabled = false; btn.textContent = "Carry on"; }
+  }
+}
+function importDone(im){
+  openDlg(`<form method="dialog">${dlgHead(im.done + " added")}
+  <div class="db"><p style="margin:0">Scores and dates came with them wherever your file had them.</p>
+   <p class="empty-note" style="margin:0">Changed your mind? Undo removes only what this import added.</p></div>
+  <div class="df"><button type="button" class="btn ghost" id="impUndo">Undo import</button><button class="btn" value="cancel">Done</button></div></form>`);
+}
+async function undoImport(im, btn){
+  if (btn) { btn.disabled = true; btn.textContent = "Undoing…"; }
+  try {
+    for (const table of ["entries", "goals"]) { const {error} = await SB.from(table).delete().eq("profile_id", DB.prof.id).eq("import_id", im.id); if (error) throw error; }
+    await saved(); closeDlg(); toast("Import undone.");
+  } catch (err) { toast(errText(err)); if (btn) { btn.disabled = false; btn.textContent = "Undo import"; } }
+}
+
+/* ----- what's next: a drawn card with things to carry on with, things from the queue, and something new ----- */
+const TIMES = [["tonight", "Tonight"], ["weekend", "This weekend"], ["long", "Long haul"]];
+let WN = {time: "weekend", media: "All", turn: 0, going: [], planned: [], fresh: []};
+/* A rough number of hours left, or null if the length isn't known. An episode counts as 24 minutes, a manga chapter as 10 and a book chapter as 30. */
+const HOURS = {"Movie": 1 / 60, "Anime": .4, "Manga": 1 / 6, "Book": .5};
+function hoursLeft(t, e){
+  const at = (e && e["Progress"]) || 0;
+  if (t["Media Type"] === "Video Game") { const h = t["Hours (Main)"]; return h ? Math.max(0, e && inHours(e, t) ? h - at : h * (1 - at / 100)) : null; }
+  return t["Total"] ? Math.max(0, t["Total"] - at) * HOURS[t["Media Type"]] : null;
+}
+/* Tonight: about four hours or less, something already started, or something that comes in episodes or chapters. This weekend: up to 20 hours. Long haul: 12 or more. */
+function fitsTime(time, t, e){
+  const h = hoursLeft(t, e), m = t["Media Type"], started = !!e && e["Status"] === "In Progress";
+  if (time === "tonight") return started || m === "Anime" || m === "Manga" || (h == null ? m !== "Book" : h <= 4);
+  if (time === "weekend") return h == null || h <= 20;
+  return h == null ? m !== "Movie" : h >= 12;
+}
+const kindOf = t => { const m = t["Media Type"], n = m === "Video Game" ? "game" : NOUN[m] || "title", len = lengthText(t); return n[0].toUpperCase() + n.slice(1) + (len !== "—" ? ", " + len[0].toLowerCase() + len.slice(1) : ""); };
+
+/* Something new comes from the shared catalog, picked by what this person liked: a score of 8 or more, or recommended. */
+const SAME = {"Movie": "Same director as", "Video Game": "From the makers of", "Book": "Same author as", "Manga": "Same creator as", "Anime": "Same studio as"};
+async function freshPicks(time, media){
+  const own = mineAll(), scoreOf = e => (newestScore(e) || {score: 0}).score, loved = own.filter(e => scoreOf(e) >= 8 || e["Recommended"] === "Recommended");
+  const liked = (loved.length ? loved : own.filter(e => ["In Progress", "Caught Up", "Finished"].includes(e["Status"]) && !scoreOf(e))).sort((a, b) => scoreOf(b) - scoreOf(a)).slice(0, 40).map(e => ({e, t: titleOf(e), genres: list(titleOf(e)["Genres"])}));
+  const kinds = media === "All" ? MEDIA.slice(1).map(m => m[0]) : [media], names = k => [...new Set(liked.map(x => x.t[k]).filter(n => n && !n.includes('"')))];
+  const ask = () => SB.from("titles").select("*").in("media_type", kinds).limit(100), from = rid("", 1);   // ids are random, so starting partway gives other titles each time
+  const [series, makers, genres] = [names("Series"), names("Creator"), [...new Set(liked.flatMap(x => x.genres))].filter(g => !/["{}\\]/.test(g))];
+  const got = await Promise.all([series.length && ask().in("series", series), makers.length && ask().in("creator", makers),
+    ...(genres.length ? [ask().overlaps("genres", genres).gte("id", from).order("id"), ask().overlaps("genres", genres).lt("id", from).order("id", {ascending: false})] : [ask().gte("id", from).order("id"), ask().lt("id", from).order("id", {ascending: false})])].filter(Boolean));
+  for (const r of got) if (r.error) throw r.error;
+  const have = new Set(own.map(e => e["Title ID"])), picks = new Map();
+  got.flatMap(r => r.data).forEach(row => {
+    const t = fromRow(T_MAP, row), out = t["Release Date"];
+    if (have.has(row.id) || picks.has(row.id) || out === "TBA" || daysUntil(out) > 0 || !fitsTime(time, t)) return;
+    DB.tit.set(row.id, DB.tit.get(row.id) || t);
+    let best = {rank: 0, why: "Something different to try"};
+    liked.forEach(x => {
+      const s = scoreOf(x.e), shared = list(t["Genres"]).filter(g => x.genres.includes(g)).length, name = x.t["Title"];
+      const [rank, why] = t["Series"] && t["Series"] === x.t["Series"] ? [30, `Same series as ${name}`] : t["Creator"] && t["Creator"] === x.t["Creator"] && t["Media Type"] === x.t["Media Type"] ? [20, `${SAME[t["Media Type"]]} ${name}`]
+        : shared ? [shared * 3 + (t["Media Type"] === x.t["Media Type"] ? 2 : 0), s ? `Because you rated ${name} ${s}/10` : x.e["Recommended"] === "Recommended" ? `Because you recommended ${name}` : `Because you logged ${name}`] : [0, ""];
+      if (rank && rank + s / 10 > best.rank) best = {rank: rank + s / 10, why};
+    });
+    picks.set(row.id, {id: row.id, ...best});
+  });
+  return [...picks.values()].sort((a, b) => b.rank - a.rank).slice(0, 12);
+}
+function nextDialog(btn){
+  openDlg(`<form method="dialog" class="wn">${dlgHead("What’s next?")}
+  <div class="db"><div><p class="lab">How much time do you have?</p>${seg("wtime", TIMES, WN.time)}</div>
+   <div><p class="lab">What are you in the mood for?</p>${seg("wmed", MEDIA.map(([k, l]) => [k, k === "All" ? "Anything" : l]), WN.media)}</div></div>
+  <div class="df"><button class="btn ghost" value="cancel">Cancel</button><button type="button" class="btn" id="wnDraw">Draw a card</button></div></form>`);
+  if (btn) pullCard(btn, "What’s next?");
+}
+async function drawCard(btn){
+  const time = segVal("wtime"), media = segVal("wmed"), fits = e => (media === "All" || titleOf(e)["Media Type"] === media) && fitsTime(time, titleOf(e), e), ids = l => l.filter(fits).map(e => e["Entry ID"]);
+  btn.disabled = true; btn.textContent = "Drawing…";
+  const now = WN = {time, media, turn: 0, going: ids(deskOf(mineAll())), planned: ids(queueOf(mineAll())), fresh: []};
+  try { now.fresh = await freshPicks(time, media); } catch (err) { console.warn("suggestions", err); }   // the rest of the card works without them
+  if (WN === now && btn.isConnected) { cardDialog(); deal(); }
+}
+/* What this turn of the card shows. Drawing again moves on to the next ones, and starts over at the end. */
+const shareOf = () => { const known = Math.min(2, WN.going.length) + Math.min(2, WN.planned.length); return {going: 2, planned: 2, fresh: known < 4 ? 2 : 1}; };
+const drawn = k => { const l = WN[k], n = Math.min(shareOf()[k], l.length); return Array.from({length: n}, (_, i) => l[(WN.turn * n + i) % l.length]); };
+function cardDialog(){
+  const first = queueOf(mineAll())[0], logged = id => mineAll().find(e => e["Title ID"] === id);
+  const row = (t, meta, acts) => `<li><span class="th">${thumbHTML(t)}</span><span class="tx"><b>${esc(t["Title"])}</b><small>${esc(meta)}</small></span><span class="acts">${acts}</span></li>`;
+  const put = (e, attr) => e && e === first ? `<span class="stamp">First in Up next</span>` : `<button type="button" class="btn stay" ${attr}>Put first in Up next</button>`;
+  const groups = [
+    ["Keep going", drawn("going").map(byId).filter(Boolean).map(e => row(titleOf(e), `${kindOf(titleOf(e)).split(",")[0]}, ${deskSaid(e).toLowerCase()}`, `<button type="button" class="btn act" data-open="${esc(e["Entry ID"])}" data-shut>Continue</button>`))],
+    ["From your list", drawn("planned").map(byId).filter(Boolean).map(e => row(titleOf(e), kindOf(titleOf(e)), `${put(e, `data-first="${esc(e["Entry ID"])}"`)}<button type="button" class="btn act" data-begin="${esc(e["Entry ID"])}">Start it</button>`))],
+    ["Something new?", drawn("fresh").map(p => row(DB.tit.get(p.id), `${kindOf(DB.tit.get(p.id))}. ${p.why}`, put(logged(p.id), `data-firstnew="${esc(p.id)}"`)))]].filter(g => g[1].length);
+  const more = ["going", "planned", "fresh"].some(k => WN[k].length > shareOf()[k]);
+  openDlg(`<form method="dialog" class="wn">${dlgHead("Your card", `${TIMES.find(x => x[0] === WN.time)[1]}, ${WN.media === "All" ? "anything" : mediaName(WN.media).toLowerCase()}`)}
+  <div class="db">${groups.map(([h, l]) => `<section><h4>${h}</h4><ul class="wn-l">${l.join("")}</ul></section>`).join("") || `<p class="type" style="margin:0">Nothing fits that yet. Try more time or another medium.</p>`}</div>
+  <div class="df"><button type="button" class="btn ghost first" id="wnAsk">Change my answers</button><button class="btn stay" value="cancel">Close</button>${more ? `<button type="button" class="btn" id="wnAgain">Draw again</button>` : ""}</div></form>`);
+}
+const deal = () => { dlg.classList.remove("deal"); void dlg.offsetWidth; dlg.classList.add("deal"); };
+dlg.addEventListener("close", () => dlg.classList.remove("deal"));
+
+/* ----- the queue: planned titles in the order the person chose, then by priority and by when they were added ----- */
+const PRIO = {"High": 0, "Medium": 1, "Low": 2};
+const deskOf = all => all.filter(e => e["Status"] === "In Progress").sort((a, b) => String(b["Started"]).localeCompare(String(a["Started"])));
+const queueOf = all => all.filter(e => e["Status"] === "Planned").sort((a, b) => (a["Up Next"] ?? Infinity) - (b["Up Next"] ?? Infinity) || (PRIO[a["Priority"]] ?? 3) - (PRIO[b["Priority"]] ?? 3) || String(a["Added"]).localeCompare(String(b["Added"])));
+/* Numbers the queue from the top, as far down as the order was chosen by hand. The rest keeps sorting itself. */
+async function saveQueue(ids, changed){
+  const chosen = ids.findLastIndex(id => { const e = byId(id); return e && e["Up Next"] != null; });
+  const {error} = await SB.rpc("save_queue", {ids: ids.slice(0, Math.max(changed, chosen) + 1)});
+  if (error) throw error;
+  await saved();
+}
+async function putFirst(btn, id, titleId){
+  btn.disabled = true; btn.textContent = "Moving…";
+  try {
+    if (titleId) { id = rid("e-", 6); await appendRow("Library", {"Entry ID": id, "Member": S.me, "Title ID": titleId, "Status": "Planned", "Added": new Date().toISOString()}); }
+    await saveQueue([id, ...queueOf(mineAll()).map(e => e["Entry ID"]).filter(x => x !== id)], 0);
+    if (btn.isConnected) cardDialog();
+    toast(`“${titleOf(byId(id))["Title"]}” is first in Up next.`);
+  } catch (err) { toast(errText(err)); if (btn.isConnected) cardDialog(); }
+}
+async function beginTitle(btn){
+  const e = byId(btn.dataset.begin), id = e["Entry ID"], back = {"Status": e["Status"], "Started": e["Started"], "Up Next": e["Up Next"]};
+  btn.disabled = true; btn.textContent = "Starting…";
+  try {
+    await updateRow("Library", id, {"Status": "In Progress", "Started": e["Started"] || today(), "Up Next": null});
+    closeDlg(); toast(`“${titleOf(e)["Title"]}” is on the desk.`, () => updateRow("Library", id, back).catch(err => toast(errText(err))));
+  } catch (err) { toast(errText(err)); btn.disabled = false; btn.textContent = "Start it"; }
+}
+const queueRows = () => [...dlg.querySelectorAll(".qlist>li")];
+let QU = null;   // the open queue window: how far down the order has changed, and the save that is due
+function queueDialog(){
+  const next = queueOf(mineAll()), grip = `<svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M2 4h12M2 8h12M2 12h12"/></svg>`;
+  openDlg(`<form method="dialog">${dlgHead("Your whole queue", "Drag a title by its handle to change its place. With a keyboard, use the arrow keys on a handle.")}
+  <div class="db"><ol class="qlist">${next.map((e, i) => { const t = titleOf(e); return `<li data-entry="${esc(e["Entry ID"])}"><button type="button" class="grip" data-name="${esc(t["Title"])}" aria-label="Move ${esc(t["Title"])}, number ${i + 1}">${grip}</button><span class="no">${i + 1}</span><span class="th">${thumbHTML(t)}</span><span class="tx"><b>${esc(t["Title"])}</b><small>${esc(kindOf(t))}</small></span></li>`; }).join("")}</ol><p class="sr" role="status" id="qSaid"></p></div>
+  <div class="df"><button type="button" class="btn" id="qDone">Done</button></div></form>`);
+  QU = {changed: -1, due: 0};
+}
+function moveRow(li, to){
+  const all = queueRows(), from = all.indexOf(li); if (to === from || to < 0 || to >= all.length) return;
+  li.parentElement.insertBefore(li, all[to + (to > from ? 1 : 0)] || null);
+  queueRows().slice(Math.min(from, to), Math.max(from, to) + 1).forEach((x, i) => { const n = Math.min(from, to) + i + 1, g = x.querySelector(".grip"); x.querySelector(".no").textContent = n; g.setAttribute("aria-label", `Move ${g.dataset.name}, number ${n}`); });
+  $("qSaid").textContent = `${li.querySelector(".grip").dataset.name} is now number ${to + 1} of ${all.length}.`;
+  QU.changed = Math.max(QU.changed, to); QU.ids = queueRows().map(x => x.dataset.entry);
+  clearTimeout(QU.due); QU.due = setTimeout(flushQueue, 700);
+}
+let queueSaves = Promise.resolve();   // one at a time, so an older order can't land after a newer one
+function flushQueue(){
+  if (!QU || QU.changed < 0) return;
+  const {ids, changed} = QU; clearTimeout(QU.due); QU.changed = -1;
+  queueSaves = queueSaves.then(() => saveQueue(ids, changed)).catch(err => { toast("The new order wasn’t saved: " + errText(err)); });
+}
+dlg.addEventListener("close", () => { flushQueue(); QU = null; });
+/* Dragging: the picked-up row follows the finger or mouse, the others make room, and the list changes when it is let go. */
+function dragRow(ev, li){
+  const box = dlg.querySelector(".db"), all = queueRows(), from = all.indexOf(li), high = li.offsetHeight, mids = all.map(x => x.offsetTop + x.offsetHeight / 2);
+  const y0 = ev.clientY, top0 = box.scrollTop, pointer = ev.pointerId; let y = y0, to = from, tick = 0;
+  const place = () => {
+    const by = Math.max(mids[0] - mids[from], Math.min(mids[mids.length - 1] - mids[from], y - y0 + box.scrollTop - top0)), at = mids[from] + by, was = to;
+    while (to < all.length - 1 && at > (to >= from ? mids[to + 1] - high / 2 : mids[to] + high / 2)) to++;
+    while (to > 0 && at < (to <= from ? mids[to - 1] + high / 2 : mids[to] - high / 2)) to--;
+    for (let i = Math.min(from, to, was); i <= Math.max(from, to, was); i++) if (i !== from) all[i].style.transform = i > from && i <= to ? `translateY(${-high}px)` : i < from && i >= to ? `translateY(${high}px)` : "";
+    li.style.transform = `translateY(${by}px)`;
+  };
+  const roll = () => {   // near an edge, the list scrolls along
+    if (!li.isConnected || !dlg.open) return drop();
+    const r = box.getBoundingClientRect(), pull = y < r.top + 50 ? y - r.top - 50 : y > r.bottom - 50 ? y - r.bottom + 50 : 0;
+    if (pull) { box.scrollTop += Math.max(-14, Math.min(14, pull / 3)); place(); }
+    tick = requestAnimationFrame(roll);
+  };
+  const move = e => { if (e.pointerId === pointer) { y = e.clientY; place(); } };
+  const drop = e => {
+    if (e && e.pointerId !== pointer) return;
+    cancelAnimationFrame(tick); removeEventListener("pointermove", move); removeEventListener("pointerup", drop); removeEventListener("pointercancel", drop);
+    li.classList.remove("held"); all.forEach(x => { x.style.transform = ""; });
+    if (e && e.type === "pointerup" && li.isConnected) moveRow(li, to);
+  };
+  li.classList.add("held"); li.querySelector(".grip").focus({preventScroll: true});
+  addEventListener("pointermove", move); addEventListener("pointerup", drop); addEventListener("pointercancel", drop);
+  tick = requestAnimationFrame(roll);
+}
+dlg.addEventListener("pointerdown", ev => {
+  const li = ev.target.closest(".qlist>li"); if (!li || ev.button || (ev.pointerType !== "mouse" && !ev.target.closest(".grip"))) return;   // a finger elsewhere on the row scrolls the list
+  ev.preventDefault(); dragRow(ev, li);
+});
+dlg.addEventListener("keydown", ev => {
+  const g = ev.target.closest(".grip"), by = {ArrowUp: -1, ArrowDown: 1}[ev.key]; if (!g || !by) return;
+  ev.preventDefault(); const li = g.closest("li"); moveRow(li, queueRows().indexOf(li) + by); g.focus(); li.scrollIntoView({block: "nearest"});
+});
 
 /* ----- who you are: a signed-in person without a notebook picks a name ----- */
 async function joinDialog(){
@@ -1695,6 +2052,7 @@ document.addEventListener("click", ev => {
   if (t.id === "addNext") return addExisting(d.title, t);
   if (d.pick) return pickTitle(d.pick);
   if (d.open) {
+    if ("shut" in d) closeDlg();
     const strip = t.closest("[data-row-key]");
     if (strip && S.rows) setCtx(S.rows[strip.dataset.rowKey] || []);
     return openEntry(d.open);
@@ -1724,6 +2082,15 @@ document.addEventListener("click", ev => {
   if (t.id === "dPrev") return stepEntry(-1);
   if (t.id === "dNext") return stepEntry(1);
   if (t.id === "addBtn") { addDialog(); pullCard(t); return; }
+  if (t.id === "nextBtn") return nextDialog(t);
+  if (t.id === "queueBtn") return queueDialog();
+  if (t.id === "wnDraw") return drawCard(t);
+  if (t.id === "wnAsk") return nextDialog();
+  if (t.id === "wnAgain") { WN.turn++; cardDialog(); return deal(); }
+  if (t.id === "qDone") return closeDlg();
+  if (d.first) return putFirst(t, d.first);
+  if (d.firstnew) return putFirst(t, "", d.firstnew);
+  if (d.begin) return beginTitle(t);
   if (t.id === "keepBtn") return keepDialog();
   if (t.id === "saveKeep") return saveKeep(t);
   if (t.id === "setPassBtn") return passDialog();
@@ -1745,10 +2112,20 @@ document.addEventListener("click", ev => {
   if (t.id === "saveSet") return saveSettings(t);
   if (t.id === "copyLink") return copyLink();
   if (t.id === "getData") {
-    if (visChanged()) { toast("Save your changes first, then download."); return $("saveSet").focus(); }
+    if (settingsChanged()) { toast("Save your changes first, then download."); return $("saveSet").focus(); }
     return downloadDialog();
   }
   if (t.id === "saveData") return saveData(t);
+  if (t.id === "getLog") {
+    if (settingsChanged()) { toast(`Save your changes first, then ${S.guest ? "keep your log" : "import"}.`); return $("saveSet").focus(); }
+    return S.guest ? keepDialog() : importDialog();
+  }
+  if (t.id === "impNext") return importSteps(dlg.querySelector("input[name=i-from]:checked").value);
+  if (t.id === "impBack") return importDialog(d.from);
+  if (t.id === "impPick") return $("impFile").click();
+  if (t.id === "impRetry") return importMatch(IM);
+  if (t.id === "impAdd") return importAdd(t);
+  if (t.id === "impUndo") return undoImport(IM, t);
   if (t.id === "m-grid" || t.id === "m-list") { S.mode = t.id.slice(2); try { localStorage.setItem("ln-mode", S.mode); } catch {} renderLibrary(); return; }
   if (t.id === "t-home" || t.id === "t-library" || t.id === "t-reviews" || t.id === "t-goals" || t.id === "t-logo") return setView(t.id === "t-logo" ? "home" : t.id.slice(2));
   const sg = t.closest(".seg");
@@ -1763,6 +2140,7 @@ document.addEventListener("click", ev => {
     if (sg.dataset.seg === "status" && dlg.querySelector("#doneExtra")) { const x = dlg.querySelector("#doneExtra"); x.hidden = !(d.v === "Finished" || d.v === "Dropped"); dlg.querySelector("#finWrap").hidden = d.v !== "Finished"; }
   }
 });
+dlg.addEventListener("change", ev => { const t = ev.target; if (t.id === "impFile" && t.files.length) importFiles(t.dataset.from, [...t.files]); if (t.dataset.item) importPick(t); });
 document.addEventListener("change", ev => { if (ev.target.id === "sortSel" || ev.target.id === "phSort") { S.sort = ev.target.value; renderLibrary(); } if (ev.target.id === "phStatus") { S.filter = ev.target.value; S.userFilter = true; renderLibrary(); } if (ev.target.id === "g-type") goalTypeFields(); if (ev.target.name === "p-vis") $("visNotes").hidden = ev.target.value !== "public"; });
 dlg.addEventListener("submit", ev => { if (!ev.submitter || ev.submitter.value !== "cancel") ev.preventDefault(); });
 dlg.addEventListener("keydown", ev => { if (ev.key === "Enter" && ev.target.id === "a-title") { ev.preventDefault(); if (S.sample) lookup(); } });
@@ -1856,7 +2234,7 @@ function showAuth(view, msg = "", kind = "bad"){
     <button class="go" type="submit">Save password</button>
    </form></div></section>${AUTH_SIDE}</main>`;
   else if (view === "check") body.innerHTML = `<div class="auth-solo"><div class="auth-note"><span class="tape" aria-hidden="true"></span>
-   <svg width="56" height="44" viewBox="0 0 56 44" aria-hidden="true"><rect x="2" y="2" width="52" height="40" rx="5" fill="#FFFFFF" stroke="#091726" stroke-width="2"/><path d="M4 6l24 19L52 6" fill="none" stroke="#7964AE" stroke-width="2.2" stroke-linejoin="round"/></svg>
+   <svg width="56" height="44" viewBox="0 0 56 44" aria-hidden="true"><rect x="2" y="2" width="52" height="40" rx="5" style="fill:var(--white);stroke:var(--ink)" stroke-width="2"/><path d="M4 6l24 19L52 6" fill="none" style="stroke:var(--accent)" stroke-width="2.2" stroke-linejoin="round"/></svg>
    <h1>Check your email</h1>
    <p>We sent a confirmation link to <b class="type">${esc(A.email)}</b>.${A.user ? ` Open it to finish setting up <b>@${esc(A.user)}</b>.` : ""}</p>
    <p style="font-size:15px;color:var(--muted)">Nothing after a few minutes? Check spam, or send it again.</p>
