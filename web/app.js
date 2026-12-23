@@ -595,6 +595,7 @@ function renderHome(){
   const summary = !all.length ? (S.loaded ? (canEdit() ? "Nothing logged yet. Click Log It to add your first game, movie, TV show, book, manga or anime." : "Nothing logged here yet.") : "Reading your log…")
     : `${desk.length ? mediaCount(desk)[0].toUpperCase() + mediaCount(desk).slice(1) + " on the desk" : plural(all.length, "title") + " in your log"}${soon.length ? `, and ${esc(titleOf(soon[0])["Title"])} coming ${titleOf(soon[0])["Release Date"] && titleOf(soon[0])["Release Date"] !== "TBA" ? shortDate(titleOf(soon[0])["Release Date"]) : "soon"}` : ""}.`;
   const at = document.activeElement, held = at && at.closest(".quick") ? ["step", "finish", "catchup", "later"].filter(k => at.dataset[k]).map(k => `[data-${k}="${CSS.escape(at.dataset[k])}"]`).join("") : "";
+  const place = movedHome(desk, next), settle = place && LNMove.homeMove($("v-home"));
   $("v-home").innerHTML = `<div class="home">
   <div class="home-main"><div class="margin" aria-hidden="true"></div><div class="home-in">
    ${recapNote()}<h1 class="h1" style="font-size:44px">${esc(S.viewing ? S.viewing + "’s log" : "Log Notes")}</h1>
@@ -625,6 +626,14 @@ function renderHome(){
   S.rows = {desk: shown, next};
   if (slide != null) { sendoff.slam = false; void $("v-home").offsetWidth; document.querySelectorAll("#v-home .mbar i").forEach(x => { x.style.width = x.dataset.to + "%"; }); }
   if (held) { const b = [...document.querySelectorAll("#v-home " + held)].find(x => x.offsetParent); if (b) b.focus({preventScroll: true}); }
+  if (settle) settle(place);
+}
+/* The one title that just went from Up next to the desk, or back, while Home was in view. */
+function movedHome(desk, next){
+  if (!S.rows || S.cur || dlg.open || $("v-home").hidden || !$("post").hidden) return "";
+  const has = (arr, e) => arr.some(x => x["Entry ID"] === e["Entry ID"]);
+  const moved = [...desk.filter(e => has(S.rows.next, e)), ...next.filter(e => has(S.rows.desk, e))];
+  return moved.length === 1 ? moved[0]["Entry ID"] : "";
 }
 
 /* ---------- library ---------- */
@@ -770,7 +779,7 @@ function goalCard(g){
   } else if (type === "Finish Count") {
     const t = s.target || 0, n = s.done.length, cap = Math.min(t, 48), at = Math.round(t * s.frac);
     title = title || `Finish ${t} titles`; sub = `${scope[0].toUpperCase() + scope.slice(1)}, in ${s.yr}`;
-    body = `<div style="display:flex;align-items:baseline;gap:10px"><span class="type" style="font-weight:700;font-size:48px;line-height:1">${n}</span><span class="type muted" style="font-size:18px">/ ${t} finished</span></div>
+    body = `<div style="display:flex;align-items:baseline;gap:10px"><span class="type done-n" style="font-weight:700;font-size:48px;line-height:1">${n}</span><span class="type muted" style="font-size:18px">/ ${t} finished</span></div>
      ${cap ? `<div class="boxes" role="img" aria-label="${n} of ${t} finished; on pace would be ${at}">${Array.from({length: cap}, (_, i) => `<span class="${i < n ? "on" : ""} ${i === at && at < t && !s.past ? "pace" : ""}"></span>`).join("")}</div>` : ""}
      <p class="muted" style="margin:0;font-size:15px;line-height:1.5">${n >= t ? "Goal met." : s.past ? `Finished ${n} of ${t}.` : `${at > n ? `The line marks where you’d be on pace today. ` : ""}Finish <b style="color:var(--ink)">${t - n} more</b> in the next ${plural(s.daysLeft, "day")} to make it.`}</p>`;
   } else if (type === "Backlog Cleanup") {
@@ -793,7 +802,7 @@ function goalCard(g){
     body = `<div class="genres">${got.map(x => `<span class="on">${esc(x)}</span>`).join("")}${pool.map(x => `<span>${esc(x)}</span>`).join("")}</div>
      <p class="muted" style="margin:0;font-size:15px;line-height:1.5">${s.target && got.length >= s.target ? "Goal met." : `${got.length}${s.target ? " of " + s.target : ""} so far.`}${pool.length ? " Dashed ones are in your library but not finished yet this year." : ""}</p>`;
   } else { title = title || type || "Goal"; body = `<p class="muted" style="margin:0">${esc(g["Progress"] || "")}</p>`; }
-  return `<article class="goal"><div class="gh"><div><h2>${esc(title)}</h2><p class="sub">${esc(sub)}</p></div>
+  return `<article class="goal" data-goal="${esc(g["Goal ID"])}"><div class="gh"><div><h2>${esc(title)}</h2><p class="sub">${esc(sub)}</p></div>
    <div class="right">${B ? `<span class="type gcount" aria-hidden="true">${B.n} / ${B.t}</span>` : ""}${pace ? `<span class="badge ${paceClass(pace)}">${esc(pace)}</span>` : ""}</div></div>${body}
    ${canEdit() ? `<div class="gfoot"><button class="lnk" data-editgoal="${esc(g["Goal ID"])}" aria-label="Edit goal: ${esc(B && B.full || title)}">Edit goal</button></div>` : ""}</article>`;
 }
@@ -826,6 +835,22 @@ function renderGoals(){
     <div><h2 style="font-size:18px;margin-bottom:8px">What’s in your backlog</h2><p class="muted" style="margin:0;font-size:15px;line-height:1.55">Titles that are planned, in progress or on hold. Your wishlist and titles that aren’t out yet don’t count.</p></div>
     ${past.length ? `<div><h2 style="font-size:18px;margin-bottom:8px">Earlier years</h2><p class="past">${past.map(g => `<span class="type">[${paceClass(g["Pace"]) === "p-done" ? "x" : "&nbsp;"}]</span> ${esc(g["Goal"] || g["Goal Type"])} <span class="type muted">${esc(g["Year"])}${g["Progress"] ? ", " + esc(g["Progress"]) : ""}</span>`).join("<br>")}</p></div>` : ""}
    </aside></div></div>`;
+  markGoals();
+}
+/* A square filled since this browser last showed the goal is colored in as you watch, once. The first look at a goal, and a goal whose
+   number was changed, only get remembered. */
+function markGoals(){
+  if (S.view !== "goals" || S.cur || dlg.open || !$("post").hidden || $("app").hidden) return;
+  let seen = {}; try { seen = JSON.parse(localStorage.getItem("ln-goals")) || {}; } catch {}
+  document.querySelectorAll("#v-goals [data-goal]").forEach(card => {
+    const squares = [...card.querySelectorAll(".boxes>span,.gsq>i")], g = S.goals.find(x => x["Goal ID"] === card.dataset.goal);
+    if (!squares.length || !g) return;
+    const now = squares.map(x => x.classList.contains("on") ? 1 : 0).join(""), was = seen[g["Goal ID"]] || "";
+    seen[g["Goal ID"]] = now;
+    const fresh = was.length === now.length ? squares.filter((x, i) => now[i] === "1" && was[i] === "0") : [];
+    if (fresh.length && fresh.length < 6) LNMove.colorIn(fresh, card.querySelector(".gcount,.done-n"));
+  });
+  try { localStorage.setItem("ln-goals", JSON.stringify(seen)); } catch {}
 }
 
 /* ---------- yearly recap ---------- */
@@ -992,8 +1017,10 @@ window.addEventListener("popstate", ev => {
   else if (was.d && spot.i === was.i - 1) return history.back();   // that window was already closed, so keep going
   const moved = S.view !== spot.v || spot.y !== part();
   S.view = spot.v; setPart(spot.y);
-  if (!spot.t || !byId(spot.t)) { if (spot.t && !S.loaded) S.pendingOpen = spot.t; hideEntry(); }
+  let back = () => {};
+  if (!spot.t || !byId(spot.t)) { if (spot.t && !S.loaded) S.pendingOpen = spot.t; back = leaveEntry(); }
   if (moved) { render(); window.scrollTo(0, spot.s || 0); }
+  back();
   if (spot.t && S.cur !== spot.t) showEntry(spot.t);
   if (!st && asked === "#settings" && S.me && canEdit()) settingsDialog();
 });
@@ -1019,7 +1046,24 @@ function paintTint(t){
   pic.src = small;
 }
 function clearTint(){ const box = $("tint"); box.hidden = true; box.dataset.of = ""; box.replaceChildren(); }
-function openEntry(id, dir = 0){ if (!byId(id)) return; showEntry(id, dir); route(dir !== 0); }
+/* from: what was tapped on the page. Its cover travels to the title page. */
+function openEntry(id, dir = 0, from){
+  if (!byId(id)) return;
+  LNMove.land();
+  const at = from && $("detail").hidden ? LNMove.spot(LNMove.coverOf(id, from)) : null;
+  showEntry(id, dir); route(dir !== 0);
+  if (at) { tapped = from; LNMove.fly(at, LNMove.openCover($("detail")), 420); }
+}
+let tapped = null;
+/* Closes the title page. The function it gives back lands the cover on the page behind, once that page is drawn. */
+function leaveEntry(){
+  const d = $("detail"), id = S.cur; if (d.hidden) return () => {};
+  LNMove.land();
+  const at = LNMove.spot(LNMove.openCover(d)), near = tapped && (tapped.dataset.open || tapped.dataset.row) === id ? tapped : null;
+  const page = LNMove.fadeOut(d); LNMove.fadeOut($("tint"));
+  hideEntry(); tapped = null;
+  return () => { if (at && !S.cur && !dlg.open && LNMove.fly(at, LNMove.coverOf(id, near), 380)) LNMove.lift(page); markGoals(); };
+}
 function showEntry(id, dir = 0){
   const e = byId(id); if (!e) return;
   if (!S.ctx.includes(id)) S.ctx = [id];
@@ -1033,13 +1077,13 @@ function showEntry(id, dir = 0){
 /* Closing a title goes back to the step it was opened from, so Back afterwards doesn't open it again. */
 function closeEntry(){
   if ($("detail").hidden) return;
-  hideEntry();
+  leaveEntry()();
   if (spot.t && spot.b != null) return history.go(spot.b - spot.i);
   route(true);
 }
 function hideEntry(){
   const d = $("detail"); if (d.hidden) return;
-  d.hidden = true; d.innerHTML = ""; S.cur = null; clearTint(); document.body.style.overflow = "";
+  LNMove.land(); d.hidden = true; d.innerHTML = ""; S.cur = null; clearTint(); document.body.style.overflow = "";
   if (lastFocus && document.contains(lastFocus)) lastFocus.focus({preventScroll:true});
 }
 function stepEntry(k){ const i = S.ctx.indexOf(S.cur) + k; if (i >= 0 && i < S.ctx.length) openEntry(S.ctx[i], k); }
@@ -1987,9 +2031,9 @@ const lookPicked = () => (dlg.querySelector("input[name=p-look]:checked") || {va
 const settingsChanged = () => visChanged() || matChanged() || lookPicked() !== LNLook.saved();   // another window would lose these
 dlg.addEventListener("change", ev => {
   if (ev.target.name === "p-look") LNLook.show(ev.target.value);
-  if (/^p-(mat|dye)$/.test(ev.target.name)) { const m = matPicked(); $("dyes").hidden = m.look !== "cloth"; LNLook.wear(m); }
+  if (/^p-(mat|dye)$/.test(ev.target.name)) { const m = matPicked(); $("dyes").hidden = m.look !== "cloth"; if (m.look === "cloth") LNMove.spread(ev.target.closest("label").querySelector("i"), () => LNLook.wear(m)); else { LNMove.clearCloth(); LNLook.wear(m); } }
 });
-dlg.addEventListener("close", () => { LNLook.show(LNLook.saved()); if (!$("app").hidden) LNLook.wear(LNLook.keptMaterial()); });
+dlg.addEventListener("close", () => { LNMove.clearCloth(); LNLook.show(LNLook.saved()); if (!$("app").hidden) LNLook.wear(LNLook.keptMaterial()); });
 /* Whether the window holds a choice that hasn't been saved. */
 const visChanged = () => { const x = visVals(); return "Public" in x && (x["Public"] !== !!DB.prof.is_public || (x["Public"] && x["Notes Public"] !== !!DB.prof.notes_public)); };
 async function saveSettings(btn){
@@ -2076,7 +2120,11 @@ function pickFav(id){
 }
 async function saveFavs(btn){
   btn.disabled = true; btn.textContent = "Saving…";
-  try { await saveMember({"Favorites": FV.spots.filter(Boolean)}); closeDlg(); toast("Favorites saved."); }
+  const had = favEntries(DB.prof.favorites).map(e => e["Entry ID"]);
+  try {
+    await saveMember({"Favorites": FV.spots.filter(Boolean)}); closeDlg(); toast("Favorites saved.");
+    requestAnimationFrame(() => LNMove.tapeDown([...document.querySelectorAll("#v-profile .favrow .pc")].filter(x => !had.includes(x.dataset.open))));   // right after the profile is drawn again
+  }
   catch (err) { toast(errText(err)); btn.disabled = false; btn.textContent = "Save favorites"; }
 }
 
@@ -2633,7 +2681,7 @@ async function saveGoal(b){
 /* ---------- events ---------- */
 function setView(v){ S.view = v; hideEntry(); route(); render(); window.scrollTo({top:0, behavior: reduce ? "auto" : "smooth"}); }
 document.addEventListener("click", ev => {
-  const row = ev.target.closest("tr[data-row]"); if (row) return openEntry(row.dataset.row);
+  const row = ev.target.closest("tr[data-row]"); if (row) return openEntry(row.dataset.row, 0, row);
   const t = ev.target.closest("button,[data-open]"); if (!t) return;
   const d = t.dataset;
   if (t.id === "saveReplay") return saveReplay(t);
@@ -2644,7 +2692,7 @@ document.addEventListener("click", ev => {
     if ("shut" in d) closeDlg();
     const strip = t.closest("[data-row-key]");
     if (strip && S.rows) setCtx(S.rows[strip.dataset.rowKey] || []);
-    return openEntry(d.open);
+    return openEntry(d.open, 0, "shut" in d ? null : t);
   }
   if (d.media) { S.media = phone.matches && d.media === S.media ? "All" : d.media; try { localStorage.setItem("ln-media", S.media); } catch {} render(); return; }
   if (d.filter) { S.filter = d.filter; S.userFilter = true; renderLibrary(); return; }
@@ -2750,7 +2798,7 @@ dlg.addEventListener("input", ev => { slideProgress(ev.target); if (ev.target.id
 document.addEventListener("input", ev => { if (ev.target.id !== "lq") return; const pos = ev.target.selectionStart; S.q = ev.target.value; renderLibrary(); const q = $("lq"); q.focus(); try { q.setSelectionRange(pos, pos); } catch {} });
 document.addEventListener("keydown", ev => {
   const r = ev.target.closest && ev.target.closest("tr[data-row]");
-  if (r && (ev.key === "Enter" || ev.key === " ")) { ev.preventDefault(); return openEntry(r.dataset.row); }
+  if (r && (ev.key === "Enter" || ev.key === " ")) { ev.preventDefault(); return openEntry(r.dataset.row, 0, r); }
   if (dlg.open || $("detail").hidden || /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)) return;
   if (ev.key === "Escape") { ev.preventDefault(); closeEntry(); }
   if (ev.key === "ArrowRight") { ev.preventDefault(); stepEntry(1); }
