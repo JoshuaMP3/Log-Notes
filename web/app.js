@@ -298,7 +298,7 @@ const statusSeg = (media, sel, over) => seg("status", S.set.statuses.filter(s =>
 const groupLabel = (g, media) => (g[0] === "On Hold" && !mine().some(e => e["Status"] === "Caught Up") ? "" : g[2]) || (media === "All" ? g[0] : label(g[0], media));
 const mineAll = () => S.entries.filter(e => e["Member"] === S.viewing);
 const phone = matchMedia("(max-width:700px)");   // the same width phone.css uses
-const medium = () => phone.matches && S.view === "home" ? "All" : S.media;   // a phone's Home has no medium buttons, so it always shows everything
+const medium = () => phone.matches && ["home", "history"].includes(S.view) ? "All" : S.media;   // on a phone these pages have no medium buttons, so they always show everything
 const mine = () => mineAll().filter(e => medium() === "All" || titleOf(e)["Media Type"] === medium());
 const canEdit = () => !!S.me && S.me === S.viewing;
 const runsOf = e => S.replays.filter(r => r["Entry ID"] === e["Entry ID"]).sort((a, b) => (a["Run #"]||0) - (b["Run #"]||0));
@@ -386,7 +386,8 @@ const finishedIn = (e, yr) => e["Status"] === "Finished" && String(e["Finished"]
 /* The backlog is everything someone has but hasn't finished: planned, on the desk or on hold. A wishlist title isn't theirs yet, one that's
    coming soon can't be started, and after catching up there's nothing left to watch or read. */
 const inBacklog = e => ["Planned", "In Progress", "On Hold"].includes(e["Status"]);
-const addedDay = e => e["Added"] ? dayOf(new Date(e["Added"])) : "";
+/* The day a title was logged, where the person is. Exactly midnight means that only the day was known. */
+const addedDay = e => !e["Added"] ? "" : /T00:00:00(\.0+)?(Z|[+-]00:?00)?$/.test(e["Added"]) ? dateOnly(e["Added"]) : dayOf(new Date(e["Added"]));
 
 /* ---------- header ---------- */
 function renderHeader(){
@@ -395,10 +396,10 @@ function renderHeader(){
   pb.querySelector("span").textContent = ps.initials; pb.className = "pbtn " + stampClass(ps);
   pb.setAttribute("aria-label", S.me ? "Your profile" : S.canWrite === false ? "About this page" : "Start your log"); pb.title = pb.getAttribute("aria-label");
   if (S.view === "profile" && S.me) pb.setAttribute("aria-current", "page"); else pb.removeAttribute("aria-current");
-  $("addBtn").hidden = !canEdit();
-  ["home","library","reviews","goals"].forEach(k => $("t-" + k).setAttribute("aria-selected", S.view === k || (k === "goals" && S.view === "recap")));
-  ["home","library","reviews","goals","profile","recap"].forEach(k => { $("v-" + k).hidden = S.view !== k; });
-  $("main").classList.toggle("first", S.view === "home");
+  $("addBtn").hidden = $("findBtn").hidden = !canEdit();
+  ["home","library","reviews","goals"].forEach(k => $("t-" + k).setAttribute("aria-selected", S.view === k || (k === "goals" && S.view === "recap") || (k === "home" && S.view === "history")));
+  VIEWS.forEach(k => { $("v-" + k).hidden = S.view !== k; });
+  $("main").classList.toggle("first", S.view === "home" || S.view === "history");
   $("mediaBar").hidden = S.view === "goals" || S.view === "profile" || S.view === "recap" || !S.me;
   $("mediaBar").innerHTML = mediaButtons();
 }
@@ -408,19 +409,35 @@ const mediaRow = () => `<div class="ph-only ph-meds${S.media === "All" ? "" : " 
 /* ---------- home ---------- */
 /* An import brings its own history. What happened before the day it came in isn't news here, and doesn't count for or against the backlog. */
 const sinceImport = (e, day) => !e["Imported"] || day >= dayOf(new Date(e["Imported"]));
-function logEvents(all){
-  const ev = [];
+/* What happened, newest first. whole: for the full history, which also has what happened before an import, one row for the import itself,
+   replays, and finishes where only the year is known. Those come last in their year. */
+function logEvents(all, whole){
+  const ev = [], came = new Map();
   all.forEach(e => {
-    const t = titleOf(e), name = t["Title"], m = t["Media Type"];
+    const t = titleOf(e), m = t["Media Type"], added = addedDay(e);
     const fin = {"Movie":"Watched","Anime":"Finished","Book":"Finished reading","Manga":"Finished reading"}[m] || "Finished";
     const start = {"Movie":"Started watching","TV Series":"Started watching","Anime":"Started watching","Book":"Started reading","Manga":"Started reading"}[m] || "Started";
-    if (dateOnly(e["Added"])) ev.push({d: dateOnly(e["Added"]), k: 0, e, text: e["Status"] === "Wishlist" ? "Added to the wishlist:" : "Logged"});
+    if (whole && e["Imported"]) came.set(e["Imported"], [...came.get(e["Imported"]) || [], e]);
+    if (added && !(whole && e["Imported"] && added === dayOf(new Date(e["Imported"])))) ev.push({d: added, k: 0, e, text: e["Status"] === "Wishlist" ? "Added to the wishlist:" : "Logged"});
     if (dateOnly(e["Started"])) ev.push({d: dateOnly(e["Started"]), k: 1, e, text: start});
-    if (dateOnly(e["Finished"])) ev.push({d: dateOnly(e["Finished"]), k: 2, e, text: e["Status"] === "Dropped" ? "Dropped" : fin, score: e["Rating"]});
+    const f = dateOnly(e["Finished"]) || (whole && /^\d{4}$/.test(e["Finished"] || "") ? e["Finished"] : "");
+    if (f) ev.push({d: f, k: 2, e, text: e["Status"] === "Dropped" ? "Dropped" : fin, dropped: e["Status"] === "Dropped", score: e["Rating"]});
     if (dateOnly(e["Review Date"]) && (e["Review"] || e["Rating"] != null) && dateOnly(e["Review Date"]) !== dateOnly(e["Finished"])) ev.push({d: dateOnly(e["Review Date"]), k: 3, e, text: "Reviewed", score: newestScore(e) && newestScore(e).score, quote: e["Review"]});
-    else if (dateOnly(e["Finished"]) && e["Review"]) ev[ev.length - 1].quote = e["Review"];
+    else if (f && e["Review"]) ev[ev.length - 1].quote = e["Review"];
+    if (whole) runsOf(e).forEach(r => {
+      const end = r["Status"] === "Finished" && (dateOnly(r["Finished"]) || (/^\d{4}$/.test(r["Finished"] || "") ? r["Finished"] : ""));
+      if (dateOnly(r["Started"])) ev.push({d: dateOnly(r["Started"]), k: 1, e, text: start + " again:"});
+      if (end) ev.push({d: end, k: 2, e, text: AGAIN[m] || "Replayed", score: r["Updated Rating"], quote: r["How It's Going"]});
+    });
   });
-  return ev.filter(x => sinceImport(x.e, x.k === 0 ? "" : x.d)).sort((a, b) => b.d.localeCompare(a.d) || b.k - a.k);
+  came.forEach((list, at) => ev.push({d: dayOf(new Date(at)), k: 0, list, text: "Brought in " + mediaCount(list)}));
+  return ev.filter(x => whole || sinceImport(x.e, x.k === 0 ? "" : x.d)).sort((a, b) => b.d.localeCompare(a.d) || b.k - a.k);
+}
+const AGAIN = {"Movie":"Rewatched","TV Series":"Rewatched","Anime":"Rewatched","Book":"Reread","Manga":"Reread"};
+/* One line of the log. mark: a note in its margin. dot: with its medium's color, for the full history. */
+function logRow(x, mark = "", dot){
+  const cls = mark ? " noted" : "", kinds = x.list ? [...new Set(x.list.map(e => titleOf(e)["Media Type"]))] : [titleOf(x.e)["Media Type"]];
+  return `<div class="d${cls}">${esc(x.d.length === 4 ? x.d : shortDate(x.d))}</div><div class="e${cls}">${dot ? `<i class="dot" style="background:${kinds.length === 1 ? mcol(kinds[0]) : "var(--muted)"}" aria-hidden="true"></i>` : ""}${esc(x.text)}${x.e ? ` <button data-open="${esc(x.e["Entry ID"])}">${esc(titleOf(x.e)["Title"])}</button>` : ""}${x.score != null ? " " + stamp(x.score) : ""}${x.quote ? ` <span class="q">“${esc(x.quote.length > 60 ? x.quote.slice(0, 58).trim() + "…" : x.quote)}”</span>` : ""}</div>${mark ? `<div class="mnote"><span>${esc(mark)}</span></div>` : ""}`;
 }
 /* Rare notes in the margin of the log, by entry: the 10th, 25th, 50th, 75th and 100th title finished in a year, then every 50th, and the
    year's first 10/10. Nothing counts days in a row. A finish with only a year counts first, as in "This year". */
@@ -628,7 +645,8 @@ function renderHome(){
    ${meter ? meterHTML(meter, "ph-only", slide) : ""}
   </div>
   <div class="log"><h2>${logTitle}</h2>
-   ${rows.length ? `<div class="logrows">${rows.map(x => { const t = titleOf(x.e), mark = markOf(x); return `<div class="d${mark ? " noted" : ""}">${esc(shortDate(x.d))}</div><div class="e${mark ? " noted" : ""}">${esc(x.text)} <button data-open="${esc(x.e["Entry ID"])}">${esc(t["Title"])}</button>${x.score != null ? " " + stamp(x.score) : ""}${x.quote ? ` <span class="q">“${esc(x.quote.length > 60 ? x.quote.slice(0, 58).trim() + "…" : x.quote)}”</span>` : ""}</div>${mark ? `<div class="mnote"><span>${esc(mark)}</span></div>` : ""}`; }).join("")}</div>` : `<p class="empty" style="padding-left:128px;line-height:44px;margin:0">Nothing logged yet.</p>`}
+   ${rows.length ? `<div class="logrows">${rows.map(x => logRow(x, markOf(x))).join("")}</div>` : `<p class="empty" style="padding-left:128px;line-height:44px;margin:0">Nothing logged yet.</p>`}
+   ${all.length && !ex ? `<button class="lnk under histlink" data-tab="history">See your full history</button>` : ""}
   </div></div>
   <aside class="home-side">
    ${meter ? meterHTML(meter, "wide", slide) : ""}
@@ -659,6 +677,76 @@ function movedHome(desk, next){
   return moved.length === 1 ? moved[0]["Entry ID"] : "";
 }
 
+/* ---------- the full history ---------- */
+const HIST = {year: "", kind: "", most: 0}, HIST_ROWS = 150;   // most: how many lines to draw, so a very long log opens quickly
+const HIST_KINDS = [["", "Everything"], ["2", "Finished"], ["1", "Started"], ["3", "Reviewed"], ["0", "Logged"], ["drop", "Dropped"]];
+const histKind = x => x.dropped ? "drop" : String(x.k);
+const monthOf = m => m.length === 4 ? "Sometime in " + m : new Date(m + "-15T12:00").toLocaleDateString(undefined, {month: "long", year: "numeric"});
+function renderHistory(){
+  const ev = logEvents(mine(), true), years = [...new Set(ev.map(x => x.d.slice(0, 4)))], used = document.activeElement && document.activeElement.id;
+  if (!years.includes(HIST.year)) HIST.year = "";
+  const kinds = HIST_KINDS.filter(([k]) => k !== "drop" || HIST.kind === k || ev.some(x => x.dropped)), pick = (id, name, on, opts) => `<select id="${id}" aria-label="${name}"${on ? " data-on" : ""}>${opts.map(([v, l]) => `<option value="${v}"${v === on ? " selected" : ""}>${l}</option>`).join("")}</select>`;
+  const hit = ev.filter(x => (!HIST.year || x.d.startsWith(HIST.year)) && (!HIST.kind || histKind(x) === HIST.kind)), month = x => x.d.slice(0, 7);
+  let n = Math.min(hit.length, HIST.most || HIST_ROWS); while (n < hit.length && month(hit[n]) === month(hit[n - 1])) n++;   // whole months only
+  const months = new Map(); hit.slice(0, n).forEach(x => months.set(month(x), [...months.get(month(x)) || [], x]));
+  setCtx([...new Set(hit.slice(0, n).map(x => x.e).filter(Boolean))]);
+  const oldest = hit.length && month(hit[hit.length - 1]), say = !S.loaded ? "Reading your log…" : !ev.length ? "Nothing logged yet." : `${hit.length.toLocaleString()} ${hit.length === 1 ? "entry" : "entries"}${HIST.year || HIST.kind || months.size < 2 ? "" : ", back to " + (oldest.length === 4 ? oldest : monthOf(oldest))}.`;
+  $("v-history").innerHTML = `<div class="hpage"><div class="hp-top"><button class="btn plain" data-tab="home">Back to home</button>
+   <div class="headrow"><div><h1 class="h1">Your history</h1><p class="lede" role="status">${say}</p></div>
+   ${ev.length ? `<div class="narrow">${pick("h-year", "Year", HIST.year, [["", "Every year"], ...years.map(y => [y, y])])}${pick("h-kind", "Show", HIST.kind, kinds)}</div>` : ""}</div></div>
+   ${[...months].map(([m, rows]) => `<section class="log"><h2>${esc(monthOf(m))}</h2><div class="logrows">${rows.map(x => logRow(x, "", true)).join("")}</div></section>`).join("")}
+   ${ev.length && !hit.length ? `<p class="empty">Nothing like that ${HIST.year ? "in " + HIST.year : "yet"}.</p>` : ""}
+   ${n < hit.length ? `<button class="btn" id="histMore">Show older entries</button>` : ""}</div>`;
+  if (["h-year", "h-kind", "histMore"].includes(used)) { const b = $(used) || $("h-year"); b.focus({preventScroll: true}); }
+}
+
+/* ---------- finding things in the log ---------- */
+/* Text without capitals or accents, and with straight quotation marks, one character for each one of the original, so a match can be shown in place. */
+const foldChar = c => { if ("‘’ʼ".includes(c)) return "'"; if ("“”".includes(c)) return '"'; const f = c.normalize("NFKD").replace(/\p{M}/gu, "").toLowerCase(); return Array.from(f).length === 1 ? f : c.toLowerCase(); };
+const fold = s => { const x = String(s || ""); return /^[\x00-\x7f]*$/.test(x) ? x.toLowerCase() : Array.from(x.normalize("NFC"), foldChar).join(""); };
+/* What each title can be found by. Every save makes new entries, so these never go out of date. */
+const FOLDED = new WeakMap();
+function wordsOf(e){
+  if (!FOLDED.has(e)) { const t = titleOf(e); FOLDED.set(e, {name: fold(t["Title"]), all: fold([t["Title"], t["Creator"], t["Genres"], t["Series"], e["Format"], e["Tags"]].join(" ")), said: [e["Review"], e["Notes"]].filter(Boolean).map(x => [x, fold(x)])}); }
+  return FOLDED.get(e);
+}
+/* A title fits when every word is somewhere in its name, creator, genres, series, format or tags. */
+const fitsWords = (e, q) => fold(q).split(/\s+/).every(w => wordsOf(e).all.includes(w));
+const FOUND = 5;   // of each kind
+/* Titles first: those that start with the words, then those with a word that does, then the rest. */
+function findIn(q){
+  const f = fold(q).trim(), all = mineAll(); if (!f) return {titles: [], said: []};
+  const rank = e => { const n = wordsOf(e).name; return n.startsWith(f) ? 0 : (" " + n).includes(" " + f) ? 1 : n.includes(f) ? 2 : 3; };
+  const titles = all.filter(e => fitsWords(e, q)).map(e => [rank(e), e]).sort((a, b) => a[0] - b[0] || titleOf(a[1])["Title"].localeCompare(titleOf(b[1])["Title"])).map(x => x[1]);
+  const said = all.flatMap(e => { const x = wordsOf(e).said.find(([, y]) => y.includes(f)); return x ? [{e, bit: bitOf(x[0], x[1], f)}] : []; });
+  return {titles, said};
+}
+/* The words around a match, with the match itself apart: [before, match, after]. */
+function bitOf(text, folded, f){
+  const c = Array.from(String(text).normalize("NFC")), at = Array.from(folded.slice(0, folded.indexOf(f))).length, end = at + Array.from(f).length, to = end + 60; let from = Math.max(0, at - 26);
+  while (from && from < at && c[from - 1] !== " ") from++;   // starts with a whole word
+  return [(from ? "…" : "") + c.slice(from, at).join(""), c.slice(at, end).join(""), c.slice(end, to).join("") + (to < c.length ? "…" : "")];
+}
+const GLASS = `<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 5 5"/></svg>`;
+function findDialog(){
+  openDlg(`<form method="dialog" class="finder"><h3 class="sr" id="findH">Search your log</h3>
+   <div class="find">${GLASS}<input id="findQ" type="text" inputmode="search" enterkeyhint="search" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" aria-label="Search your log" placeholder="Search your log"><button class="x" value="cancel" aria-label="Close">×</button></div>
+   <div class="res" id="findRes" role="region" aria-label="Results"></div><p class="sr" id="findSay" role="status"></p></form>`);
+  dlg.setAttribute("aria-labelledby", "findH"); drawFound(); $("findQ").focus();
+}
+function drawFound(){
+  const q = $("findQ").value.trim(), {titles, said} = findIn(q); S.found = titles;
+  const row = (e, sub, end = "") => { const t = titleOf(e); return `<button type="button" class="fr" data-open="${esc(e["Entry ID"])}" data-shut data-row-key="found"><span class="th" style="--m:${mcol(t["Media Type"])}">${thumbHTML(t)}</span><span><b>${esc(t["Title"])}</b>${sub}</span>${end}</button>`; };
+  const what = e => { const m = titleOf(e)["Media Type"], n = m === "Video Game" ? "game" : NOUN[m] || "title"; return n[0].toUpperCase() + n.slice(1) + ", " + label(e["Status"], m).toLowerCase(); };
+  $("findRes").innerHTML = !q ? `<p class="hint">Titles, creators and tags, plus the words in your notes and reviews.</p>`
+    : `${titles.length ? `<h4>Titles</h4>${titles.slice(0, FOUND).map(e => { const n = newestScore(e); return row(e, `<small>${esc(what(e))}</small>`, n ? stamp(n.score) : ""); }).join("")}${titles.length > FOUND ? `<button type="button" class="lnk under" id="findAll">See all ${titles.length} in your library</button>` : ""}` : ""}
+     ${said.length ? `<h4>In your reviews and notes</h4>${said.slice(0, FOUND).map(x => row(x.e, `<small class="typ">${esc(x.bit[0])}<mark>${esc(x.bit[1])}</mark>${esc(x.bit[2])}</small>`)).join("")}` : ""}
+     ${titles.length || said.length ? "" : `<p class="hint">Nothing in your log matches “${esc(q)}”.</p>`}
+     <div class="notyet"><span>Not in your log yet?</span><button type="button" class="btn act" id="findLog">Log “${esc(q.length > 18 ? q.slice(0, 17).trim() + "…" : q)}”</button></div>`;
+  $("findRes").scrollTop = 0;
+  $("findSay").textContent = !q ? "" : titles.length || said.length ? [titles.length && plural(titles.length, "title"), said.length && plural(said.length, "review or note", "reviews or notes")].filter(Boolean).join(", ") : "Nothing found";
+}
+
 /* ---------- library ---------- */
 const inGroup = (e, key) => key === "All" || (GROUPS.find(g => g[0] === key) || [0, [key]])[1].includes(e["Status"]);
 /* The drop-downs for genre, year and score work together with the status, the medium and the search. S.narrow holds the picks: {genre, year, score}.
@@ -678,7 +766,7 @@ const decade = e => { const y = parseInt(titleOf(e)["Year"], 10); return y ? Mat
 const narrowed = () => Object.keys(NARROW).some(k => S.narrow[k]);
 /* Does a title fit every drop-down? skip: one to leave out, for counting its own choices. */
 const fits = (e, skip) => Object.keys(NARROW).every(k => k === skip || !S.narrow[k] || NARROW[k].has(e, S.narrow[k]));
-const matches = e => { const q = S.q.trim().toLowerCase(), t = titleOf(e); return !q || [t["Title"], t["Creator"], t["Genres"], t["Series"], e["Format"], e["Tags"]].join(" ").toLowerCase().includes(q); };
+const matches = e => !S.q.trim() || fitsWords(e, S.q.trim());
 /* Only choices that some title has are listed. The picked one stays, even when nothing fits it any more. */
 function narrowRow(all, tally){
   const rows = all.filter(e => inGroup(e, S.filter) && matches(e));
@@ -996,7 +1084,7 @@ function detailHTML(e){
   const by = {"Movie":"Directed by ","TV Series":"Created by ","Video Game":"","Book":"By ","Manga":"By ","Anime":""}[media] ?? "";
   return `<div class="wrap" style="padding-right:28px">
   <div class="dtop"><div class="dback"><button class="logo" data-tab="home" aria-label="Log Notes home" title="Log Notes home">${LN(46)}</button><button class="btn plain" id="dClose">Back to ${esc(S.view === "home" ? "home" : S.view)}</button></div>
-   ${n > 1 && i >= 0 ? `<div class="dnav"><button class="sq" id="dPrev" ${i <= 0 ? "disabled" : ""} aria-label="Previous title"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M10 3 5 8l5 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button><span class="type">${i + 1} of ${n}</span><button class="sq" id="dNext" ${i >= n - 1 ? "disabled" : ""} aria-label="Next title"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="m6 3 5 5-5 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button></div>` : ""}</div>
+   <div class="dright">${n > 1 && i >= 0 ? `<div class="dnav"><button class="sq" id="dPrev" ${i <= 0 ? "disabled" : ""} aria-label="Previous title"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M10 3 5 8l5 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button><span class="type">${i + 1} of ${n}</span><button class="sq" id="dNext" ${i >= n - 1 ? "disabled" : ""} aria-label="Next title"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="m6 3 5 5-5 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button></div>` : ""}${own ? `<button class="sbtn" data-find aria-label="Search your log" title="Search your log">${GLASS}</button>` : ""}</div></div>
   <div class="dsheet dstep ${S.dir < 0 ? "back" : ""}">
    <div class="ph-only ph-head">${coverBox(t, "", 191)}<div><p>${esc([t["Creator"], t["Year"]].filter(Boolean).join(", "))}</p><h1>${esc(t["Title"])}</h1>${ns ? `<span class="ph-score" aria-label="${esc(ns.score)} out of 10">${esc(ns.score)}/10</span>` : `<p>Not scored yet</p>`}</div></div>
    <div class="dposter" style="--m:${mcol(media)}">${coverBox(t, `<span class="strip" style="background:${mcol(media)}"></span>`, 300)}
@@ -1029,12 +1117,12 @@ function detailHTML(e){
    Here: v is the view, t the open title, y the recap year, i the step's number, b the step a title was opened from,
    d a step made for a window, and s how far down the page was. */
 let spot = {i: 0, v: "home", t: null, y: ""};
-const VIEWS = ["home","library","reviews","goals","profile","recap"];
+const VIEWS = ["home","library","reviews","goals","profile","recap","history"];
 const part = () => S.view === "recap" ? S.recapYear || "" : "";
 const setPart = y => { if (S.view === "recap") S.recapYear = y; };
 const pageURL = () => "#" + (spot.t ? "t/" + spot.t : spot.v);
 /* The name on the browser's tab, so open tabs, bookmarks and the browser's own history can be told apart. */
-const PAGE_NAMES = {home: "Home", library: "Library", reviews: "Reviews", goals: "Goals", profile: "Profile", recap: "Recap",
+const PAGE_NAMES = {home: "Home", library: "Library", reviews: "Reviews", goals: "Goals", profile: "Profile", recap: "Recap", history: "History",
   login: "Log in", signup: "Sign up", guest: "Try it as a guest", check: "Check your email", forgot: "Forgot password", reset: "New password"};
 function namePage(){
   const e = S.cur && byId(S.cur), out = !$("auth").hidden, n = !out && e ? titleOf(e)["Title"] : PAGE_NAMES[out ? A.view : S.view];
@@ -1306,9 +1394,9 @@ function welcomeHTML(){
 function render(){
   const had = ribbonLengths();
   renderHeader(); namePage();
-  if (!S.me) { ["home","library","reviews","goals","profile","recap"].forEach(k => { $("v-" + k).innerHTML = ""; }); $("v-" + S.view).innerHTML = welcomeHTML(); $("main").classList.remove("first"); return; }
+  if (!S.me) { VIEWS.forEach(k => { $("v-" + k).innerHTML = ""; }); $("v-" + S.view).innerHTML = welcomeHTML(); $("main").classList.remove("first"); return; }
   if (S.view !== "home") { sendoff = null; NUDGE.thanks = ""; }
-  if (S.view === "home") renderHome(); else if (S.view === "library") renderLibrary(); else if (S.view === "reviews") renderReviews(); else if (S.view === "profile") renderProfile(); else if (S.view === "recap") renderRecap(); else renderGoals();
+  if (S.view === "home") renderHome(); else if (S.view === "library") renderLibrary(); else if (S.view === "reviews") renderReviews(); else if (S.view === "profile") renderProfile(); else if (S.view === "recap") renderRecap(); else if (S.view === "history") renderHistory(); else renderGoals();
   slideRibbons(had);
   if (S.cur) { const e = byId(S.cur); if (e) { const d = $("detail"), y = d.scrollTop; paintTint(titleOf(e)); d.innerHTML = detailHTML(e); d.querySelector(".dsheet").classList.remove("dstep"); d.scrollTop = y; } }
 }
@@ -3039,7 +3127,7 @@ document.addEventListener("click", ev => {
   if (d.open) {
     if ("shut" in d) closeDlg();
     const strip = t.closest("[data-row-key]");
-    if (strip && S.rows) setCtx(S.rows[strip.dataset.rowKey] || []);
+    if (strip) setCtx((strip.dataset.rowKey === "found" ? S.found : S.rows && S.rows[strip.dataset.rowKey]) || []);
     return openEntry(d.open, 0, "shut" in d ? null : t);
   }
   if (d.media) { S.media = phone.matches && d.media === S.media ? "All" : d.media; try { localStorage.setItem("ln-media", S.media); } catch {} render(); return; }
@@ -3078,6 +3166,10 @@ document.addEventListener("click", ev => {
   if (t.id === "dPrev") return stepEntry(-1);
   if (t.id === "dNext") return stepEntry(1);
   if (t.id === "addBtn") { addDialog(); pullCard(t); return; }
+  if ("find" in d) return findDialog();
+  if (t.id === "findLog") return addDialog({title: $("findQ").value.trim()});
+  if (t.id === "findAll") { Object.assign(S, {q: $("findQ").value.trim(), filter: "All", narrow: {}, media: "All"}); closeDlg(); return setView("library"); }
+  if (t.id === "histMore") { HIST.most = S.ctx.length ? $("v-history").querySelectorAll(".d").length + 2 * HIST_ROWS : 0; return renderHistory(); }
   if (t.id === "nextBtn") return nextDialog(t);
   if (t.id === "queueBtn") return queueDialog();
   if (t.id === "wnDraw") return drawCard(t);
@@ -3169,14 +3261,23 @@ document.addEventListener("click", ev => {
   }
 });
 dlg.addEventListener("change", ev => { const t = ev.target; if (t.id === "impFile" && t.files.length) importFiles(t.dataset.from, [...t.files]); if (t.dataset.item) importPick(t); if (t.id === "d-season") pickSeason(Number(t.value)); });
-document.addEventListener("change", ev => { if (ev.target.id === "sortSel" || ev.target.id === "phSort") { S.sort = ev.target.value; renderLibrary(); } if (ev.target.dataset.narrow) { S.narrow[ev.target.dataset.narrow] = ev.target.value; renderLibrary(); } if (ev.target.id === "phStatus") { S.filter = ev.target.value; S.userFilter = true; renderLibrary(); } if (ev.target.id === "g-type" || ev.target.name === "g-kind") goalTypeFields(true); if (["g-media", "g-series"].includes(ev.target.id)) goalTypeFields(); if (ev.target.name === "p-vis") $("visNotes").hidden = ev.target.value !== "public"; });
+document.addEventListener("change", ev => { if (ev.target.id === "sortSel" || ev.target.id === "phSort") { S.sort = ev.target.value; renderLibrary(); } if (ev.target.dataset.narrow) { S.narrow[ev.target.dataset.narrow] = ev.target.value; renderLibrary(); } if (ev.target.id === "h-year" || ev.target.id === "h-kind") { HIST[ev.target.id.slice(2)] = ev.target.value; HIST.most = 0; renderHistory(); } if (ev.target.id === "phStatus") { S.filter = ev.target.value; S.userFilter = true; renderLibrary(); } if (ev.target.id === "g-type" || ev.target.name === "g-kind") goalTypeFields(true); if (["g-media", "g-series"].includes(ev.target.id)) goalTypeFields(); if (ev.target.name === "p-vis") $("visNotes").hidden = ev.target.value !== "public"; });
+/* In the search window, the arrow keys go through what was found, and Enter opens the first one. */
+dlg.addEventListener("keydown", ev => {
+  if (!dlg.querySelector(".finder")) return;
+  const rows = [...dlg.querySelectorAll(".fr")], at = rows.indexOf(document.activeElement), box = document.activeElement.id === "findQ";
+  if (ev.key === "Enter" && box) { ev.preventDefault(); if (rows[0] && !ev.isComposing) rows[0].click(); return; }
+  const to = ev.key === "ArrowDown" ? at + 1 : ev.key === "ArrowUp" ? at - 1 : null; if (to == null || at < 0 && !box) return;
+  ev.preventDefault(); if (to < 0) $("findQ").focus(); else if (rows[to]) rows[to].focus();
+});
 dlg.addEventListener("submit", ev => { if (!ev.submitter || ev.submitter.value !== "cancel") ev.preventDefault(); });
 phone.addEventListener("change", () => { if (S.loaded) render(); });
-dlg.addEventListener("input", ev => { slideProgress(ev.target); if (ev.target.id === "d-ep") typeEpisode(ev.target); if (ev.target.id === "d-prog") autoFinish(); if (ev.target.id === "d-prog" || ev.target.id === "d-review") paintFinish(); if (ev.target.id === "favQ") drawFavGrid(); if (ev.target.id === "s-initials") drawLook(); if (ev.target.id === "g-year") goalTypeFields(); });
+dlg.addEventListener("input", ev => { slideProgress(ev.target); if (ev.target.id === "d-ep") typeEpisode(ev.target); if (ev.target.id === "d-prog") autoFinish(); if (ev.target.id === "d-prog" || ev.target.id === "d-review") paintFinish(); if (ev.target.id === "favQ") drawFavGrid(); if (ev.target.id === "findQ") drawFound(); if (ev.target.id === "s-initials") drawLook(); if (ev.target.id === "g-year") goalTypeFields(); });
 document.addEventListener("input", ev => { if (ev.target.id !== "lq") return; const pos = ev.target.selectionStart; S.q = ev.target.value; renderLibrary(); const q = $("lq"); q.focus(); try { q.setSelectionRange(pos, pos); } catch {} });
 document.addEventListener("keydown", ev => {
   const r = ev.target.closest && ev.target.closest("tr[data-row]");
   if (r && (ev.key === "Enter" || ev.key === " ")) { ev.preventDefault(); return openEntry(r.dataset.row, 0, r); }
+  if (ev.key === "/" && !ev.ctrlKey && !ev.metaKey && !ev.altKey && !$("app").hidden && canEdit() && !document.querySelector("dialog[open]") && !/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)) { ev.preventDefault(); return findDialog(); }
   if (dlg.open || $("detail").hidden || /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)) return;
   if (ev.key === "Escape") { ev.preventDefault(); closeEntry(); }
   if (ev.key === "ArrowRight") { ev.preventDefault(); stepEntry(1); }
