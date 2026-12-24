@@ -378,6 +378,7 @@ h1,h2,h3{margin:0;color:var(--ink)}
  <section id="v-profile" hidden></section>
  <section id="v-recap" hidden></section>
  <section id="v-history" hidden></section>
+ <section id="v-stats" hidden></section>
  <section id="v-lists" hidden></section>
  <section id="v-list" hidden></section>
 </main>
@@ -501,6 +502,27 @@ h1,h2,h3{margin:0;color:var(--ink)}
 .goal .gfoot{margin-top:auto;border-top:1px solid var(--line);padding-top:10px;display:flex;justify-content:flex-end}
 .goal .right{display:flex;flex-direction:column;align-items:flex-end;gap:6px}
 .p-on{background:var(--gtint);color:var(--ink)}.p-behind{background:var(--wtint);color:var(--ink)}.p-done{background:var(--ink);color:var(--paper)}.p-other{background:var(--atint);color:var(--ink)}
+/* stats */
+.stats .btn.plain{margin-bottom:4px}.narrow.two{margin:0;padding:0;border:0}
+.stot{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:20px;margin:26px 0 0;padding:18px 0;border-block:1px solid var(--line)}
+.stot div{display:flex;flex-direction:column-reverse;justify-content:flex-end}.stot dt{color:var(--muted);font-size:16px;line-height:1.3}.stot dd{margin:0;font:700 44px/1.1 var(--type)}
+.skey,.sbars,.sxs,.sgen,.swho{list-style:none;margin:0;padding:0}
+.skey{display:flex;flex-wrap:wrap;gap:6px 20px;margin-top:26px;font-size:15px;font-weight:500}.skey li{display:flex;align-items:center;gap:8px}.skey i{width:12px;height:12px;border-radius:3px}
+.sgrid{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:44px 60px;margin-top:36px}.skey+.sgrid{margin-top:26px}
+.sgrid h2{font-size:20px}.sgrid h2+p{margin:2px 0 0;color:var(--muted);font-size:15px;line-height:1.45}
+.sbars{display:flex;align-items:flex-end;gap:2px;height:230px;margin-top:18px;border-bottom:1.5px solid var(--ink)}
+.sbars li{flex:1;min-width:0;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;height:100%}
+.sbars b{font:700 15px/1.5 var(--type)}
+.sbars li>span{display:flex;flex-direction:column-reverse;gap:2px;width:62%;max-width:46px;border-radius:4px 4px 0 0;overflow:hidden}.sbars i{display:block;min-height:2px}
+.sxs{display:flex;gap:2px}.sxs li{flex:1;min-width:0;text-align:center;font-size:14px;color:var(--muted);padding-top:6px}
+.sgen{margin-top:14px;display:grid;gap:12px}.sgen li{display:grid;grid-template-columns:104px minmax(0,1fr) 92px;gap:12px;align-items:center;font-size:16px;line-height:1.25;overflow-wrap:anywhere}
+.sgen .tr>span{display:flex;gap:2px;height:16px;border-radius:0 4px 4px 0;overflow:hidden}.sgen i{display:block;min-width:2px}
+.sgen small{font-size:14px;color:var(--muted);white-space:nowrap}.sgen small b{font:700 16px var(--type);color:var(--ink)}
+.stbl{width:100%;border-collapse:collapse;margin-top:12px;font-size:16px}.stbl thead th{font-size:14px;font-weight:500;color:var(--muted);text-align:right;padding:6px 0}
+.stbl tbody :is(th,td){border-top:1px solid var(--line);padding:11px 0;text-align:right;white-space:nowrap;font-weight:600}.stbl td{font-family:var(--type);font-weight:400!important}.stbl tr>:first-child{text-align:left}
+.stbl i{display:inline-block;width:11px;height:11px;border-radius:3px;margin-right:9px}.sfoot{margin:8px 0 0;color:var(--muted);font-size:14px;line-height:1.45}
+.swho{margin-top:10px}.swho li{padding:11px 0;border-top:1px solid var(--line);display:flex;justify-content:space-between;gap:14px;align-items:baseline}.swho li:first-child{border-top:0}
+.swho b{font-weight:600}.swho span{color:var(--muted);font-size:15px;text-align:right}
 .boxes{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:6px}
 .boxes span{aspect-ratio:1;border-radius:3px;border:1.5px solid var(--line);position:relative}
 .boxes span.on{background:var(--primary);border-color:var(--primary)}
@@ -977,7 +999,7 @@ dialog:has(.qlist)>form{display:flex;flex-direction:column;min-height:0}
 </style>
 <link rel="stylesheet" href="recap.css?v=1">
 <link rel="stylesheet" href="tour.css?v=1">
-<link rel="stylesheet" href="phone.css?v=22">
+<link rel="stylesheet" href="phone.css?v=23">
 <link rel="stylesheet" href="looks.css?v=4">
 <div class="note-ov" id="post" hidden>
  <div class="note-wrap">
@@ -998,6 +1020,6 @@ dialog:has(.qlist)>form{display:flex;flex-direction:column;min-height:0}
 <script src="front.js?v=1"></script>
 <script src="draft.js?v=2"></script>
 <script src="tour.js?v=1"></script>
-<script src="app.js?v=38"></script>
+<script src="app.js?v=39"></script>
 </body>
 </html>

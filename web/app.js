@@ -314,15 +314,15 @@ const againWords = media => AGAIN[media] || ["Rewatch", "Rewatched", "rewatch", 
 const runDay = r => r["Finished"] || r["Started"] || "";
 const runsOf = e => S.replays.filter(r => r["Entry ID"] === e["Entry ID"]).sort((a, b) => runDay(a).localeCompare(runDay(b)) || (a["Run #"] || 0) - (b["Run #"] || 0));
 /* The first time and every one after it, in order. The one in the entry itself comes first when it has no date, and before others in the same year when one has only a year. */
-const timesOf = e => [{d: e["Finished"] || "", score: e["Rating"]}, ...runsOf(e).map(r => ({d: runDay(r), score: r["Updated Rating"], r}))].sort((a, b) => timeKey(a).localeCompare(timeKey(b)));
+const timesOf = e => [{d: (e.Of || e)["Finished"] || "", score: e["Rating"]}, ...runsOf(e).map(r => ({d: runDay(r), score: r["Updated Rating"], r}))].sort((a, b) => timeKey(a).localeCompare(timeKey(b)));
 const timeKey = x => x.r && /^\d{4}$/.test(x.d) ? x.d + "-99" : x.d;
 /* from: set when the score isn't from the first time. */
 function newestScore(e){
   const x = timesOf(e).filter(x => x.score != null).pop();
   return x ? {score: x.score, d: x.d, from: x.r ? "from your " + againWords(titleOf(e)["Media Type"])[2] : ""} : null;
 }
-/* Everything finished: titles, and each time one was finished again. Those are the entry with that time's own date, and Again is the row. */
-const agains = e => runsOf(e).filter(r => r["Status"] === "Finished").map(r => ({...e, "Status": "Finished", "Started": r["Started"], "Finished": r["Finished"], "Review": "", Again: r}));
+/* Everything finished: titles, and each time one was finished again. Those are the entry with that time's own date. Again is the row, and Of the entry itself. */
+const agains = e => runsOf(e).filter(r => r["Status"] === "Finished").map(r => ({...e, "Status": "Finished", "Started": r["Started"], "Finished": r["Finished"], "Review": "", Again: r, Of: e}));
 const finishes = all => all.flatMap(e => e["Status"] === "Finished" ? [e, ...agains(e)] : agains(e));
 const doneIn = (yr, all = mineAll()) => finishes(all).filter(e => finishedIn(e, yr));
 /* "2 rewatches and 1 reread" */
@@ -429,7 +429,7 @@ function renderHeader(){
   ["home","library","reviews","goals"].forEach(k => $("t-" + k).setAttribute("aria-selected", S.view === k || (k === "goals" && S.view === "recap") || (k === "home" && S.view === "history" && !HIST.from) || (k === "library" && ["browse", "lists", "list"].includes(S.view))));
   VIEWS.forEach(k => { $("v-" + k).hidden = S.view !== k; });
   $("main").classList.toggle("first", S.view === "home" || (S.view === "history" && !HIST.from));
-  $("mediaBar").hidden = ["goals", "profile", "recap", "browse", "lists", "list"].includes(S.view) || !S.me;
+  $("mediaBar").hidden = ["goals", "profile", "recap", "browse", "lists", "list", "stats"].includes(S.view) || !S.me;
   $("mediaBar").innerHTML = mediaButtons();
 }
 const mediaButtons = (all = "Everything") => MEDIA.map(([k, l]) => `<button class="m-${MKEY[k]}" data-media="${esc(k)}" aria-pressed="${S.media === k}">${esc(k === "All" ? all : l)}</button>`).join("");
@@ -1250,6 +1250,63 @@ async function saveCard(btn){
   btn.disabled = false;
 }
 
+/* ---------- stats ---------- */
+/* Everything finished, second times included, in numbers. Opened from "By the numbers" on the profile. y: a year, or "" for all time. m: a medium. */
+const ST = {y: "", m: ""}, STAT_YEARS = 16, STAT_GENRES = 6, STAT_WHO = 5;
+const STACK = ["Movie", "Anime", "Book", "TV Series", "Video Game", "Manga"];   // colors that look alike aren't next to each other in this order
+const oncePer = all => [...new Map(all.map(e => [e["Entry ID"], e])).values()];
+const avgScore = all => { const n = oncePer(all).map(newestScore).filter(Boolean); return n.length ? (n.reduce((a, x) => a + x.score, 0) / n.length).toFixed(1) : ""; };
+const byMedium = all => STACK.map(m => [m, all.filter(e => titleOf(e)["Media Type"] === m)]).filter(([, l]) => l.length);
+const spellOut = all => byMedium(all).map(([m, l]) => plural(l.length, ...MNOUN[m])).join(", ");
+/* The parts of a bar, one for each medium. */
+const segments = all => byMedium(all).map(([m, l]) => `<i style="flex:${l.length} 1 0;background:${mcol(m)}"></i>`).join("");
+function timeSpent(m, all){
+  const add = f => Math.round(all.reduce((a, e) => a + (num(f(e, titleOf(e))) || 0), 0)), say = (n, unit) => n ? `${n.toLocaleString()} ${unit}` : "";
+  return m === "Movie" ? say(Math.round(add((e, t) => t["Total"]) / 60), "h") : m === "Video Game" ? say(add((e, t) => !e.Again && inHours(e, t) && e["Progress"] || t["Hours (Main)"]), "h")
+    : m === "TV Series" || m === "Anime" ? say(add((e, t) => t["Total"] || e["Progress"]), "ep.") : "";
+}
+/* Makers with at least two titles here. "Joel Coen and Ethan Coen" and "Naughty Dog, Iron Galaxy" are two each. */
+function comeBackTo(all){
+  const by = new Map();
+  oncePer(all).forEach(e => { const t = titleOf(e), film = ["Movie", "TV Series"].includes(t["Media Type"]);
+    String(t["Creator"] || "").split(film ? /, | and / : ", ").map(x => x.trim()).filter(x => x && !/^(jr|sr|inc|ltd|llc)\.?$/i.test(x)).forEach(name => { const k = simple(name), x = by.get(k) || {name, all: []}; x.all.push(e); by.set(k, x); }); });
+  return [...by.values()].filter(x => x.all.length > 1).sort((a, b) => b.all.length - a.all.length || avgScore(b.all) - avgScore(a.all) || a.name.localeCompare(b.name)).slice(0, STAT_WHO);
+}
+function renderStats(){
+  const every = finishes(mineAll()), dated = every.filter(e => /^\d{4}/.test(e["Finished"] || "")), yearOf = e => e["Finished"].slice(0, 4), used = document.activeElement && document.activeElement.id;
+  const years = [...new Set(dated.map(yearOf))].sort(), kinds = MEDIA.slice(1).filter(([k]) => every.some(e => titleOf(e)["Media Type"] === k));
+  if (!years.includes(ST.y)) ST.y = ""; if (!kinds.some(([k]) => k === ST.m)) ST.m = "";
+  const all = every.filter(e => (!ST.m || titleOf(e)["Media Type"] === ST.m) && (!ST.y || String(e["Finished"] || "").startsWith(ST.y))), again = all.filter(e => e.Again).length, avg = avgScore(all);
+  const [one, many] = ST.m ? MNOUN[ST.m] : ["title", "titles"], pick = (id, name, on, opts) => `<select id="${id}" data-stat="${id.slice(3)}" aria-label="${name}"${on ? " data-on" : ""}>${opts.map(([v, l]) => `<option value="${esc(v)}"${v === on ? " selected" : ""}>${esc(l)}</option>`).join("")}</select>`;
+  /* A bar for each month of a year, or for each year. With one year in the log, all time is that year. */
+  const inYear = ST.y || (years.length === 1 ? years[0] : ""), here = all.filter(e => /^\d{4}/.test(e["Finished"] || "")), last = Number(years[years.length - 1]), from = Math.max(Number(years[0]), last - STAT_YEARS + 1);
+  const bars = inYear ? Array.from({length: 12}, (_, i) => ({name: monthName(i + 1), x: phone.matches ? monthName(i + 1).slice(0, 1) : monthName(i + 1).slice(0, 3), all: here.filter(e => Number(dateOnly(e["Finished"]).slice(5, 7)) === i + 1)}))
+    : years.length ? Array.from({length: last - from + 1}, (_, i) => { const y = String(from + i); return {name: y, x: last - from > (phone.matches ? 6 : 10) ? "’" + y.slice(2) : y, all: here.filter(e => yearOf(e) === y)}; }) : [];
+  const most = Math.max(0, ...bars.map(b => b.all.length)), top = bars.filter(b => b.all.length === most), left = all.length - bars.reduce((a, b) => a + b.all.length, 0);
+  const busy = most < 2 || top.length > 3 ? "" : top.length === 1 ? `${top[0].name} was your busiest, with ${most} ${many}.` : `${andList(top.map(b => b.name))} were your busiest, with ${most} ${many} each.`;
+  const older = !inYear && here.filter(e => Number(yearOf(e)) < from).length, undated = left - (older || 0);
+  const rest = [older ? `${older} ${older === 1 ? "is" : "are"} from before ${from}.` : "", undated ? `${plural(undated, one, many)} without ${inYear ? "a full date" : "a date"} ${undated === 1 ? "isn’t" : "aren’t"} shown here.` : ""].filter(Boolean).join(" ");
+  const genres = new Map(); all.forEach(e => genresOf(titleOf(e)).forEach(g => genres.set(g, [...genres.get(g) || [], e])));
+  const topG = [...genres].sort((a, b) => b[1].length - a[1].length || a[0].localeCompare(b[0])).slice(0, STAT_GENRES), gmax = topG.length ? topG[0][1].length : 1, who = ST.y ? [] : comeBackTo(all);
+  const table = byMedium(all).sort((a, b) => b[1].length - a[1].length), has = k => table.some(([m]) => m === k), books = ["Book", "Manga"].filter(has).map(k => k === "Book" ? "books" : "manga"), foot = [has("Video Game") ? "Game hours are main-story estimates, or your own if you track hours." : "", books.length ? `${andList(books)[0].toUpperCase() + andList(books).slice(1)} don’t have a time.` : ""].filter(Boolean).join(" ");
+  $("v-stats").innerHTML = `<div class="pad stats"><button class="btn plain" data-tab="profile">Back to profile</button>
+   <div class="headrow"><div><h1 class="h1">Your stats</h1><p class="lede" role="status">${!S.loaded ? "Reading your log…" : !every.length ? "Nothing finished yet. Finish something and it shows up here." : ST.y ? `What you finished in ${ST.y}.` : years.length ? `Everything you’ve finished since ${years[0]}.` : "Everything you’ve finished."}</p></div>
+    ${every.length ? `<div class="narrow two">${pick("st-y", "Time", ST.y, [["", "All time"], ...[...years].reverse().map(y => [y, y])])}${pick("st-m", "Medium", ST.m, [["", "Everything"], ...kinds])}</div>` : ""}</div>
+   ${every.length ? `<dl class="stot"><div><dt>finished</dt><dd>${all.length.toLocaleString()}</dd></div><div><dt>average score</dt><dd>${avg || "–"}</dd></div><div><dt>${ST.m ? againWords(ST.m)[1].toLowerCase() : "rewatched, reread or replayed"}</dt><dd>${again}</dd></div></dl>` : ""}
+   ${!every.length ? "" : !all.length ? `<p class="empty">No ${many} finished in ${ST.y}.</p>` : `${ST.m || table.length < 2 ? "" : `<ul class="skey" aria-label="Colors">${STACK.filter(has).map(m => `<li><i style="background:${mcol(m)}" aria-hidden="true"></i>${esc(mediaName(m))}</li>`).join("")}</ul>`}
+   <div class="sgrid">
+    ${bars.length ? `<section><h2>Finished by ${inYear ? "month" : "year"}</h2><p>${[busy, rest].filter(Boolean).join(" ")}</p>
+     <ol class="sbars">${bars.map(b => { const n = b.all.length, say = `${b.name}: ${n ? spellOut(b.all) : "nothing finished"}`; return `<li aria-label="${esc(say)}" title="${esc(say)}"><b>${n || ""}</b>${n ? `<span style="height:${Math.round(n / most * 82)}%">${segments(b.all)}</span>` : ""}</li>`; }).join("")}</ol>
+     <ol class="sxs" aria-hidden="true">${bars.map(b => `<li>${b.x}</li>`).join("")}</ol></section>` : ""}
+    ${topG.length ? `<section><h2>Genres you finish most</h2><p>With the average score you gave</p>
+     <ul class="sgen">${topG.map(([g, l]) => { const a = avgScore(l); return `<li><span>${esc(g)}</span><span class="tr" title="${esc(`${g}: ${spellOut(l)}`)}"><span style="width:${Math.round(l.length / gmax * 100)}%">${segments(l)}</span></span><small><b>${l.length}</b>${a ? `, ${a}/10` : ""}</small></li>`; }).join("")}</ul></section>` : ""}
+    <section><h2>By medium</h2><table class="stbl"><thead><tr><th scope="col">Medium</th><th scope="col">Finished</th><th scope="col">Average</th><th scope="col">Time</th></tr></thead>
+     <tbody>${table.map(([m, l]) => `<tr><th scope="row"><i style="background:${mcol(m)}" aria-hidden="true"></i>${esc(mediaName(m))}</th><td>${l.length}</td><td>${avgScore(l) || "–"}</td><td>${timeSpent(m, l) || "–"}</td></tr>`).join("")}</tbody></table>${foot ? `<p class="sfoot">${foot}</p>` : ""}</section>
+    ${who.length ? `<section><h2>Who you come back to</h2><ul class="swho">${who.map(x => { const a = avgScore(x.all), n = byMedium(x.all).length > 2 ? plural(x.all.length, "title", "titles") : spellOut(x.all); return `<li><b>${esc(x.name)}</b><span>${n}${a ? `, ${a}/10` : ""}</span></li>`; }).join("")}</ul></section>` : ""}
+   </div>`}</div>`;
+  if (["st-y", "st-m"].includes(used)) $(used).focus({preventScroll: true});
+}
+
 /* ---------- title page ---------- */
 /* What a title is about, from the database, or from the site the title came from when nobody has opened it before.
    It loads after the page has opened, and stays until the website is closed. */
@@ -1397,14 +1454,14 @@ const ING = {"Video Game": "playing", "Book": "reading", "Manga": "reading"};
    Here: v is the view, t the open title, y the recap year, the open list or where the full history was opened from, i the step's number, b the step a title was opened from,
    d a step made for a window, and s how far down the page was. */
 let spot = {i: 0, v: "home", t: null, y: ""};
-const VIEWS = ["home","library","browse","reviews","goals","profile","recap","history","lists","list"];
+const VIEWS = ["home","library","browse","reviews","goals","profile","recap","history","lists","list","stats"];
 const part = () => S.view === "recap" ? S.recapYear || "" : S.view === "list" ? S.list : S.view === "history" ? HIST.from : "";
 const setPart = y => { if (S.view === "recap") S.recapYear = y; if (S.view === "list") S.list = y; if (S.view === "history") HIST.from = y; };
 const pageURL = () => "#" + (spot.t ? spot.t.startsWith(NEW) ? "title/" + spot.t.slice(NEW.length) : "t/" + spot.t : spot.v === "list" ? "list/" + spot.y : spot.v);
 /* The title an address asks for: #t/ and an entry's id, or #title/ and a title's id for one that isn't in the log. */
 const titleIn = h => h.startsWith("t/") ? h.slice(2) : h.startsWith("title/") ? NEW + h.slice(6) : null;
 /* The name on the browser's tab, so open tabs, bookmarks and the browser's own history can be told apart. */
-const PAGE_NAMES = {home: "Home", library: "Library", browse: "Browse", reviews: "Reviews", goals: "Goals", profile: "Profile", recap: "Recap", history: "History", lists: "Lists", list: "List",
+const PAGE_NAMES = {home: "Home", library: "Library", browse: "Browse", reviews: "Reviews", goals: "Goals", profile: "Profile", recap: "Recap", history: "History", lists: "Lists", list: "List", stats: "Stats",
   login: "Log in", signup: "Sign up", guest: "Try it as a guest", check: "Check your email", forgot: "Forgot password", reset: "New password"};
 function namePage(){
   const e = S.cur && pageOf(S.cur), out = !$("auth").hidden, l = !out && S.view === "list" && listById(S.list), n = !out && e ? titleOf(e)["Title"] : l ? l.name : PAGE_NAMES[out ? A.view : S.view];
@@ -1650,7 +1707,7 @@ function renderProfile(){
      <div><dt>Titles</dt><dd>${all.length}</dd></div>
      <div><dt>Finished</dt><dd>${all.filter(e => e["Status"] === "Finished").length}</dd></div>
      <div><dt>In progress</dt><dd>${all.filter(e => e["Status"] === "In Progress").length}</dd></div>
-     <div><dt>Reviews</dt><dd>${reviews.length}</dd></div></dl></section>
+     <div><dt>Reviews</dt><dd>${reviews.length}</dd></div></dl>${me && finishes(all).length ? `<button class="lnk under" data-tab="stats">See all your stats</button>` : ""}</section>
     ${false ? `<section class="others"><h2>Also keeping notes here</h2>${others.map(m => `<button data-prof="${esc(m)}"><span class="av" aria-hidden="true">${esc(m.charAt(0).toUpperCase())}</span><span><b>${esc(m)}</b><small>Open ${m === S.me ? "your" : "their"} notebook</small></span></button>`).join("")}</section>` : ""}
    </aside>
   </div></div>`;
@@ -1689,7 +1746,7 @@ function render(){
   renderHeader(); namePage();
   if (!S.me) { VIEWS.forEach(k => { $("v-" + k).innerHTML = ""; }); $("v-" + S.view).innerHTML = welcomeHTML(); $("main").classList.remove("first"); return; }
   if (S.view !== "home") { sendoff = null; NUDGE.thanks = ""; }
-  if (S.view === "home") renderHome(); else if (S.view === "library") renderLibrary(); else if (S.view === "browse") renderBrowse(); else if (S.view === "reviews") renderReviews(); else if (S.view === "profile") renderProfile(); else if (S.view === "recap") renderRecap(); else if (S.view === "history") renderHistory(); else if (S.view === "lists") renderLists(); else if (S.view === "list") renderList(); else renderGoals();
+  if (S.view === "home") renderHome(); else if (S.view === "library") renderLibrary(); else if (S.view === "browse") renderBrowse(); else if (S.view === "reviews") renderReviews(); else if (S.view === "profile") renderProfile(); else if (S.view === "recap") renderRecap(); else if (S.view === "history") renderHistory(); else if (S.view === "lists") renderLists(); else if (S.view === "list") renderList(); else if (S.view === "stats") renderStats(); else renderGoals();
   slideRibbons(had);
   if (S.cur) { const e = pageOf(S.cur); if (e) {
     const d = $("detail"), y = d.scrollTop, id = e["Entry ID"];
@@ -3781,7 +3838,7 @@ document.addEventListener("click", ev => {
   }
 });
 dlg.addEventListener("change", ev => { const t = ev.target; if (t.id === "impFile" && t.files.length) importFiles(t.dataset.from, [...t.files]); if (t.dataset.item) importPick(t); if (t.dataset.onlist) tickList(t); if (t.id === "d-season") pickSeason(Number(t.value)); });
-document.addEventListener("change", ev => { if (ev.target.dataset.countagain) return countAgain(ev.target); if (ev.target.id === "sortSel" || ev.target.id === "phSort") { S.sort = ev.target.value; renderLibrary(); } if (ev.target.dataset.browse) { BR[ev.target.dataset.browse] = ev.target.value; renderBrowse(); } if (ev.target.dataset.narrow) { S.narrow[ev.target.dataset.narrow] = ev.target.value; renderLibrary(); } if (ev.target.id === "h-year" || ev.target.id === "h-kind") { HIST[ev.target.id.slice(2)] = ev.target.value; HIST.most = 0; renderHistory(); } if (ev.target.id === "phStatus") { S.filter = ev.target.value; S.userFilter = true; renderLibrary(); } if (ev.target.id === "g-type" || ev.target.name === "g-kind") goalTypeFields(true); if (["g-media", "g-series"].includes(ev.target.id)) goalTypeFields(); if (ev.target.name === "p-vis") $("visNotes").hidden = ev.target.value !== "public"; });
+document.addEventListener("change", ev => { if (ev.target.dataset.countagain) return countAgain(ev.target); if (ev.target.id === "sortSel" || ev.target.id === "phSort") { S.sort = ev.target.value; renderLibrary(); } if (ev.target.dataset.browse) { BR[ev.target.dataset.browse] = ev.target.value; renderBrowse(); } if (ev.target.dataset.stat) { ST[ev.target.dataset.stat] = ev.target.value; renderStats(); } if (ev.target.dataset.narrow) { S.narrow[ev.target.dataset.narrow] = ev.target.value; renderLibrary(); } if (ev.target.id === "h-year" || ev.target.id === "h-kind") { HIST[ev.target.id.slice(2)] = ev.target.value; HIST.most = 0; renderHistory(); } if (ev.target.id === "phStatus") { S.filter = ev.target.value; S.userFilter = true; renderLibrary(); } if (ev.target.id === "g-type" || ev.target.name === "g-kind") goalTypeFields(true); if (["g-media", "g-series"].includes(ev.target.id)) goalTypeFields(); if (ev.target.name === "p-vis") $("visNotes").hidden = ev.target.value !== "public"; });
 /* In the search window, the arrow keys go through what was found, and Enter opens the first one. */
 dlg.addEventListener("keydown", ev => {
   if (!dlg.querySelector(".finder")) return;
