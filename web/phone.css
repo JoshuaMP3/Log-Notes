@@ -258,6 +258,7 @@
  .dmain .about{margin:0 0 16px;font-size:16px;line-height:1.5}
  .dnew .deck,.dnew .newside{display:none}.newacts{display:grid!important;grid-template-columns:1fr 1fr;gap:10px;order:2;margin-top:2px}.newacts .btn{min-height:48px;padding:0 10px}
  .ruler,.notes{margin-top:22px}
+ .watch{order:4;margin-top:22px}.wrow{grid-template-columns:minmax(0,1fr)}
  .dmain .ruled{font-size:16px;line-height:30px;min-height:30px;background-image:repeating-linear-gradient(to bottom,transparent 0,transparent 29px,var(--line) 29px,var(--line) 30px)}
  .facts{order:5;gap:14px 16px;margin-top:22px;border-top:1px solid var(--line);padding-top:16px}
  .facts dd{font-size:16px}

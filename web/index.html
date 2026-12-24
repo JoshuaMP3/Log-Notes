@@ -607,6 +607,15 @@ h1,h2,h3{margin:0;color:var(--ink)}
 .hid i{height:17px;border-radius:2px;background:var(--ink)}
 .hid i:nth-child(odd):not(:last-child){width:96%}.hid i:last-child{width:58%}
 .hidrow{display:flex;flex-wrap:wrap;align-items:center;gap:0 16px;margin-top:6px}.hidrow .lnk{min-height:44px}
+.watch{margin-top:28px;border-top:1px solid var(--line);padding-top:18px}.watch h2{font-size:18px;font-weight:600;margin:0 0 4px}
+.wrow{display:grid;grid-template-columns:92px minmax(0,1fr);gap:4px 14px;padding:7px 0;align-items:baseline}.wrow h3{margin:0;font-size:15px;font-weight:400;color:var(--muted)}
+.wrow ul{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:8px}
+.wrow li{position:relative;display:flex;gap:6px;align-items:center;border:1px solid var(--line);border-radius:8px;padding:4px 11px;font-weight:500;font-size:15px;line-height:1.5}
+.wrow li.mine{background:var(--atint);border-color:var(--accent);font-weight:700}
+.watch>p{margin:6px 0;font-size:16px;color:var(--muted)}
+.wfoot{display:flex;flex-wrap:wrap;align-items:center;gap:0 18px;margin-top:4px;font-size:14px;color:var(--muted)}.wfoot .lnk{min-height:44px;font-size:15px;text-decoration:underline;text-underline-offset:3px}.wfoot a{color:inherit}
+.svc{border:0;margin:18px 0 0;padding:0;min-width:0}.svc legend{padding:0;font-size:15px;font-weight:600}.svc .empty-note{margin:10px 0 0}
+.svgrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 18px;margin-top:4px}.svgrid span{overflow-wrap:anywhere}
 .runs ul{list-style:none;margin:6px 0 0;padding:0}
 .runs li{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:2px 14px;padding:9px 0;border-top:1px solid var(--line);align-items:center}
 .runs li:first-child{border-top:0}
@@ -999,7 +1008,7 @@ dialog:has(.qlist)>form{display:flex;flex-direction:column;min-height:0}
 </style>
 <link rel="stylesheet" href="recap.css?v=1">
 <link rel="stylesheet" href="tour.css?v=1">
-<link rel="stylesheet" href="phone.css?v=23">
+<link rel="stylesheet" href="phone.css?v=24">
 <link rel="stylesheet" href="looks.css?v=4">
 <div class="note-ov" id="post" hidden>
  <div class="note-wrap">
@@ -1015,11 +1024,11 @@ dialog:has(.qlist)>form{display:flex;flex-direction:column;min-height:0}
 <script src="config.js"></script>
 <script src="motion.js?v=2"></script>
 <script src="recap.js?v=2"></script>
-<script src="download.js?v=4"></script>
+<script src="download.js?v=5"></script>
 <script src="import.js?v=4"></script>
 <script src="front.js?v=1"></script>
 <script src="draft.js?v=2"></script>
 <script src="tour.js?v=1"></script>
-<script src="app.js?v=39"></script>
+<script src="app.js?v=40"></script>
 </body>
 </html>
