@@ -2701,7 +2701,7 @@ function paintGuestBar(){
   const bar = $("guestBar"); if (!bar) return;
   bar.hidden = !(S.guest || S.needsPass);
   bar.innerHTML = S.guest
-    ? `<span><b>You’re trying Log Notes as a guest.</b> Your log lives in this browser and is deleted 30 days after you started, unless you sign up.</span><span class="acts"><button class="btn" id="guestLogin">Log in</button><button class="btn act" id="keepBtn">Sign up</button></span>`
+    ? `<span><b>You’re trying Log Notes as a guest.</b> Only this browser can open your log, and it may be deleted after 30 days without a visit. Sign up to keep it.</span><span class="acts"><button class="btn" id="guestLogin">Log in</button><button class="btn act" id="keepBtn">Sign up</button></span>`
     : S.needsPass ? `<span><b>Last step:</b> set a password so you can log in to your log on any device.</span><button class="btn act" id="setPassBtn">Set a password</button>` : "";
 }
 function keepDialog(){
@@ -3002,7 +3002,7 @@ function showAuth(view, msg = "", kind = "bad"){
    </form>
    <div class="guest-or"><span>or</span></div>
    <button type="button" class="ghostbtn guestbtn" id="guestBtn">Try it as a guest</button>
-   <p class="auth-small">No email needed. A guest log stays in this browser and is deleted after 30 days, unless you sign up to keep it.</p></div></section>${AUTH_SIDE}</main>`;
+   <p class="auth-small">No email needed. Only this browser can open a guest log, and it may be deleted after 30 days without a visit. Sign up to keep it.</p></div></section>${AUTH_SIDE}</main>`;
   else if (view === "login") body.innerHTML = `<main class="auth-sheet"><section class="auth-form"><div class="margin"></div><div class="auth-body">
    <p class="auth-kick">${esc(new Date().toLocaleDateString(undefined, {month:"short", day:"numeric", year:"numeric"}))}</p><h1>${guest ? "Log in" : "Welcome back"}</h1>
    <p class="lede">${guest ? "For people who already have an account." : "Pick up where you left off."}</p>
@@ -3016,7 +3016,7 @@ function showAuth(view, msg = "", kind = "bad"){
    <div class="guest-or"><span>or</span></div>
    ${newHere}
    ${guest ? `<p class="auth-small">Your guest log comes with you when you sign up.</p>` : `<button type="button" class="ghostbtn guestbtn" id="guestBtn">Try it as a guest</button>
-   <p class="auth-small">No email needed. A guest log stays in this browser and is deleted after 30 days, unless you sign up to keep it.</p>`}</div></section>
+   <p class="auth-small">No email needed. Only this browser can open a guest log, and it may be deleted after 30 days without a visit. Sign up to keep it.</p>`}</div></section>
    <aside class="auth-side"><p style="font:15px var(--type);color:var(--muted)">Left on your desk</p>
     <p>Your library, reviews and goals are saved to your account, so they follow you to any device.</p>
     <ul class="auth-chips" aria-hidden="true"><li class="m-Game">Games</li><li class="m-Movie">Movies</li><li class="m-TV">TV</li><li class="m-Book">Books</li><li class="m-Manga">Manga</li><li class="m-Anime">Anime</li></ul></aside></main>`;
