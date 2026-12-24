@@ -2,11 +2,11 @@
 //
 // Each run:
 //   1. adds popular, top-rated and upcoming movies from TMDB (needs TMDB_API_KEY or TMDB_READ_TOKEN)
-//   2. adds popular and top-rated TV shows from TMDB, and asks which of the shows it has got new episodes
+//   2. adds popular and top-rated TV shows from TMDB, and asks which of the shows it has got new episodes and when the next one is out
 //   3. adds popular and upcoming games from IGDB (needs TWITCH_CLIENT_ID and TWITCH_CLIENT_SECRET)
 //   4. re-checks release dates for titles that aren't out yet
 //   5. asks how popular the catalog's movies, shows and games are right now, for the Browse page
-//   6. deletes descriptions that are five months old, because TMDB lets its data be kept for six
+//   6. deletes descriptions that are five months old, because TMDB lets its data be kept for six, and month-old answers about where to watch
 // A part whose keys are missing is skipped, not failed. Every run is logged in catalog_sync_runs.
 //
 // Only the scheduled job can start it: it must send the x-cron-token header that matches
@@ -114,21 +114,23 @@ async function addMovies(page: number, maxNew: number, t: Thresholds): Promise<n
   return insertRows(details.filter(Boolean).map((d) => movieRow(d, t)));
 }
 
-/* How many episodes each season has, how many are out, and whether the show is over. Specials (season 0) don't count,
+/* How many episodes each season has, how many are out, whether the show is over, and when the next one is out. Specials (season 0) don't count,
    and neither does a season that hasn't started. The same function is in lookup/sources.ts. */
 const sum = (n: number[]) => n.reduce((a, b) => a + b, 0);
-function airing(d: any): { seasons: number[] | null; aired: number; ended: boolean } {
+type NextEpisode = { season?: number; episode: number; date: string };
+function airing(d: any): { seasons: number[] | null; aired: number; ended: boolean; next: NextEpisode | null } {
   const ended = d.status === "Ended" || d.status === "Canceled", today = new Date().toISOString().slice(0, 10);
   const last = d.last_episode_to_air?.season_number > 0 ? d.last_episode_to_air : null;
   const list = (d.seasons ?? []).filter((s: any) => s.season_number > 0 && s.episode_count > 0).sort((a: any, b: any) => a.season_number - b.season_number);
   const out = list.filter((s: any) => last && s.season_number <= last.season_number || !last && (ended || s.air_date && s.air_date <= today));
   const seasons = out.map((s: any) => s.episode_count), now = out.at(-1);
   const waiting = !ended && last && last.season_number === now?.season_number ? Math.max(0, now.episode_count - last.episode_number) : 0;   // listed, not out yet
-  return { seasons: seasons.length ? seasons : null, aired: sum(seasons) - waiting, ended };
+  const n = d.next_episode_to_air, next = !ended && n?.season_number > 0 && n.air_date ? { season: n.season_number, episode: n.episode_number, date: n.air_date } : null;
+  return { seasons: seasons.length ? seasons : null, aired: sum(seasons) - waiting, ended, next };
 }
 
 function showRow(d: any, t: Thresholds): Row {
-  const a = airing(d), total = a.seasons ? sum(a.seasons) : null;
+  const { next, ...a } = airing(d), total = a.seasons ? sum(a.seasons) : null;
   return {
     title: d.name, media_type: "TV Series",
     creator: (d.created_by ?? []).slice(0, 2).map((c: any) => c.name).join(" and ") || null,
@@ -136,7 +138,7 @@ function showRow(d: any, t: Thresholds): Row {
     release_date: d.first_air_date || "TBA",
     genres: (d.genres ?? []).slice(0, 3).map((g: any) => g.name),
     total, unit: "episodes", length: lengthOf("TV Series", total, t), length_source: total ? "TMDB episodes" : null,
-    ...a, checked_at: new Date().toISOString(),
+    ...a, next_episode: next, checked_at: new Date().toISOString(),
     source: "TMDB", source_id: String(d.id),
     cover_url: d.poster_path ? "https://image.tmdb.org/t/p/w780" + d.poster_path : null,
   };
@@ -158,14 +160,18 @@ async function addShows(page: number, maxNew: number, t: Thresholds): Promise<nu
 async function refreshShows(most: number): Promise<number> {
   const { data, error } = await db.rpc("shows_to_check", { most });
   if (error) throw error;
+  const next: Record<string, NextEpisode | null> = {};
   const changed = await inBatches(data as { id: string; source_id: string }[], 8, async (r) => {
     const d = await tmdb(`/tv/${r.source_id}`).catch(() => null);
     if (!d) return false;
     const a = airing(d);
+    next[r.id] = a.next;
     const { data: saved, error: e } = await db.rpc("save_show", { show_id: r.id, new_seasons: a.seasons, new_aired: a.aired, new_ended: a.ended, new_release: d.first_air_date || "TBA" });
     if (e) throw e;
     return saved === true;
   });
+  const { error: e } = await db.rpc("save_next_episodes", { found: next });
+  if (e) throw e;
   return changed.filter(Boolean).length;
 }
 
@@ -325,7 +331,9 @@ Deno.serve(async (req) => {
   popular.forEach((r) => { if (r.status === "rejected") result.errors.push("Popularity: " + (r.reason?.message ?? r.reason)); });
   const { error: ranking } = await db.rpc("rank_popular");
   if (ranking) result.errors.push("Popularity: " + ranking.message);
-  await db.from("title_details").delete().lt("checked_at", new Date(Date.now() - 150 * 864e5).toISOString());
+  const daysAgo = (n: number) => new Date(Date.now() - n * 864e5).toISOString();
+  await db.from("title_details").delete().lt("checked_at", daysAgo(150));
+  await db.from("title_watch").delete().lt("checked_at", daysAgo(30));
 
   await db.from("settings").update({ value: state, updated_at: new Date().toISOString() }).eq("key", "catalog_sync");
   if (run) await db.from("catalog_sync_runs").update({ ...result, finished_at: new Date().toISOString() }).eq("id", run.id);
