@@ -5,7 +5,7 @@
 //   2. adds popular and top-rated TV shows from TMDB, and asks which of the shows it has got new episodes and when the next one is out
 //   3. adds popular and upcoming games from IGDB (needs TWITCH_CLIENT_ID and TWITCH_CLIENT_SECRET)
 //   4. re-checks release dates for titles that aren't out yet
-//   5. asks how popular the catalog's movies, shows and games are right now, for the Browse page
+//   5. asks how popular the catalog's titles are right now, for the Browse page. AniList says in the same answer when the next episode of an anime is out
 //   6. deletes descriptions that are five months old, because TMDB lets its data be kept for six, and month-old answers about where to watch
 // A part whose keys are missing is skipped, not failed. Every run is logged in catalog_sync_runs.
 //
@@ -289,6 +289,40 @@ async function gamePopularity(): Promise<void> {
   }
 }
 
+/* ---------- AniList (anime and manga), no key needed ---------- */
+/* Asks only about titles that people have added to the catalog, 50 at a time, and slowly enough for its limit of 30 requests a minute.
+   "trending" is how much is happening around a title at the moment. Many older titles have the same small number, so of those,
+   the one on more people's lists comes first. */
+async function refreshAnime(): Promise<void> {
+  const next: Record<string, NextEpisode | null> = {}, scores: Record<string, Record<string, number>> = { Anime: {}, Manga: {} };
+  for (let from = 0; ; from += 50) {
+    const { data, error } = await db.from("titles").select("id,media_type,source_id").eq("source", "AniList").order("id").range(from, from + 49);
+    if (error) throw error;
+    const rows = data.filter((r) => r.media_type in scores && /^\d+$/.test(r.source_id ?? ""));
+    if (from && rows.length) await new Promise((r) => setTimeout(r, 2100));
+    const found = rows.length ? await anilist(rows.map((r) => Number(r.source_id))) : new Map();
+    for (const r of rows) {
+      const m = found.get(r.source_id), soon = m?.nextAiringEpisode;
+      if (!m) continue;
+      scores[r.media_type][r.source_id] = m.trending + Math.min(m.popularity / 1e7, 0.99);
+      if (r.media_type === "Anime") next[r.id] = soon ? { episode: soon.episode, date: new Date(soon.airingAt * 1000).toISOString() } : null;
+    }
+    if (data.length < 50) break;
+  }
+  const saved = await Promise.all([
+    ...Object.entries(scores).map(([medium, s]) => db.rpc("save_popularity", { medium, from_source: "AniList", scores: s })), db.rpc("save_next_episodes", { found: next }),
+  ]);
+  for (const { error } of saved) if (error) throw error;
+}
+async function anilist(ids: number[]): Promise<Map<string, any>> {
+  const r = await fetch("https://graphql.anilist.co", {
+    method: "POST", headers: { "content-type": "application/json", accept: "application/json" },
+    body: JSON.stringify({ query: "query ($ids: [Int]) { Page(perPage: 50) { media(id_in: $ids) { id trending popularity nextAiringEpisode { episode airingAt } } } }", variables: { ids } }),
+  });
+  if (!r.ok) throw new Error(`AniList: HTTP ${r.status}`);
+  return new Map((await r.json()).data.Page.media.map((m: any) => [String(m.id), m]));
+}
+
 Deno.serve(async (req) => {
   const token = req.headers.get("x-cron-token") ?? "";
   const { data: ok } = await db.rpc("catalog_token_ok", { token });
@@ -326,7 +360,7 @@ Deno.serve(async (req) => {
   }
 
   const popular = await Promise.allSettled([
-    haveTmdb && moviePopularity("movie", "Movie"), haveTmdb && moviePopularity("tv", "TV Series"), haveIgdb && gamePopularity(),
+    haveTmdb && moviePopularity("movie", "Movie"), haveTmdb && moviePopularity("tv", "TV Series"), haveIgdb && gamePopularity(), refreshAnime(),
   ]);
   popular.forEach((r) => { if (r.status === "rejected") result.errors.push("Popularity: " + (r.reason?.message ?? r.reason)); });
   const { error: ranking } = await db.rpc("rank_popular");

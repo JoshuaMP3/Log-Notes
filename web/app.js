@@ -1325,7 +1325,7 @@ function renderStats(){
 /* What a title is about, from the database, or from the site the title came from when nobody has opened it before.
    It loads after the page has opened, and stays until the website is closed. */
 const ABOUT = new Map();   // title id -> {about, people, plays_on}, or null while it loads
-const TELLS = ["TMDB", "IGDB", "Open Library"], ABOUT_DAYS = 30, ABOUT_LONG = 300;
+const TELLS = ["TMDB", "IGDB", "AniList", "Open Library"], ABOUT_DAYS = 30, ABOUT_LONG = 300;
 async function loadAbout(t){
   const id = t["Title ID"]; if (ABOUT.has(id) || !t["Source ID"] || !TELLS.includes(t["Source"])) return;
   ABOUT.set(id, null);
@@ -2110,7 +2110,7 @@ async function pickOutside(d){
   const show = x => {
     fillTitle(x); setSoon(x.releaseDate); refreshStatuses(media, x.ended);
     S.lk = {"Hours (Main)": x.hoursMain ?? null, "Hours (100%)": x.hoursFull ?? null, "Length Source": x.lengthSource || "",
-      ...(media === "TV Series" ? {"Seasons": x.seasons || [], "Aired": x.aired ?? null, "Ended": x.ended ?? null, "Next Episode": x.next || null} : {})};
+      ...(media === "TV Series" ? {"Seasons": x.seasons || [], "Aired": x.aired ?? null, "Ended": x.ended ?? null} : {}), ...(x.next ? {"Next Episode": x.next} : {})};
     addPlace();
   };
   const ready = x => `From the ${outside(media)}${x.creator ? ": " + x.creator : ""}${x.year ? ", " + x.year : ""}. ${x.coverUrl ? "Cover and details are ready." : "Details are ready, but it has no cover."}`;

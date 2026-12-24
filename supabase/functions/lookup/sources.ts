@@ -22,13 +22,14 @@ function check(r: Response, site: string) {
   if (!r.ok) throw new Error(`${site}: HTTP ${r.status}`);
 }
 
-/* The next episode to come out. date: a day, such as "2027-01-09". */
+/* The next episode to come out. date: a day, such as "2027-01-09", or the exact moment for anime. */
 export type NextEpisode = { season?: number; episode: number; date: string };
 export type Found = {
   title: string; creator: string | null; year: number | null; releaseDate: string | null;
   genres: string[]; series: string | null; total: number | null; unit: string;
   hoursMain?: number | null; hoursFull?: number | null; lengthSource?: string | null;
-  seasons?: number[] | null; aired?: number; ended?: boolean; next?: NextEpisode | null;   // TV only: see airing()
+  seasons?: number[] | null; aired?: number; ended?: boolean;   // TV only: see airing()
+  next?: NextEpisode | null;   // TV and anime
   source: string; sourceId: string; coverUrl: string | null;
 };
 const half = (h: number) => Math.round(h * 2) / 2;
@@ -160,7 +161,7 @@ export function gameTitle(g: any): Found {
 
 /* ---------- anime and manga: AniList (no key needed) ---------- */
 export type AniType = "ANIME" | "MANGA";
-export const ANI_FIELDS = `id title { english romaji } startDate { year month day } episodes chapters genres
+export const ANI_FIELDS = `id title { english romaji } startDate { year month day } episodes nextAiringEpisode { episode airingAt } chapters genres
     studios(isMain: true) { nodes { name } } staff(perPage: 12) { edges { role node { name { full } } } }
     coverImage { extraLarge large medium }`;
 export async function ani(query: string, variables: Record<string, unknown>): Promise<any> {
@@ -175,13 +176,14 @@ export async function ani(query: string, variables: Record<string, unknown>): Pr
 export function aniTitle(m: any, type: AniType): Found {
   const story = (m.staff?.edges ?? []).filter((e: any) => /^(story\b|art( \(.*)?$|original (story|creator|work))/i.test(e.role))   // not letterers, translators or assistants
     .map((e: any) => String(e.node?.name?.full ?? "").replace(/\s+/g, " ").trim()).filter(Boolean);
-  const sd = m.startDate ?? {};
+  const sd = m.startDate ?? {}, soon = m.nextAiringEpisode;
   return {
     title: String(m.title?.english || m.title?.romaji || "").trim(),
     creator: type === "ANIME" ? (m.studios?.nodes ?? []).map((s: any) => s.name).slice(0, 2).join(", ") || null : [...new Set(story)].slice(0, 2).join(", ") || null,
     year: sd.year ?? null, releaseDate: isoDay(sd.year, sd.month, sd.day) ?? (sd.year ? null : "TBA"),
     genres: (m.genres ?? []).slice(0, 3), series: null,
     total: type === "ANIME" ? m.episodes ?? null : m.chapters ?? null, unit: type === "ANIME" ? "episodes" : "chapters",
+    next: soon ? { episode: soon.episode, date: new Date(soon.airingAt * 1000).toISOString() } : null,
     source: "AniList", sourceId: String(m.id), coverUrl: m.coverImage?.extraLarge || m.coverImage?.large || null,
   };
 }
