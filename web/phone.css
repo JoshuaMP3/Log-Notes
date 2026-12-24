@@ -57,13 +57,23 @@
  .ph-lead .quick{grid-column:1/-1}
  .quick{gap:8px}
  .quick .btn{flex:1 1 0;min-height:46px}
- .ph-going{border-top:1px solid var(--line);padding-bottom:12px}
- .ph-going .quick{padding-left:58px}
- .going li{grid-template-columns:56px minmax(0,1fr);gap:10px 14px;padding:12px 0}
+ /* the desk: a big cover, with the title beside its top and the buttons beside its foot */
+ .home-in{--cv:92px}
+ .going li{grid-template-columns:var(--cv) minmax(0,1fr);grid-template-rows:1fr auto;gap:8px 16px;padding:14px 0}
+ .going .pc{grid-row:1/3}
+ .going .gt{align-self:center}
  .going .gt button{min-height:30px;font-size:17px}
  .going .quick{grid-column:2}
+ :is(.going,.ph-going) .quick .btn{position:relative;min-height:40px;font-size:15px}
+ :is(.going,.ph-going) .quick .btn::after{content:"";position:absolute;inset:-4px 0}
  .ph-row{display:grid;grid-template-columns:44px minmax(0,1fr);gap:14px;align-items:center;width:100%;padding:10px 0;border:0;background:none;text-align:left}
  .ph-row .pp{border-radius:4px}
+ .ph-going{display:grid;grid-template-columns:var(--cv) minmax(0,1fr);grid-template-rows:minmax(76px,1fr) auto auto;gap:0 16px;padding:14px 0;border-top:1px solid var(--line)}
+ .ph-going>*{grid-column:2}
+ .ph-going .ph-row{grid-area:1/1/4/3;grid-template-columns:var(--cv) minmax(0,1fr);gap:16px;align-items:start;padding:0}
+ .ph-going .ph-row .ln{display:block;padding-top:4px}
+ .ph-going .ph-row b{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;white-space:normal;font-size:17px;line-height:1.25;margin-bottom:2px}
+ .ph-going .quick{grid-row:3}
  .ph-row .ln{display:flex;justify-content:space-between;gap:10px}
  .ph-row b{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
  .ph-row .ln>span{flex:none;font-size:15px;color:var(--muted)}
@@ -71,13 +81,14 @@
  .ph-row .ph{font-size:0}
  .ph-lead .rib{--w:15px;--cut:7px;--first:20px;--spare:32px;right:7px}
  .ph-row .rib{--w:9px;--cut:4px;--first:11px;--spare:17px;right:4px}
+ :is(.going,.ph-going) .rib{--w:13px;--cut:6px;--first:18px;--spare:28px;right:6px}
  .ph small{display:none}
  .meter.wide{display:none}
  .meter.ph-only{display:block!important;margin-top:24px;padding:16px 18px}
  .meter .big .type{font-size:34px}
  .ph-lead>.nudge{grid-column:1/-1;margin:0}
- .ph-going>.nudge{margin:0 0 8px;padding-left:58px}
- .ph-going>.cleared{margin:0 0 6px 58px}
+ .ph-going>.nudge{grid-row:2;margin:0 0 8px}
+ .ph-going>.cleared{grid-row:3;justify-self:start;margin:0 0 6px}
  .quick:has([data-later]){flex-wrap:wrap}
  .going .cleared{grid-column:2;justify-self:start}
  .log{margin:26px var(--edge) 0;background:none}
@@ -149,19 +160,19 @@
  .rv .side{grid-column:1/-1;align-items:center;gap:2px 16px;margin-top:8px}
  .rv .side>.muted:not(.type){display:none}
  .rv .side .type{font:14px var(--sans)!important}
- .rv .bigstamp{position:absolute;right:0;top:46px;font-size:26px;padding:6px 10px 3px;box-shadow:none}
- /* Only a score or a verdict: the title gets the width, the score sits at the top right, and the rest goes on its own row. */
+ .rv .bigstamp{position:absolute;right:0;top:75px;transform:translateY(-50%);min-width:56px;text-align:center;font-size:28px;padding:7px 10px 4px;box-shadow:none}
+ /* Only a score or a verdict: the title gets the width, the score sits on the right, level with the middle of the cover, and the rest goes on its own row. */
  .rv.brief{grid-template-columns:76px minmax(0,1fr);gap:0 14px;padding:16px 0 6px;align-items:start}
  .rv.brief .pp{width:76px}
  .rv.brief .pc{grid-row:1/3;margin-bottom:10px}
  .rv.brief>div:nth-child(2){display:block}
- .rv.brief h2,.rv.brief .by{padding-right:74px}
+ .rv.brief h2,.rv.brief .by{padding-right:84px}
  .rv.brief h2{font-size:18px}
  .rv.brief h2 button{display:block;margin:-12px 0;padding:12px 0}
  .rv.brief .by{line-height:1.4;margin-top:4px}
  .rv.brief .side{grid-column:2;flex-direction:row;flex-wrap:wrap;margin:2px 0 0;gap:0 14px}
  .rv.brief .side .type.muted{display:none}
- .rv.brief .bigstamp{top:16px;font-size:22px;padding:5px 9px 2px}
+ .rv.brief .bigstamp{top:73px;font-size:28px;padding:7px 10px 4px}
 
  /* goals */
  .goal-grid{gap:0;margin-top:20px}
@@ -299,3 +310,4 @@
 @media (max-width:379px){.dnav .type{display:none}.ph-meds{display:grid!important;grid-template-columns:repeat(4,minmax(0,1fr))}.ph-meds button,[data-seg=media] button,.mcounts span{font-size:13px!important}}
 @media (max-width:379px){.lib .ph.card,.ph.card{padding-left:8px;padding-right:6px;font-size:12px;letter-spacing:-.02em}}
 @media (max-width:350px){.mcounts,[data-seg=media]{grid-template-columns:repeat(3,minmax(0,1fr))!important}.ph-meds button,[data-seg=media] button,.mcounts span{font-size:14px!important}}
+@media (max-width:350px){.home-in{--cv:80px!important}.going li,.ph-going{column-gap:12px!important}.ph-going .ph-row{gap:12px!important}:is(.going,.ph-going) .quick .btn{padding:0 2px;font-size:14px!important}}
