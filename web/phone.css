@@ -151,15 +151,18 @@
  .rv .side .type{font:14px var(--sans)!important}
  .rv .bigstamp{position:absolute;right:0;top:46px;font-size:26px;padding:6px 10px 3px;box-shadow:none}
  /* a score without words: one line */
- .rv.brief{grid-template-columns:44px minmax(0,1fr) auto;gap:0 12px;padding:8px 0}
- .rv.brief .pp{width:44px}
- .rv.brief .pc{grid-row:auto}
+ /* Only a score or a verdict: the title gets the width, the score sits at the top right, and the rest goes on its own row. */
+ .rv.brief{grid-template-columns:56px minmax(0,1fr);gap:0 14px;padding:16px 0 6px;align-items:start}
+ .rv.brief .pp{width:56px}
+ .rv.brief .pc{grid-row:1/3}
  .rv.brief>div:nth-child(2){display:block}
- .rv.brief h2,.rv.brief .by{padding-right:0}
- .rv.brief h2{font-size:17px}
- .rv.brief .side{grid-column:auto;margin:0;flex-wrap:nowrap}
+ .rv.brief h2,.rv.brief .by{padding-right:74px}
+ .rv.brief h2{font-size:18px}
+ .rv.brief h2 button{display:block;margin:-12px 0;padding:12px 0}
+ .rv.brief .by{line-height:1.4;margin-top:4px}
+ .rv.brief .side{grid-column:2;flex-direction:row;flex-wrap:wrap;margin:2px 0 0;gap:0 14px}
  .rv.brief .side .type.muted{display:none}
- .rv.brief .bigstamp{position:static;font-size:22px;padding:5px 9px 2px}
+ .rv.brief .bigstamp{top:16px;font-size:22px;padding:5px 9px 2px}
 
  /* goals */
  .goal-grid{gap:0;margin-top:20px}
