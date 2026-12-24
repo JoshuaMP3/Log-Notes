@@ -122,10 +122,11 @@ function buildSet(kv){
 
 const DB = {tit: new Map(), ent: [], rep: [], goa: [], prof: null};
 function rebuild(){
-  S.titles = DB.tit;
+  const ex = LNTour.examples();   // the tour of an empty log shows titles that aren't really there
+  S.titles = ex ? new Map([...DB.tit, ...ex.titles.map(t => [t["Title ID"], t])]) : DB.tit;
   S.me = DB.prof ? DB.prof.username : "";
   S.viewing = S.me;   // everyone sees only their own notebook
-  S.entries = DB.ent.map(e => ({...e, "Member": S.me}));
+  S.entries = (ex ? ex.entries : DB.ent).map(e => ({...e, "Member": S.me}));
   S.replays = DB.rep.map(r => ({...r}));
   S.members = DB.prof ? [{"Member": DB.prof.username, "Bio": DB.prof.bio || "", "Since": DB.prof.since || "", "Updated": DB.prof.updated_at || "", uid: S.uid, _id: DB.prof.id, owner: true}] : [];
   S.profiles = S.members.map(m => ({"Member": m["Member"], "Bio": m["Bio"], "Since": m["Since"]}));
@@ -201,7 +202,10 @@ async function afterLoad(){
   if (S.wantSet && S.me && canEdit()) settingsDialog();
   S.wantSet = false;
   LNDraft.reopen();
+  greet();
 }
+/* The tour's question, for a log that's still empty. Returns whether it was asked. */
+const greet = () => !!S.me && S.view === "home" && !S.cur && !S.needsPass && canEdit() && !dlg.open && LNTour.greet();
 const load = async () => render();
 
 /* Writes keep the same shape the forms already use. */
@@ -373,7 +377,7 @@ const coverBox = (t, extra = "", wide) => `<span class="pp" style="--m:${mcol(t[
 const ribbonAt = (e, t) => { const p = progressPct({...e, "Progress": e["Progress"] ?? 0}, t); return p == null ? null : p / 100; };
 function ribbonCover(e, extra, over = ""){
   const t = titleOf(e), st = e["Status"], p = st === "In Progress" || st === "On Hold" ? ribbonAt(e, t) : null;
-  return `<span class="cv" style="--m:${mcol(t["Media Type"])}">${coverBox(t, extra)}${p == null ? "" : `<span class="rib${st === "On Hold" ? " hold" : ""}" data-rib="${esc(e["Entry ID"])}" style="--p:${p}" aria-hidden="true"><i></i></span>`}${over}</span>`;
+  return `<span class="cv" style="--m:${mcol(t["Media Type"])}">${coverBox(t, extra)}${e.Example ? `<span class="exmark">Example</span>` : ""}${p == null ? "" : `<span class="rib${st === "On Hold" ? " hold" : ""}" data-rib="${esc(e["Entry ID"])}" style="--p:${p}" aria-hidden="true"><i></i></span>`}${over}</span>`;
 }
 const setCtx = arr => { S.ctx = arr.map(e => e["Entry ID"]); };
 const byId = id => S.entries.find(e => e["Entry ID"] === id);
@@ -593,15 +597,15 @@ const startButton = e => canEdit() ? `<button type="button" class="btn" data-beg
 let startedHere = "";   // a title started from its button in Up next. That button goes away, so the focus goes along to the desk.
 function renderHome(){
   if (sendoff && (!byId(sendoff.id) || sendoff.landed && !sentOff(byId(sendoff.id)))) sendoff = null;
-  const all = mine(), yr = thisYear();
+  const all = mine(), yr = thisYear(), ex = all.some(e => e.Example);
   const by = st => all.filter(e => (Array.isArray(st) ? st : [st]).includes(e["Status"]));
   const desk = deskOf(all), next = queueOf(all), shown = sendoff ? deskOf(all, sendoff.id) : desk;
-  const now = backlogNow(all), from = sendoff && !sendoff.landed ? sendoff.before : now, meter = canEdit() && S.loaded && (now.waiting || now.cleared) ? from : null;
+  const now = backlogNow(all), from = sendoff && !sendoff.landed ? sendoff.before : now, meter = canEdit() && S.loaded && !ex && (now.waiting || now.cleared) ? from : null;
   const slide = meter && sendoff && sendoff.landed && sendoff.slam ? meterShare(sendoff.before) : null;   // the meter moves as the stamp lands
   pickNudge(shown.length > DESK_COVERS ? shown.slice(0, DESK_ROWS) : shown);
   const soon = by("Coming Soon").sort((a, b) => String(titleOf(a)["Release Date"] || "9").localeCompare(String(titleOf(b)["Release Date"] || "9")));
   const doneYear = all.filter(e => finishedIn(e, yr)).length;
-  const ev = logEvents(all), weekAgo = new Date(Date.now() - 7 * 864e5).toISOString().slice(0, 10);
+  const ev = ex ? [] : logEvents(all), weekAgo = new Date(Date.now() - 7 * 864e5).toISOString().slice(0, 10);
   let rows = ev.filter(x => x.d >= weekAgo), logTitle = "This week in the log";
   if (rows.length < 3) { rows = ev.slice(0, 8); logTitle = "Latest in the log"; }
   rows = rows.slice(0, 10);
@@ -609,6 +613,7 @@ function renderHome(){
   const goal = (S.goals || []).find(g => g["Member"] === S.viewing && String(g["Year"]) === yr && g["Goal Type"] === "Finish Count" && (medium() === "All" || g["Media Type"] === medium() || !g["Media Type"] || g["Media Type"] === "All"));
   const target = goal ? num(goal["Target"]) : null;
   const summary = !all.length ? (S.loaded ? (canEdit() ? "Nothing logged yet. Click Log It to add your first game, movie, TV show, book, manga or anime." : "Nothing logged here yet.") : "Reading your log…")
+    : ex ? "This is what a log looks like once it has a few titles."
     : `${desk.length ? mediaCount(desk)[0].toUpperCase() + mediaCount(desk).slice(1) + " on the desk" : plural(all.length, "title") + " in your log"}${soon.length ? `, and ${esc(titleOf(soon[0])["Title"])} coming ${titleOf(soon[0])["Release Date"] && titleOf(soon[0])["Release Date"] !== "TBA" ? shortDate(titleOf(soon[0])["Release Date"]) : "soon"}` : ""}.`;
   const at = document.activeElement, held = at && at.closest(".quick") ? ["step", "finish", "catchup", "later"].filter(k => at.dataset[k]).map(k => `[data-${k}="${CSS.escape(at.dataset[k])}"]`).join("")
     : startedHere && at === document.body && desk.some(e => e["Entry ID"] === startedHere) ? `.home-in [data-open="${CSS.escape(startedHere)}"]` : "";
@@ -715,7 +720,7 @@ function renderLibrary(){
   else body = `<div class="scroll"><table class="ix"><thead><tr><th style="width:56px"><span hidden>Cover</span></th><th>Title</th><th>Status</th><th>Progress</th><th>Score</th><th>Length</th></tr></thead><tbody>${rows.map(e => { const t = titleOf(e), ns = newestScore(e);
     return `<tr data-row="${esc(e["Entry ID"])}" tabindex="0"><td><div class="th" data-thumb-of="${esc(t["Title ID"])}">${thumbHTML(t)}</div></td><td><div class="tt">${esc(t["Title"])}</div><div class="sub">${esc([mediaName(t["Media Type"]).replace(/s$/, ""), t["Creator"], t["Year"]].filter(Boolean).join(", "))}</div></td><td>${esc(label(e["Status"], t["Media Type"]))}${e["Status"] === "Finished" && e["Finished"] ? " " + esc(/^\d{4}$/.test(e["Finished"]) ? e["Finished"] : shortDate(e["Finished"])) : ""}</td><td>${esc(progressText(e, t))}</td><td>${ns ? stamp(ns.score) : '<span class="muted">none yet</span>'}</td><td>${esc(lengthText(t))}</td></tr>`; }).join("")}</tbody></table></div>`;
   $("v-library").innerHTML = `<div class="pad">
-   <div class="headrow"><div><h1 class="h1">Library</h1><p class="lede">${all.length ? `${plural(all.length, "title")}: ${mediaCount(all)}.` : "Nothing here yet."}</p></div>
+   <div class="headrow"><div><h1 class="h1">Library</h1><p class="lede">${all.some(e => e.Example) ? "Example titles, only for the tour." : all.length ? `${plural(all.length, "title")}: ${mediaCount(all)}.` : "Nothing here yet."}</p></div>
     <div class="ctl"><label><span hidden>Search the library</span><input id="lq" type="search" placeholder="Search titles, creators, tags" value="${esc(S.q)}"></label>
      <label class="muted" style="display:flex;gap:8px;align-items:center;font-size:14px">Sort <select id="sortSel"><option value="added">Recently added</option><option value="title">Title A to Z</option><option value="score">Highest score</option><option value="progress">Most progress</option><option value="release">Release date</option></select></label>
      <div class="seg2" role="group" aria-label="View"><button id="m-grid" aria-pressed="${S.mode === "grid"}">Covers</button><button id="m-list" aria-pressed="${S.mode === "list"}">List</button></div></div></div>
@@ -1062,6 +1067,7 @@ function routeStart(fresh){
 }
 let stayAt = null;   // the step to go back to, when Back was pressed in a window that isn't saved
 window.addEventListener("popstate", ev => {
+  LNTour.stop(true);
   const st = ev.state && ev.state.i != null ? ev.state : null;
   if (stayAt) { if (st && st.i !== stayAt.i) return history.go(stayAt.i - st.i); spot = stayAt; stayAt = null; return; }
   if (!$("app").hidden && LNDraft.stop()) {   // the browser has already gone back, so it goes forward again and the window asks
@@ -1338,6 +1344,12 @@ LNDraft.start({dlg, who: () => S.uid, open: openKept, place: () => place ? place
     else if (pick.d) { await pickOutside(pick.d); if (still() && picked && picked.more) await picked.more; }
     else { await loadTitle(pick.id); if (still()) pickTitle(pick.id); }
   }});
+/* The tour shows its stops on the real pages, with every filter off. It doesn't add steps to the browser's history. */
+LNTour.start({who: () => S.uid, name: () => S.me, guest: () => S.guest, phone: () => phone.matches, say: toast, log: () => $("addBtn").click(),
+  empty: () => !DB.ent.length, daysBack: n => dayOf(new Date(Date.now() - n * 864e5)),
+  show: v => { S.view = v; rebuild(); cancelAnimationFrame(rq); render(); },
+  clear: () => { const was = {media: S.media, filter: S.filter, narrow: S.narrow, q: S.q}; Object.assign(S, {media: "All", filter: "All", narrow: {}, q: ""}); return was; },
+  back: was => { Object.assign(S, was); }});
 /* The Log It and What’s next windows pull out of their buttons like an index card, and tuck back in when they close. */
 const cardVars = (el, b, r) => { el.style.setProperty("--dx", (b.left + b.width / 2 - (r.left + r.width / 2)) + "px"); el.style.setProperty("--dy", (b.top + b.height / 2 - r.top) + "px"); };
 function pullCard(btn, name = "Log It"){
@@ -2203,7 +2215,8 @@ function settingsDialog(sharing){
   <div class="db">${S.guest ? `<p class="empty-note" style="margin:0">Guest logs are always private. To make yours public, add an email to keep it first.</p>` : visHTML()}
    ${matHTML()}
    ${lookHTML()}
-   <div>${setRow("<b>Your data</b>Keep a copy of your log.", "getData", "Download")}
+   <div>${setRow("<b>Tour</b>Four quick stops around the site.", "startTour", "Start")}
+   ${setRow("<b>Your data</b>Keep a copy of your log.", "getData", "Download")}
    ${setRow(`<b>Bring in a log</b>${S.guest ? "To import one, sign up first. This log comes with you." : "From another app or a backup."}`, "getLog", S.guest ? "Sign up" : "Import")}
    ${setRow("<b>Leave a note</b>Report a bug, share an idea or say hi.", "setNote", "Write")}
    ${setRow(S.guest ? "<b>Guest log</b>Sign up, log out or delete this log." : `<b>Account</b>You’re logged in as ${esc(S.me)}.`, "openAcc", "Manage")}</div></div>
@@ -2895,7 +2908,8 @@ async function saveJoin(btn){
   if (!wrong) { const {error} = await SB.from("profiles").insert({user_id: S.uid, username: name, is_public: pub}); wrong = nameErr(error, name); }
   if (wrong) { if (!btn.isConnected) return toast(wrong); btn.disabled = false; btn.textContent = "Start my log"; return accWrong(wrong); }
   await refresh();
-  closeDlg(); toast("Your log is ready. Log your first title!"); S.view = "home"; route(); render();
+  closeDlg(); S.view = "home"; route(); render();
+  if (!greet()) toast("Your log is ready. Log your first title!");
 }
 /* ----- guests: a notebook without an email, kept by adding one ----- */
 function paintGuestBar(){
@@ -3101,6 +3115,10 @@ document.addEventListener("click", ev => {
   if (t.id === "whoSees") return settingsDialog(true);
   if (t.id === "saveSet") return saveSettings(t);
   if (t.id === "copyLink") return copyLink();
+  if (t.id === "startTour") {
+    if (settingsChanged()) { toast("Save your changes first, then start the tour."); return $("saveSet").focus(); }
+    closeDlg(); S.view = "home"; route(); return LNTour.begin();
+  }
   if (t.id === "getData") {
     if (settingsChanged()) { toast("Save your changes first, then download."); return $("saveSet").focus(); }
     return downloadDialog();
@@ -3507,7 +3525,7 @@ if (/type=recovery/.test(location.hash)) A.recovering = true;
 if (SHARED !== null) openShared();
 else SB.auth.onAuthStateChange((event, session) => {
   if (event === "PASSWORD_RECOVERY") { A.recovering = true; return setTimeout(() => showAuth("reset"), 0); }
-  if (event === "SIGNED_OUT") { LNDraft.forgetAll(); closeDlg(); S.uid = ""; if (A.leaving) return; return setTimeout(() => showAuth(A.gone ? "gone" : "login"), 0); }
+  if (event === "SIGNED_OUT") { LNTour.stop(true); LNDraft.forgetAll(); closeDlg(); S.uid = ""; if (A.leaving) return; return setTimeout(() => showAuth(A.gone ? "gone" : "login"), 0); }
   const half = event === "INITIAL_SESSION" && /(^|&)message=Confirmation/.test(h0) ? "That’s one of two. Now open the link we sent to your other address." : "";   // changing an email takes two links
   if (session && (event === "SIGNED_IN" || event === "INITIAL_SESSION")) setTimeout(() => { openNotebook(session); if (half) toast(half); }, 0);
   else if (event === "INITIAL_SESSION" && !session) setTimeout(() => {
