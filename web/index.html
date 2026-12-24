@@ -231,6 +231,7 @@ h1,h2,h3{margin:0;color:var(--ink)}
  </div>
  <div class="tools">
   <span class="sync" id="syncLine" role="status">Loading…</span>
+  <button class="sbtn" id="findBtn" data-find aria-label="Search your log" title="Search your log" hidden><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 5 5"/></svg></button>
   <button class="btn logit" id="addBtn"><svg class="pencil" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L8 18l-4 1 1-4Z"/><path d="M14.5 5.5l3 3"/></svg><span>Log It</span></button>
   <button class="pbtn" id="pBtn" aria-label="Your profile" title="Your profile"><span aria-hidden="true">?</span></button>
  </div>
@@ -328,6 +329,13 @@ h1,h2,h3{margin:0;color:var(--ink)}
 .logrows .q{font:15px var(--type);color:var(--ink);overflow:hidden;text-overflow:ellipsis;flex:1 1 0;min-width:0}
 .logrows .e button{background:none;border:0;padding:0;font:inherit;font-weight:600;color:var(--ink);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:0 1 auto;max-width:60%}
 .logrows .e button:hover{text-decoration:underline}
+.histlink{margin:0 0 0 128px}
+/* the full history */
+.hpage{padding:40px 0 48px}.hp-top{padding:0 48px 0 128px}.hp-top .btn.plain{margin-bottom:4px}
+.hpage .log{margin-top:28px}.hpage .logrows .e{padding-right:32px}.hpage .logrows .e button{max-width:none}
+.logrows .dot{flex:none;width:10px;height:10px;border-radius:3px}
+.hpage .narrow{margin:0;padding:0;border:0}.hpage>.empty{padding:28px 48px 0 128px;font:400 17px/1.5 var(--type)}
+#histMore{margin:28px 0 0 128px}
 .home-side{border-left:1px solid var(--line);padding:40px 30px 44px;display:flex;flex-direction:column;gap:34px}
 .next-h{display:flex;align-items:center;justify-content:space-between;gap:10px}
 .next-h .sec{margin:0}
@@ -368,6 +376,7 @@ h1,h2,h3{margin:0;color:var(--ink)}
  <section id="v-goals" hidden></section>
  <section id="v-profile" hidden></section>
  <section id="v-recap" hidden></section>
+ <section id="v-history" hidden></section>
 </main>
 <p class="foot"><span class="foot-links"><button class="lnk" id="footNote">Leave a note</button><a href="help.html">Help</a><a href="privacy.html">Privacy</a><a href="terms.html">Terms</a></span>
  Movie and TV details and posters from <a href="https://www.themoviedb.org" target="_blank" rel="noopener">TMDB</a>. This product uses the TMDB API but is not endorsed or certified by TMDB. Game data from IGDB, anime and manga from AniList, books from Open Library.</p>
@@ -493,6 +502,7 @@ h1,h2,h3{margin:0;color:var(--ink)}
 .boxes .on.inking,.gsq .on.inking{position:relative;background:var(--paper);overflow:hidden}
 .inking svg{position:absolute;inset:0;width:100%;height:100%;fill:none;stroke:var(--primary);stroke-width:7;stroke-dasharray:1}
 .dtop{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:18px}
+.dnav .type{white-space:nowrap}
 .dnav{display:flex;align-items:center;gap:10px;color:var(--muted);font-size:14px}
 .sq{width:44px;height:44px;border-radius:10px;border:1px solid var(--line);background:var(--paper);color:var(--ink);display:grid;place-items:center}
 .sq:disabled{opacity:.4;cursor:default}
@@ -652,6 +662,24 @@ details summary{cursor:pointer}
 <div class="toast" id="toast" role="status" hidden></div>
 
 <style>
+/* searching the whole log, from any page. The window hangs from the top, so it doesn't jump while the results change. */
+dialog:has(.finder){margin:34px auto auto;width:min(620px,calc(100vw - 28px));max-height:calc(100vh - 64px);max-height:calc(100dvh - 64px);overflow:hidden}
+dialog[open]:has(.finder){display:flex;flex-direction:column}.finder{display:flex;flex-direction:column;min-height:0;flex:1 1 auto}
+.find{position:relative;flex:none;display:flex;align-items:center;gap:12px;padding:10px 66px 10px 24px;border-bottom:1px solid var(--line)}
+.find:focus-within{box-shadow:inset 0 -3px 0 var(--primary)}
+.find svg{flex:none}.find input{flex:1;min-width:0;border:0;background:none;color:var(--ink);min-height:50px;font:500 20px var(--sans);outline:none}
+.res{padding:6px 24px 18px;overflow-y:auto;overscroll-behavior:contain;min-height:0}
+.res h4{margin:14px 0 4px;font-size:14px;font-weight:600;color:var(--muted)}
+.res .hint{margin:0;padding:18px 0 8px;color:var(--muted);line-height:1.5;overflow-wrap:anywhere}
+.fr{display:grid;grid-template-columns:44px minmax(0,1fr) auto;gap:14px;align-items:center;width:100%;padding:9px 0;border:0;border-top:1px solid var(--line);background:none;color:var(--ink);font:inherit;text-align:left}
+h4+.fr{border-top:0}.fr:hover b{text-decoration:underline}
+.fr .th{display:block;aspect-ratio:2/3;border-radius:4px;overflow:hidden;background:var(--tab)}.fr .th img{width:100%;height:100%;object-fit:cover;display:block}
+.fr b{display:block;font-weight:600;line-height:1.3;overflow-wrap:anywhere}.fr small{display:block;font-size:14px;line-height:1.4;color:var(--muted)}
+.fr .typ{font:15px/1.45 var(--type);color:var(--ink);overflow-wrap:anywhere}.fr mark{background:#F6E1B0;color:#091726;border-radius:2px;padding:0 1px}
+.notyet{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-top:14px;padding-top:14px;border-top:1px solid var(--line);color:var(--muted);font-size:15px}
+.notyet .btn{max-width:100%;border-color:var(--action)}
+</style>
+<style>
 /* no notebook yet */
 .welcome{padding:64px 48px 72px;display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:48px;align-items:center}
 .welcome .ruled{margin-top:18px;font:400 18px/40px var(--type);color:var(--ink);background-image:repeating-linear-gradient(to bottom,transparent 0,transparent 39px,var(--line) 39px,var(--line) 40px);max-width:560px}
@@ -679,6 +707,9 @@ details summary{cursor:pointer}
 
 /* profile */
 .pbtn{width:44px;height:44px;flex:none;border-radius:50%;border:2px solid var(--accent);background:var(--atint);color:var(--accent);display:grid;place-items:center;font:700 22px var(--type);padding:0}
+.sbtn{width:44px;height:44px;flex:none;display:grid;place-items:center;padding:0;border:1.5px solid var(--ink);border-radius:50%;background:var(--paper);color:var(--ink)}
+.sbtn:hover{background:var(--atint)}.sbtn[hidden]{display:none}
+.dright{display:flex;align-items:center;gap:16px}
 .pbtn.sq{border-radius:12px}.pbtn.two{font-size:17px}
 .pbtn span{display:inline-block;transform:rotate(-6deg)}
 .pbtn[aria-current=page]{box-shadow:0 0 0 3px var(--paper),0 0 0 5px var(--ink)}
@@ -880,7 +911,7 @@ dialog:has(.qlist)>form{display:flex;flex-direction:column;min-height:0}
 </style>
 <link rel="stylesheet" href="recap.css?v=1">
 <link rel="stylesheet" href="tour.css?v=1">
-<link rel="stylesheet" href="phone.css?v=15">
+<link rel="stylesheet" href="phone.css?v=16">
 <link rel="stylesheet" href="looks.css?v=4">
 <div class="note-ov" id="post" hidden>
  <div class="note-wrap">
@@ -901,6 +932,6 @@ dialog:has(.qlist)>form{display:flex;flex-direction:column;min-height:0}
 <script src="front.js?v=1"></script>
 <script src="draft.js?v=1"></script>
 <script src="tour.js?v=1"></script>
-<script src="app.js?v=31"></script>
+<script src="app.js?v=32"></script>
 </body>
 </html>
