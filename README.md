@@ -19,7 +19,8 @@ Log Notes is a notebook-style tracker for the games, movies, books, manga and an
 - **The front page** (`front.js`, `front.css`) is what people see when they aren't logged in. Its covers, ribbon and picks work without an account, and nothing tapped there is saved. `#login`, `#signup`, `#guest` and `#forgot` open those screens directly.
 - **Help, privacy, terms and page not found** are plain pages of their own (`help.html`, `privacy.html`, `terms.html`, `404.html`) that share `pages.css` and `pages.js`. The Help form needs no log-in: `send_message()` saves it in the `feedback` table with the email to write back to (3 an hour for one email, 50 a day for the whole site).
 - **Changing the terms or the privacy notice**: change the date at the top of the page, and `TERMS` in `app.js` to match. That date is saved with each account that ticks the box, so it's clear which version they accepted. If the site starts keeping something new, or uses a new outside service, add it to `privacy.html`.
-- **The account window** (Settings) changes the email and password, logs out, and deletes the account through `delete_my_account()`. Deleting removes the log for good. Titles that person added to the catalog and notes they sent stay, without their name.
+- **Usernames** are letters, numbers and underscores, and one name is one person's, whatever the capitals. `name_in_use()` says whether a name is taken, private and guest logs included, but not whose it is; the sign-up page and the account window ask it while someone types, and again when they press the button. A new account gets its name when the email is confirmed. Changing a username changes the link of a public log, and the old name is free for someone else.
+- **The account window** (Settings) changes the username, email and password, logs out, and deletes the account through `delete_my_account()`. Deleting removes the log for good. Titles that person added to the catalog and notes they sent stay, without their name.
 - **The link picture** (`share-card.png`) is what shows when someone shares any link to the site, public logs too: GitHub Pages can't make one per person.
 - **Covers** come from the cover link stored with each title (from the site the title was found on, or a link someone pastes). Picture uploads are turned off, so covers use no Supabase storage.
 - **The title drop-down** in the Log It window shows catalog matches first, then asks the `lookup` Edge Function for more, best known first. It waits for a pause in typing, and keeps answers until the page is closed. Picking a title that's already in the catalog links to it; a title from outside is added to the catalog when it's logged. Guests only see catalog titles.
@@ -54,7 +55,7 @@ To try it on your own computer, serve the `web` folder (for example `python3 -m 
 
 ## The database
 
-- **profiles**: one notebook per person, public or private. Also the favorites and the look of their page. A sign-up that includes a `username` gets a notebook automatically.
+- **profiles**: one notebook per person, public or private. Also the favorites and the look of their page. A sign-up that includes a `username` gets a notebook automatically once the email is confirmed.
 - **titles**: the shared catalog everyone logs from, with covers, release dates, creators, genres and length.
 - **entries**: a person's log of a title: status, progress (for games, a percentage or hours played), dates, score, review, tags and notes.
 - **entry_private**: private fields (the target price for wishlist items), visible only to their owner.

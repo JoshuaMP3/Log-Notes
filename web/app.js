@@ -243,6 +243,7 @@ async function deleteRow(tab, id){
 async function saveMember(fields){
   if (!DB.prof) throw {code:"tool_error", message:"Start your log to save this."};
   const row = {};
+  if ("Username" in fields) row.username = fields["Username"];
   if ("Bio" in fields) row.bio = fields["Bio"] || null;
   if ("Favorites" in fields) row.favorites = fields["Favorites"];
   if ("Page Style" in fields) row.page_style = fields["Page Style"];
@@ -2135,8 +2136,9 @@ function settingsDialog(sharing){
    said: what was just done, shown at the top. */
 const myEmail = () => (S.session && S.session.user.email) || "";
 function accountDialog(said = ""){
-  openDlg(`<form method="dialog">${S.guest ? dlgHead("Your guest log", "Only this browser can open it.") : dlgHead("Account", "You’re logged in as " + esc(S.me) + ".")}
+  openDlg(`<form method="dialog">${S.guest ? dlgHead("Your guest log", "Only this browser can open it.") : dlgHead("Account")}
   <div class="db">${said ? `<p class="auth-msg good" role="status">${esc(said)}</p>` : ""}<div>
+   ${setRow(`<b>Username</b>${esc(S.me)}`, "accName", "Change")}
    ${S.guest ? setRow("<b>Keep it</b>Sign up to open it on any device.", "accKeep", "Sign up")
     : setRow(`<b>Email</b>${esc(myEmail())}`, "accMail", "Change") + setRow("<b>Password</b>Pick one you don’t use anywhere else.", "accPass", S.needsPass ? "Set" : "Change")}
    ${setRow(`<b>Log out</b>${S.guest ? "You can’t get back into a guest log after this." : "Your log stays saved."}`, "logoutBtn", "Log out")}
@@ -2146,6 +2148,25 @@ function accountDialog(said = ""){
 const accWrong = txt => { const p = $("accMsg"); p.textContent = txt; p.hidden = !txt; };
 const passField = (id, label, auto, hint = "") => `<div class="af"><label for="${id}">${label}</label>${passBox(id, auto)}${hint ? `<span class="hint">${hint}</span>` : ""}</div>`;
 const accFoot = (id, label) => `<div class="df"><button type="button" class="btn ghost" id="openAcc">Cancel</button><button type="button" class="btn" id="${id}">${label}</button></div>`;
+const nameErr = (error, name) => !error ? "" : error.code === "23505" ? takenTxt(name) : error.code === "23514" ? NAME_RULE : errText(error);
+function nameDialog(){
+  const pub = DB.prof.is_public;
+  openDlg(`<form method="dialog" class="acc">${dlgHead("Change your username", "Now: " + esc(S.me))}
+  <div class="db"><div class="af"><label for="n-new">New username</label>${nameBox("n-new")}<span class="hint">Letters, numbers and underscores.</span></div>
+   <p class="empty-note" style="margin:0">${S.guest ? "Your log stays as it is." : (pub ? "Your public page gets a new link, and the old one stops working. " : "") + "You can log in with the new name straight away. Someone else can then take the old one."}</p>
+   <p class="auth-msg bad" id="accMsg" role="alert" hidden></p></div>${accFoot("saveName", "Save username")}</form>`);
+  $("n-new").focus();
+}
+async function saveName(btn){
+  const name = nameIn("n-new"), label = btn.textContent;
+  if (name === S.me) return accWrong("That’s already your username.");
+  btn.disabled = true; btn.textContent = "Saving…"; accWrong("");
+  let wrong = await nameWrong(name);
+  if (!wrong) try { await saveMember({"Username": name}); } catch (err) { wrong = nameErr(err, name); }
+  if (!btn.isConnected) return toast(wrong || `Your username is now ${name}.`);   // the window was closed meanwhile
+  if (wrong) { btn.disabled = false; btn.textContent = label; return accWrong(wrong); }
+  accountDialog(`Your username is now ${name}.`);
+}
 function mailDialog(){
   openDlg(`<form method="dialog" class="acc">${dlgHead("Change your email", "Now: " + esc(myEmail()))}
   <div class="db"><div class="af"><label for="m-new">New email</label><div class="box"><input id="m-new" type="email" autocomplete="email" maxlength="254"></div></div>
@@ -2208,7 +2229,7 @@ dlg.addEventListener("input", ev => { if (ev.target.id === "g-name") $("saveGone
 /* Enter saves. Without this it would press the first button in the window, which closes it. */
 dlg.addEventListener("keydown", ev => {
   if (ev.key !== "Enter" || !ev.target.matches(".acc input")) return;
-  ev.preventDefault(); const btn = dlg.querySelector("#saveMail,#saveNewPass,#saveGone"); if (!btn.disabled) btn.click();
+  ev.preventDefault(); const btn = dlg.querySelector("#saveName,#saveJoin,#saveMail,#saveNewPass,#saveGone"); if (!btn.disabled) btn.click();
 });
 /* The material of the whole site, saved with the account. Picking one shows it straight away, like light and dark below. */
 function matHTML(){
@@ -2761,21 +2782,21 @@ dlg.addEventListener("keydown", ev => {
 async function joinDialog(){
   if (!S.uid || S.me) return;
   const name = (S.session && S.session.user.user_metadata && S.session.user.user_metadata.username) || "";
-  openDlg(`<form method="dialog">${dlgHead("Start your log", "Pick the name your log goes by. Your library, reviews, goals and profile live under it.")}
+  openDlg(`<form method="dialog" class="acc">${dlgHead("Start your log", "Pick the name your log goes by. Your library, reviews, goals and profile live under it.")}
   <div class="db">
-   <label class="f">Username<input id="j-name" maxlength="40" value="${esc(name)}" autocomplete="username"></label>
-   ${name ? `<p class="empty-note" style="margin:0">“${esc(name)}” was already taken when you signed up. Try another, or add an initial.</p>` : ""}
+   <div class="af"><label for="j-name">Username</label>${nameBox("j-name", name)}<span class="hint">Letters, numbers and underscores.</span></div>
+   ${name ? `<p class="empty-note" style="margin:0">Someone else has “${esc(name)}” now. Try another, or add an initial.</p>` : ""}
    ${S.guest ? `<p class="empty-note" style="margin:0">Guest logs are private, so only you can see this one.</p>` : ""}
-  </div>
+   <p class="auth-msg bad" id="accMsg" role="alert" hidden></p></div>
   <div class="df"><button class="btn ghost" value="cancel">Later</button><button type="button" class="btn" id="saveJoin">Start my log</button></div></form>`);
+  $("j-name").select();
 }
 async function saveJoin(btn){
-  const name = v("j-name").replace(/\s+/g, " ").trim();
-  if (!name) return toast("Give your log a name.");
-  btn.disabled = true; btn.textContent = "Starting…";
-  const pub = !S.guest && !(S.session && S.session.user.user_metadata && S.session.user.user_metadata.is_public === false);
-  const {error} = await SB.from("profiles").insert({user_id: S.uid, username: name, is_public: pub});
-  if (error) { btn.disabled = false; btn.textContent = "Start my log"; return toast(error.code === "23505" ? `“${name}” is taken. Try another name, or add an initial.` : errText(error)); }
+  const name = nameIn("j-name"), pub = !S.guest && !(S.session && S.session.user.user_metadata && S.session.user.user_metadata.is_public === false);
+  accWrong(""); btn.disabled = true; btn.textContent = "Starting…";
+  let wrong = await nameWrong(name);
+  if (!wrong) { const {error} = await SB.from("profiles").insert({user_id: S.uid, username: name, is_public: pub}); wrong = nameErr(error, name); }
+  if (wrong) { if (!btn.isConnected) return toast(wrong); btn.disabled = false; btn.textContent = "Start my log"; return accWrong(wrong); }
   await refresh();
   closeDlg(); toast("Your log is ready. Log your first title!"); S.view = "home"; route(); render();
 }
@@ -2992,6 +3013,8 @@ document.addEventListener("click", ev => {
     return accountDialog();
   }
   if (t.id === "accKeep") return keepDialog();
+  if (t.id === "accName") return nameDialog();
+  if (t.id === "saveName") return saveName(t);
   if (t.id === "accMail") return S.needsPass ? toast("Set a password first.") : mailDialog();
   if (t.id === "accPass") return S.needsPass ? passDialog() : newPassDialog();
   if (t.id === "accGone") return goneDialog();
@@ -3056,6 +3079,19 @@ const AUTH_SIDE = `<aside class="auth-side">
 </aside>`;
 const here = () => location.origin + location.pathname;
 const passBox = (id, auto, val = "") => `<div class="box"><input id="${id}" type="password" autocomplete="${auto}" value="${esc(val)}" required minlength="8"><button type="button" class="peek" data-peek="${id}" aria-pressed="false">Show</button></div>`;
+/* A username, with a check while it's being typed: see the "input" listener below. */
+const NAME_OK = /^[A-Za-z0-9_]{1,40}$/, NAME_RULE = "Use only letters, numbers and underscores.";
+const nameBox = (id, val = "") => `<div class="box"><span class="at" aria-hidden="true">@</span><input id="${id}" data-name autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" maxlength="40" value="${esc(val)}" required><span class="ok" id="${id}-ok" aria-live="polite"></span></div>`;
+const nameSays = (id, kind, txt) => { const ok = $(id + "-ok"); ok.className = "ok " + kind; ok.textContent = txt; };
+const nameIn = id => $(id).value.trim().replace(/^@/, "");
+const takenTxt = name => `“${name}” is taken. Try another one.`;
+/* What's wrong with a username, if anything. When the check itself fails, the database still has the last word. */
+async function nameWrong(name){
+  if (!name) return "Type a username.";
+  if (!NAME_OK.test(name)) return NAME_RULE;
+  const {data: taken} = await SB.rpc("name_in_use", {name});
+  return taken ? takenTxt(name) : "";
+}
 const authMsg = (txt, kind = "bad") => txt ? `<p class="auth-msg ${kind}" role="${kind === "bad" ? "alert" : "status"}">${esc(txt)}</p>` : "";
 const A = {view: "login", email: "", who: "", msg: "", kind: "bad", user: "", agreed: false};
 const TERMS = "2026-12-24";   // the date on terms.html and privacy.html, saved with the account of whoever accepts them
@@ -3109,7 +3145,7 @@ function showAuth(view, msg = "", kind = "bad"){
    <p class="lede">One log for the games, movies, TV shows, books, manga and anime you play, watch and read.</p>
    <form class="auth-fields" id="fSignup" novalidate>
     <div class="af"><label for="su-user">Username</label>
-     <div class="box"><span class="at" aria-hidden="true">@</span><input id="su-user" autocomplete="username" maxlength="40" value="${esc(A.user)}" required><span class="ok" id="su-ok" aria-live="polite"></span></div>
+     ${nameBox("su-user", A.user)}
      <span class="hint">Your public name. Letters, numbers and underscores.</span></div>
     <div class="af"><label for="su-email">Email</label><div class="box"><input id="su-email" type="email" autocomplete="email" placeholder="you@example.com" value="${esc(A.email)}" required></div></div>
     <div class="af"><label for="su-pass">Password</label>${passBox("su-pass", "new-password")}<span class="hint">At least 8 characters.</span></div>
@@ -3197,13 +3233,16 @@ const busy = (f, on, txt) => { const b = f.querySelector(".go"); if (!b) return;
 
 let uT = 0;
 document.addEventListener("input", ev => {
-  if (ev.target.id !== "su-user") return;
-  const name = ev.target.value.trim(), ok = $("su-ok"); A.user = name; clearTimeout(uT);
-  if (!name) { ok.textContent = ""; return; }
-  if (!/^[A-Za-z0-9_]{1,40}$/.test(name)) { ok.className = "ok no"; ok.textContent = "Letters, numbers, _"; return; }
+  const i = ev.target; if (!i.matches("[data-name]")) return;
+  const name = nameIn(i.id), show = (kind, txt) => nameSays(i.id, kind, txt), old = i.form.querySelector(".auth-msg.bad");
+  if (old) old.hidden = true;   // it was about what they typed before
+  if (i.id === "su-user") A.user = name;
+  clearTimeout(uT); show("", "");
+  if (!name || name === S.me) return;
+  if (!NAME_OK.test(name)) return show("no", "Letters, numbers, _");
   uT = setTimeout(async () => {
-    const {data: taken} = await SB.rpc("name_in_use", {name});
-    if ($("su-user") && $("su-user").value.trim() === name) { ok.className = "ok " + (taken ? "no" : "yes"); ok.textContent = taken ? "Taken" : "Available"; }
+    const {data: taken, error} = await SB.rpc("name_in_use", {name});
+    if (!error && i.isConnected && nameIn(i.id) === name) show(taken ? "no" : "yes", taken ? "Taken" : "Available");
   }, 300);
 });
 document.addEventListener("click", async ev => {
@@ -3235,18 +3274,21 @@ document.addEventListener("submit", async ev => {
     return;
   }
   if (f.id === "fSignup") {
-    const user = $("su-user").value.trim(), email = $("su-email").value.trim(), pass = $("su-pass").value;
+    const user = nameIn("su-user"), email = $("su-email").value.trim(), pass = $("su-pass").value;
     const pub = (f.querySelector("input[name=vis]:checked") || {}).value !== "private";
     A.user = user; A.email = email; A.who = "";
-    if (!/^[A-Za-z0-9_]{1,40}$/.test(user)) return showAuth("signup", "Pick a username with letters, numbers or underscores.");
-    if (!/^\S+@\S+\.\S+$/.test(email)) return showAuth("signup", "That email doesn’t look right.");
-    if (pass.length < 8) return showAuth("signup", "Pick a longer password: at least 8 characters.");
-    if (!A.agreed) return showAuth("signup", NOT_AGREED);
+    const again = txt => { showAuth("signup", txt); $("su-pass").value = pass; if (!pub) $("fSignup").querySelector("[value=private]").checked = true; };   // keeps what they filled in
+    if (!NAME_OK.test(user)) return again(user ? NAME_RULE : "Pick a username.");
+    if (!/^\S+@\S+\.\S+$/.test(email)) return again("That email doesn’t look right.");
+    if (pass.length < 8) return again("Pick a longer password: at least 8 characters.");
+    if (!A.agreed) return again(NOT_AGREED);
     busy(f, true, "Creating…");
+    const taken = await nameWrong(user);
+    if (taken) { again(taken); if (taken === takenTxt(user)) nameSays("su-user", "no", "Taken"); return $("su-user").select(); }
     const {data, error} = await SB.auth.signUp({email, password: pass, options: {data: {username: user, is_public: pub, terms: TERMS}, emailRedirectTo: here()}});
-    if (error) return showAuth("signup", authErr(error) + (noMail(error) ? " You can try it as a guest in the meantime." : ""));
+    if (error) return again(authErr(error) + (noMail(error) ? " You can try it as a guest in the meantime." : ""));
     if (data.session) return;          // email confirmation is off: onAuthStateChange opens the notebook
-    if (data.user && Array.isArray(data.user.identities) && !data.user.identities.length) return showAuth("signup", "There’s already an account with that email. Log in instead.");
+    if (data.user && Array.isArray(data.user.identities) && !data.user.identities.length) return again("There’s already an account with that email. Log in instead.");
     return showAuth("check");
   }
   if (f.id === "fKeep") {
