@@ -2713,7 +2713,8 @@ function keepDialog(){
 /* A guest signs up by adding an email to the log they have. A new account would leave that log behind. Gives back what went wrong, if anything. */
 async function keepWith(email){
   const {error} = await SB.auth.updateUser({email, data: {needs_password: true}}, {emailRedirectTo: here()});
-  return !error ? "" : /already|exists|registered/i.test(error.message || "") ? "That email already has a Log Notes account. A guest log can’t be added to it." : authErr(error);
+  return !error ? "" : /already|exists|registered/i.test(error.message || "") ? "That email already has a Log Notes account. A guest log can’t be added to it."
+    : /not authorized/i.test(error.message || "") ? "Log Notes can’t send email to that address yet. Your guest log is still here, so keep using it as a guest for now." : authErr(error);
 }
 async function saveKeep(btn){
   const email = v("k-email").trim();
@@ -2962,7 +2963,7 @@ const AUTH_SIDE = `<aside class="auth-side">
 const here = () => location.origin + location.pathname;
 const passBox = (id, auto, val = "") => `<div class="box"><input id="${id}" type="password" autocomplete="${auto}" value="${esc(val)}" required minlength="8"><button type="button" class="peek" data-peek="${id}" aria-pressed="false">Show</button></div>`;
 const authMsg = (txt, kind = "bad") => txt ? `<p class="auth-msg ${kind}" role="${kind === "bad" ? "alert" : "status"}">${esc(txt)}</p>` : "";
-const A = {view: "login", email: "", msg: "", kind: "bad", user: ""};
+const A = {view: "login", email: "", who: "", msg: "", kind: "bad", user: ""};
 
 function showAuth(view, msg = "", kind = "bad"){
   A.view = view; A.msg = msg; A.kind = kind;
@@ -3007,7 +3008,7 @@ function showAuth(view, msg = "", kind = "bad"){
    <p class="auth-kick">${esc(new Date().toLocaleDateString(undefined, {month:"short", day:"numeric", year:"numeric"}))}</p><h1>${guest ? "Log in" : "Welcome back"}</h1>
    <p class="lede">${guest ? "For people who already have an account." : "Pick up where you left off."}</p>
    <form class="auth-fields" id="fLogin" novalidate>
-    <div class="af"><label for="li-email">Email</label><div class="box"><input id="li-email" type="email" autocomplete="email" placeholder="you@example.com" value="${esc(A.email)}" required></div></div>
+    <div class="af"><label for="li-who">Username or email</label><div class="box"><input id="li-who" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" value="${esc(A.who || A.email)}" required></div></div>
     <div class="af"><div style="display:flex;justify-content:space-between;align-items:baseline;gap:12px"><label for="li-pass">Password</label><button type="button" class="auth-link" style="font-size:14px" data-auth="forgot">Forgot password?</button></div>${passBox("li-pass", "current-password")}</div>
     ${guest && (S.entries.length || S.goals.length) ? `<p class="guestnote"><b>Your guest log won’t come with you.</b> Once you log in to your account, you can’t get back into it.</p>` : ""}
     ${authMsg(A.msg, A.kind)}
@@ -3052,12 +3053,24 @@ function hideAuth(){ $("auth").hidden = true; $("app").hidden = false; LNLook.we
 function authErr(e){
   const m = String((e && e.message) || "");
   if (/invalid login credentials/i.test(m)) return "That email and password don’t match.";
+  if (/not authorized/i.test(m)) return "Log Notes can’t send email to that address yet. For now, you can try it as a guest.";   // until the project has its own email sender
   if (/email not confirmed/i.test(m)) return "Confirm your email first. We sent you a link when you signed up.";
   if (/already registered|already exists/i.test(m)) return "There’s already an account with that email. Log in instead.";
   if (/password/i.test(m) && /least|short|weak/i.test(m)) return "Pick a longer password: at least 8 characters.";
   if (/rate limit|too many|only request this/i.test(m)) return "Too many tries. Wait a minute, then try again.";
   if (/Failed to fetch|NetworkError|Load failed/i.test(m)) return "Couldn’t reach Log Notes. Check your connection.";
   return m || "Something went wrong. Please try again.";
+}
+/* Logs in with a username. The login function finds the email that belongs to it and never sends it back. Gives back what went wrong, if anything. */
+async function loginByName(username, password){
+  const {data, error} = await SB.functions.invoke("login", {body: {username, password}});
+  if (error) return error.name === "FunctionsFetchError" ? "Couldn’t reach Log Notes. Check your connection." : "Something went wrong. Try your email instead.";
+  if (data.error) return data.error === "match" ? "That username and password don’t match."
+    : data.error === "confirm" ? authErr({message: "Email not confirmed"})
+    : data.error === "wait" ? "Too many tries. Wait an hour, or log in with your email."
+    : "Something went wrong. Try your email instead.";
+  const {error: late} = await SB.auth.setSession(data);
+  return late ? authErr(late) : "";
 }
 const busy = (f, on, txt) => { const b = f.querySelector(".go"); if (!b) return; if (on) { b.dataset.t = b.textContent; b.textContent = txt; } else b.textContent = b.dataset.t || b.textContent; b.disabled = on; };
 
@@ -3101,7 +3114,7 @@ document.addEventListener("submit", async ev => {
   if (f.id === "fSignup") {
     const user = $("su-user").value.trim(), email = $("su-email").value.trim(), pass = $("su-pass").value;
     const pub = (f.querySelector("input[name=vis]:checked") || {}).value !== "private";
-    A.user = user; A.email = email;
+    A.user = user; A.email = email; A.who = "";
     if (!/^[A-Za-z0-9_]{1,40}$/.test(user)) return showAuth("signup", "Pick a username with letters, numbers or underscores.");
     if (!/^\S+@\S+\.\S+$/.test(email)) return showAuth("signup", "That email doesn’t look right.");
     if (pass.length < 8) return showAuth("signup", "Pick a longer password: at least 8 characters.");
@@ -3113,26 +3126,27 @@ document.addEventListener("submit", async ev => {
     return showAuth("check");
   }
   if (f.id === "fKeep") {
-    const email = $("ke-email").value.trim(); A.email = email;
+    const email = $("ke-email").value.trim(); A.email = email; A.who = "";
     if (!/^\S+@\S+\.\S+$/.test(email)) return showAuth("signup", "That email doesn’t look right.");
     busy(f, true, "Sending…");
     const wrong = await keepWith(email);
     return wrong ? showAuth("signup", wrong) : showAuth("check");
   }
   if (f.id === "fLogin") {
-    const email = $("li-email").value.trim(), pass = $("li-pass").value; A.email = email;
-    if (!email || !pass) return showAuth("login", "Type your email and password.");
+    const who = $("li-who").value.trim().replace(/^@/, ""), pass = $("li-pass").value, isEmail = who.includes("@");
+    A.who = who; if (isEmail) A.email = who;
+    if (!who || !pass) return showAuth("login", "Type your username or email, and your password.");
     busy(f, true, "Logging in…");
-    const {error} = await SB.auth.signInWithPassword({email, password: pass});
-    if (error) return showAuth("login", authErr(error));
+    const wrong = isEmail ? await SB.auth.signInWithPassword({email: who, password: pass}).then(({error}) => error ? authErr(error) : "") : await loginByName(who, pass);
+    if (wrong) return showAuth("login", wrong);
     return;
   }
   if (f.id === "fForgot") {
-    const email = $("fp-email").value.trim(); A.email = email;
+    const email = $("fp-email").value.trim(); A.email = email; A.who = "";
     if (!/^\S+@\S+\.\S+$/.test(email)) return showAuth("forgot", "That email doesn’t look right.");
     busy(f, true, "Sending…");
     const {error} = await SB.auth.resetPasswordForEmail(email, {redirectTo: here()});
-    return error ? showAuth("forgot", authErr(error)) : showAuth("forgot", "If that email has an account, a reset link is on its way.", "good");
+    return error ? showAuth("forgot", /not authorized/i.test(error.message || "") ? "Log Notes can’t send email to that address yet, so there’s no reset link." : authErr(error)) : showAuth("forgot", "If that email has an account, a reset link is on its way.", "good");
   }
   if (f.id === "fReset") {
     const pass = $("rp-pass").value;
