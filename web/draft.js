@@ -10,7 +10,7 @@ window.LNDraft = (() => {
   /* Windows that keep their text by themselves close without a question. */
   const QUIET = ["note"];
   /* Picks that aren't worth a question on their own: looking up a title in Log It, or choosing which kind of goal or title it's about. */
-  const LIGHT = {add: ["#a-title", "seg:media", "seg:status"], review: ["#r-entry"], wrong: ["=n-wrong"], goal: ["=g-kind"], note: ["seg:nkind"]};
+  const LIGHT = {add: ["#a-title", "seg:media", "seg:status"], review: ["#r-entry"], wrong: ["=n-wrong"], goal: ["=g-kind"], note: ["seg:nkind"], where: ["place"]};
 
   /* ----- the copy in this browser: {u: whose, d: {key: {t: when, f: [[field, value]], typed, fin, pick}}} ----- */
   function read(){
