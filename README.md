@@ -10,6 +10,7 @@ Log Notes is a notebook-style tracker for the games, movies, books, manga and an
 | `web/` | The website: one page (`index.html`) plus the Supabase library and its settings (`config.js`). No build step. |
 | `supabase/functions/refresh-catalog/` | The daily job that stocks the shared catalog with movies and TV shows (TMDB) and games (IGDB), and checks shows for new episodes. |
 | `supabase/functions/lookup/` | Finds titles on TMDB, IGDB, AniList or Open Library while someone types in the Log It window (`suggest.ts`). Imports use it too, to match many titles at once (`batch.ts`). |
+| `supabase/functions/login/` | Logs someone in with their username: it finds the account's email, checks the password, and never sends the email back. Deployed with `verify_jwt` off, because people aren't logged in yet when they use it. |
 
 ## The website
 
