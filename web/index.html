@@ -504,6 +504,7 @@ h1,h2,h3{margin:0;color:var(--ink)}
 .boxes{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:6px}
 .boxes span{aspect-ratio:1;border-radius:3px;border:1.5px solid var(--line);position:relative}
 .boxes span.on{background:var(--primary);border-color:var(--primary)}
+.boxes span.re{background:repeating-linear-gradient(45deg,var(--primary) 0 3px,var(--paper) 3px 6px)}
 .boxes span.pace::before{content:"";position:absolute;left:-5px;top:-7px;bottom:-7px;width:2px;background:var(--ink)}
 /* the goals that clear the backlog: small squares and one line */
 .gcount{font-size:22px;font-weight:700;line-height:1.2;white-space:nowrap}
@@ -571,6 +572,8 @@ h1,h2,h3{margin:0;color:var(--ink)}
 .notes{margin-top:34px}
 .notes h2{font-size:18px;font-weight:600}
 /* spoilers: the mark in a window, the tag on a title page, and the cover on the public page */
+.chk{display:flex;gap:12px;align-items:center;min-height:44px;font-size:15px;cursor:pointer}
+.chk input{flex:none;width:22px;height:22px;margin:0;accent-color:var(--action)}
 .spoils{display:grid;gap:10px}
 .spoil{display:grid;grid-template-columns:22px minmax(0,1fr);gap:12px;align-items:start;padding:12px 14px;border-radius:10px;background:var(--atint);cursor:pointer}
 .spoil input{width:22px;height:22px;margin:1px 0 0;accent-color:var(--action)}
@@ -582,6 +585,14 @@ h1,h2,h3{margin:0;color:var(--ink)}
 .hid i{height:17px;border-radius:2px;background:var(--ink)}
 .hid i:nth-child(odd):not(:last-child){width:96%}.hid i:last-child{width:58%}
 .hidrow{display:flex;flex-wrap:wrap;align-items:center;gap:0 16px;margin-top:6px}.hidrow .lnk{min-height:44px}
+.runs ul{list-style:none;margin:6px 0 0;padding:0}
+.runs li{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:2px 14px;padding:9px 0;border-top:1px solid var(--line);align-items:center}
+.runs li:first-child{border-top:0}
+.runs b{font-weight:600}
+.runs small{display:block;font-size:14px;color:var(--muted)}
+.runs .lnk{min-height:44px;grid-column:3}
+.runs .stamp:not(:has(+.lnk)){grid-column:2/4;justify-self:end}
+.runs p{grid-column:1/-1;margin:0 0 4px;font:16px/1.5 var(--type);overflow-wrap:anywhere;white-space:pre-wrap}
 .ruled{font:18px/36px var(--type);color:var(--ink);background-image:repeating-linear-gradient(to bottom,transparent 0,transparent 35px,var(--line) 35px,var(--line) 36px);margin-top:4px;min-height:72px;white-space:pre-wrap;padding:0 4px}
 .dside{display:flex;flex-direction:column;gap:16px}
 .dside .btn.del{border:0;background:none}
@@ -704,10 +715,6 @@ details summary{cursor:pointer}
 .halfrow{display:flex;align-items:center;gap:12px;margin-top:10px;flex-wrap:wrap}
 .halfrow button:disabled{opacity:.5;cursor:default}
 .halfrow output{font:700 16px var(--type);color:var(--accent)}
-.hist{width:100%;border-collapse:collapse;font-family:var(--type)}
-.hist td,.hist th{border-bottom:1px solid var(--line);padding:10px 8px;text-align:left;vertical-align:top}
-.hist th{font:500 13px var(--sans);color:var(--muted)}
-.hist .num{font-weight:700;color:var(--accent);white-space:nowrap}
 .suggest{background:var(--white);border:1.5px solid var(--accent);border-radius:12px;padding:14px 16px}
 .suggest b{font-size:20px}
 .justfin .db>:not(#dfWrap,.kept){display:none}
@@ -991,6 +998,6 @@ dialog:has(.qlist)>form{display:flex;flex-direction:column;min-height:0}
 <script src="front.js?v=1"></script>
 <script src="draft.js?v=2"></script>
 <script src="tour.js?v=1"></script>
-<script src="app.js?v=37"></script>
+<script src="app.js?v=38"></script>
 </body>
 </html>
