@@ -45,7 +45,7 @@ window.LNDraft = (() => {
     return [...win.touched].filter(k => now.has(k) && String(now.get(k)) !== String(win.base.get(k) ?? "")).map(k => [k, now.get(k)]);
   }
   const heavy = list => list.filter(([k]) => !(LIGHT[win.kind] || []).includes(k));
-  const isText = ([k, val]) => { const el = k[0] === "#" && win.form.querySelector(k); return !!el && !!String(val).trim() && (el.tagName === "TEXTAREA" || el.tagName === "INPUT" && !["date", "checkbox"].includes(el.type)); };
+  const isText = ([k, val]) => { const el = k[0] === "#" && win.form.querySelector(k); return !!el && !el.hidden && !!String(val).trim() && (el.tagName === "TEXTAREA" || el.tagName === "INPUT" && !["date", "checkbox"].includes(el.type)); };
 
   function store(held){
     if (!win || win.held) return;

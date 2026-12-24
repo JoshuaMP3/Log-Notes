@@ -377,6 +377,8 @@ h1,h2,h3{margin:0;color:var(--ink)}
  <section id="v-profile" hidden></section>
  <section id="v-recap" hidden></section>
  <section id="v-history" hidden></section>
+ <section id="v-lists" hidden></section>
+ <section id="v-list" hidden></section>
 </main>
 <p class="foot"><span class="foot-links"><button class="lnk" id="footNote">Leave a note</button><a href="help.html">Help</a><a href="privacy.html">Privacy</a><a href="terms.html">Terms</a></span>
  Movie and TV details and posters from <a href="https://www.themoviedb.org" target="_blank" rel="noopener">TMDB</a>. This product uses the TMDB API but is not endorsed or certified by TMDB. Game data from IGDB, anime and manga from AniList, books from Open Library.</p>
@@ -389,6 +391,35 @@ h1,h2,h3{margin:0;color:var(--ink)}
 .ctl{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
 .ctl input,.ctl select{min-height:42px;padding:0 12px;border-radius:10px;border:1px solid var(--line);background:var(--white);color:var(--ink);font:500 15px var(--sans)}
 .ctl input{width:260px}
+/* the library's two halves, Titles and Lists */
+.libtabs{flex:1 0 100%;order:1;display:flex;gap:26px;border-bottom:1px solid var(--line)}
+.libtabs button{border:0;background:none;padding:0;min-height:48px;font:500 18px var(--sans);color:var(--muted)}
+.headrow:has(.libtabs)>.ctl{order:2;flex:1 0 100%}
+.libtabs button:hover{color:var(--ink)}
+.libtabs button[aria-pressed=true]{color:var(--ink);font-weight:700;box-shadow:inset 0 -3px 0 var(--ink)}
+.lcards{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:36px 32px;margin-top:28px;align-items:start}
+.lcard{display:block;border:0;background:none;padding:0;font:inherit;color:var(--ink);text-align:left;text-decoration:none}
+.lcard>b{display:block;margin-top:14px;font-size:20px;line-height:1.25;overflow-wrap:anywhere}.lcard:hover>b{text-decoration:underline}
+.lcard>span:last-child,.lsay{color:var(--muted)}.lsay{margin:4px 0 0}
+.fan{display:flex;height:168px}
+.fan .pp{flex:none;width:112px;height:168px;margin-right:-60px;border:2px solid var(--paper);border-radius:8px;box-shadow:2px 0 8px rgba(9,23,38,.18)}
+.fan .pp .ph{padding:18px 8px 8px;font-size:13px}
+.fan .blank{width:112px;border:2px dashed #AEB8C6;border-radius:8px}
+.shared .lcards{margin-top:0}.shared h2+:is(.schips,.sshelf){margin-top:0}.lcards+h2{margin-top:52px}
+#v-lists .none{padding-top:26px}
+.lno{position:absolute;left:0;bottom:0;z-index:1;background:var(--paper);color:var(--ink);font:700 18px/1 var(--type);padding:9px 12px 5px 8px;border-radius:0 8px 0 0}
+#v-list .shelf{margin-top:28px}#v-list .acts{display:flex;gap:10px}
+.lrows{list-style:none;margin:0;padding:0}
+.lrows li{display:grid;grid-template-columns:26px 40px minmax(0,1fr) auto;gap:12px;align-items:center;padding:8px 0;border-top:1px solid var(--line)}.lrows li:first-child{border-top:0}
+.lrows .no{font:700 18px var(--type);color:var(--accent)}
+.lrows .th{height:60px;border-radius:4px;overflow:hidden;background:var(--tab)}.lrows .th img{width:100%;height:100%;object-fit:cover;display:block}
+.lrows b{font-weight:600;line-height:1.25;overflow-wrap:anywhere}
+.mv{display:flex;gap:2px}.mv button{width:44px;height:44px;border:0;border-radius:8px;background:none;display:grid;place-items:center;color:var(--ink);font-size:22px}
+.mv button:hover{background:var(--desk)}.mv button:disabled{opacity:.28;background:none}
+.ladd input{min-height:48px;width:100%;padding:0 14px;border-radius:10px;border:1px solid var(--line);background:var(--white);font:500 16px var(--sans)}
+.ladd .btn{flex:none;min-width:84px}
+.onlists label{display:flex;gap:12px;align-items:flex-start;cursor:pointer}.onlists input{flex:none;width:22px;height:22px;margin:2px 0 0;accent-color:var(--action)}
+.onlists b{display:block;font-weight:600;line-height:1.35;overflow-wrap:anywhere}.onlists span span{font-size:15px;color:var(--muted)}.onlists .lnk{justify-self:start}
 .seg2{display:flex;background:var(--desk);border-radius:10px;padding:3px}
 .seg2 button{border:0;border-radius:8px;min-height:36px;padding:0 14px;background:none;color:var(--muted);font:500 14px var(--sans)}
 .seg2 button[aria-pressed=true]{background:var(--white);color:var(--ink);font-weight:600}
@@ -521,6 +552,7 @@ h1,h2,h3{margin:0;color:var(--ink)}
 .ruler .fill{position:absolute;left:0;top:10px;height:20px;border-radius:4px 10px 4px 10px;transform:skewX(-8deg)}
 .ruler .marks{position:absolute;left:0;right:0;bottom:0;height:8px;background-image:repeating-linear-gradient(to right,var(--muted) 0,var(--muted) 1px,transparent 1px,transparent 10%)}
 .facts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:20px 24px;margin:34px 0 0}
+.facts .wide{grid-column:1/-1}.facts .lnk{display:inline;min-height:0;padding:10px 0;margin:-10px 0;font-size:inherit;color:inherit;text-align:left;text-decoration:underline;text-decoration-color:var(--accent);text-decoration-thickness:2px;text-underline-offset:4px}
 .facts dt{font-size:14px;color:var(--muted)}
 .facts dd{margin:2px 0 0;font-size:17px;font-weight:600}
 .notes{margin-top:34px}
@@ -684,7 +716,7 @@ dialog[open]:has(.finder){display:flex;flex-direction:column}.finder{display:fle
 .res h4{margin:14px 0 4px;font-size:14px;font-weight:600;color:var(--muted)}
 .res .hint{margin:0;padding:18px 0 8px;color:var(--muted);line-height:1.5;overflow-wrap:anywhere}
 .fr{display:grid;grid-template-columns:44px minmax(0,1fr) auto;gap:14px;align-items:center;width:100%;padding:9px 0;border:0;border-top:1px solid var(--line);background:none;color:var(--ink);font:inherit;text-align:left}
-h4+.fr{border-top:0}.fr:hover b{text-decoration:underline}
+h4+.fr{border-top:0}.fr.wide{grid-template-columns:minmax(0,1fr)}.fr:hover b{text-decoration:underline}
 .fr .th{display:block;aspect-ratio:2/3;border-radius:4px;overflow:hidden;background:var(--tab)}.fr .th img{width:100%;height:100%;object-fit:cover;display:block}
 .fr b{display:block;font-weight:600;line-height:1.3;overflow-wrap:anywhere}.fr small{display:block;font-size:14px;line-height:1.4;color:var(--muted)}
 .fr .typ{font:15px/1.45 var(--type);color:var(--ink);overflow-wrap:anywhere}.fr mark{background:#F6E1B0;color:#091726;border-radius:2px;padding:0 1px}
@@ -925,7 +957,7 @@ dialog:has(.qlist)>form{display:flex;flex-direction:column;min-height:0}
 </style>
 <link rel="stylesheet" href="recap.css?v=1">
 <link rel="stylesheet" href="tour.css?v=1">
-<link rel="stylesheet" href="phone.css?v=19">
+<link rel="stylesheet" href="phone.css?v=20">
 <link rel="stylesheet" href="looks.css?v=4">
 <div class="note-ov" id="post" hidden>
  <div class="note-wrap">
@@ -941,11 +973,11 @@ dialog:has(.qlist)>form{display:flex;flex-direction:column;min-height:0}
 <script src="config.js"></script>
 <script src="motion.js?v=2"></script>
 <script src="recap.js?v=2"></script>
-<script src="download.js?v=3"></script>
-<script src="import.js?v=3"></script>
+<script src="download.js?v=4"></script>
+<script src="import.js?v=4"></script>
 <script src="front.js?v=1"></script>
-<script src="draft.js?v=1"></script>
+<script src="draft.js?v=2"></script>
 <script src="tour.js?v=1"></script>
-<script src="app.js?v=34"></script>
+<script src="app.js?v=35"></script>
 </body>
 </html>

@@ -18,7 +18,7 @@ const NUMERIC = ["Total","Hours (Main)","Hours (100%)","Series Order","Progress"
 
 const S = { mcp:null, assets:null, sample:null, hdr:{}, titles:new Map(), entries:[], replays:[], set:null,
   me:"", viewing:"", media:"All", view:"home", filter:"All", narrow:{}, mode:"grid", q:"", sort:"added",
-  art:{}, loaded:false, ctx:[], cur:null, goals:[], goalYear:String(new Date().getFullYear()),
+  art:{}, loaded:false, ctx:[], cur:null, goals:[], lists:[], list:"", goalYear:String(new Date().getFullYear()),
   db:null, user:null, uid:"", isOwner:false, canWrite:null, members:[], profiles:[], lastSync:0 };
 try { S.mode = localStorage.getItem("ln-mode") || "grid"; S.viewing = localStorage.getItem("ln-viewing") || ""; S.media = localStorage.getItem("ln-media") || "All"; } catch {}
 
@@ -120,7 +120,7 @@ function buildSet(kv){
     formats: kv.formats || {}, labels, tagFor: Object.fromEntries(tags.map(t => [t.tag, t.for && t.for.length ? t.for : ["All"]])) };
 }
 
-const DB = {tit: new Map(), ent: [], rep: [], goa: [], prof: null};
+const DB = {tit: new Map(), ent: [], rep: [], goa: [], lis: [], prof: null};
 function rebuild(){
   const ex = LNTour.examples();   // the tour of an empty log shows titles that aren't really there
   S.titles = ex ? new Map([...DB.tit, ...ex.titles.map(t => [t["Title ID"], t])]) : DB.tit;
@@ -133,6 +133,7 @@ function rebuild(){
   if (S.set) S.set.members = S.members.map(m => m["Member"]);
   S.goals = DB.goa.map(g => ({...g, "Member": S.me}));
   S.goals.forEach(g => { g["Pace"] = paceOf(g); });
+  S.lists = ex ? [] : DB.lis;
   cancelAnimationFrame(rq); rq = requestAnimationFrame(() => render());
 }
 const one = x => Array.isArray(x) ? x[0] : x;
@@ -150,15 +151,17 @@ async function allRows(query){
 /* Reads this person's whole log again. */
 const stepping = new Map();   // entry id -> {want, kept}: see setProgress
 async function refresh(){
+  await listSaves;   // so an older order isn't read back
   const {data: prof, error: pe} = await SB.from("profiles").select("*").eq("user_id", S.uid).maybeSingle();
   if (pe) throw pe;
   DB.prof = prof || null;
   LNLook.keep(prof && prof.page_style);
   if (!dlg.querySelector("[name=p-mat]")) LNLook.wear(LNLook.keptMaterial());   // the Settings window is showing a choice of its own
   if (prof) {
-    const [ents, gls, reps] = await Promise.all([
+    const [ents, gls, lis, reps] = await Promise.all([
       allRows(() => SB.from("entries").select("*, titles(*), entry_private(target_price)", EXACT).eq("profile_id", prof.id).order("id")),
       allRows(() => SB.from("goals").select("*", EXACT).eq("profile_id", prof.id).order("id")),
+      allRows(() => SB.from("lists").select("*", EXACT).eq("profile_id", prof.id).order("added_at").order("id")),
       allRows(() => SB.from("replays").select("*, entries!inner(profile_id)", EXACT).eq("entries.profile_id", prof.id).order("id"))]);
     DB.ent = ents.map(row => {
       const t = one(row.titles); if (t) DB.tit.set(t.id, fromRow(T_MAP, t));
@@ -166,8 +169,9 @@ async function refresh(){
       return {...fromRow(E_MAP, row), "Target Price": p && p.target_price != null ? Number(p.target_price) : null};
     });
     DB.goa = gls.map(row => fromRow(G_MAP, row));
+    DB.lis = lis;
     DB.rep = reps.map(row => fromRow(R_MAP, row));
-  } else { DB.ent = []; DB.goa = []; DB.rep = []; }
+  } else { DB.ent = []; DB.goa = []; DB.lis = []; DB.rep = []; }
   rebuild();
   stepping.forEach((q, id) => { const e = byId(id); if (e) Object.assign(e, q.want); });   // quick taps still being saved
 }
@@ -398,10 +402,10 @@ function renderHeader(){
   pb.setAttribute("aria-label", S.me ? "Your profile" : S.canWrite === false ? "About this page" : "Start your log"); pb.title = pb.getAttribute("aria-label");
   if (S.view === "profile" && S.me) pb.setAttribute("aria-current", "page"); else pb.removeAttribute("aria-current");
   $("addBtn").hidden = $("findBtn").hidden = !canEdit();
-  ["home","library","reviews","goals"].forEach(k => $("t-" + k).setAttribute("aria-selected", S.view === k || (k === "goals" && S.view === "recap") || (k === "home" && S.view === "history")));
+  ["home","library","reviews","goals"].forEach(k => $("t-" + k).setAttribute("aria-selected", S.view === k || (k === "goals" && S.view === "recap") || (k === "home" && S.view === "history") || (k === "library" && ["lists", "list"].includes(S.view))));
   VIEWS.forEach(k => { $("v-" + k).hidden = S.view !== k; });
   $("main").classList.toggle("first", S.view === "home" || S.view === "history");
-  $("mediaBar").hidden = S.view === "goals" || S.view === "profile" || S.view === "recap" || !S.me;
+  $("mediaBar").hidden = ["goals", "profile", "recap", "lists", "list"].includes(S.view) || !S.me;
   $("mediaBar").innerHTML = mediaButtons();
 }
 const mediaButtons = (all = "Everything") => MEDIA.map(([k, l]) => `<button class="m-${MKEY[k]}" data-media="${esc(k)}" aria-pressed="${S.media === k}">${esc(k === "All" ? all : l)}</button>`).join("");
@@ -714,13 +718,13 @@ function wordsOf(e){
 /* A title fits when every word is somewhere in its name, creator, genres, series, format or tags. */
 const fitsWords = (e, q) => fold(q).split(/\s+/).every(w => wordsOf(e).all.includes(w));
 const FOUND = 5;   // of each kind
-/* Titles first: those that start with the words, then those with a word that does, then the rest. */
+/* A list fits when every word is in its name or the line about it. Titles first: those that start with the words, then those with a word that does, then the rest. */
 function findIn(q){
-  const f = fold(q).trim(), all = mineAll(); if (!f) return {titles: [], said: []};
+  const f = fold(q).trim(), all = mineAll(); if (!f) return {titles: [], said: [], lists: []};
   const rank = e => { const n = wordsOf(e).name; return n.startsWith(f) ? 0 : (" " + n).includes(" " + f) ? 1 : n.includes(f) ? 2 : 3; };
   const titles = all.filter(e => fitsWords(e, q)).map(e => [rank(e), e]).sort((a, b) => a[0] - b[0] || titleOf(a[1])["Title"].localeCompare(titleOf(b[1])["Title"])).map(x => x[1]);
   const said = all.flatMap(e => { const x = wordsOf(e).said.find(([, y]) => y.includes(f)); return x ? [{e, bit: bitOf(x[0], x[1], f)}] : []; });
-  return {titles, said};
+  return {titles, said, lists: S.lists.filter(l => f.split(/\s+/).every(w => fold(l.name + " " + (l.about || "")).includes(w)))};
 }
 /* The words around a match, with the match itself apart: [before, match, after]. */
 function bitOf(text, folded, f){
@@ -735,17 +739,18 @@ function findDialog(){
    <div class="res" id="findRes" role="region" aria-label="Results"></div><p class="sr" id="findSay" role="status"></p></form>`);
   dlg.setAttribute("aria-labelledby", "findH"); drawFound(); $("findQ").focus();
 }
+const whatIs = e => { const m = titleOf(e)["Media Type"], n = m === "Video Game" ? "game" : NOUN[m] || "title"; return n[0].toUpperCase() + n.slice(1) + ", " + label(e["Status"], m).toLowerCase(); };
 function drawFound(){
-  const q = $("findQ").value.trim(), {titles, said} = findIn(q); S.found = titles;
+  const q = $("findQ").value.trim(), {titles, said, lists} = findIn(q), any = titles.length || said.length || lists.length; S.found = titles;
   const row = (e, sub, end = "") => { const t = titleOf(e); return `<button type="button" class="fr" data-open="${esc(e["Entry ID"])}" data-shut data-row-key="found"><span class="th" style="--m:${mcol(t["Media Type"])}">${thumbHTML(t)}</span><span><b>${esc(t["Title"])}</b>${sub}</span>${end}</button>`; };
-  const what = e => { const m = titleOf(e)["Media Type"], n = m === "Video Game" ? "game" : NOUN[m] || "title"; return n[0].toUpperCase() + n.slice(1) + ", " + label(e["Status"], m).toLowerCase(); };
-  $("findRes").innerHTML = !q ? `<p class="hint">Titles, creators and tags, plus the words in your notes and reviews.</p>`
-    : `${titles.length ? `<h4>Titles</h4>${titles.slice(0, FOUND).map(e => { const n = newestScore(e); return row(e, `<small>${esc(what(e))}</small>`, n ? stamp(n.score) : ""); }).join("")}${titles.length > FOUND ? `<button type="button" class="lnk under" id="findAll">See all ${titles.length} in your library</button>` : ""}` : ""}
+  $("findRes").innerHTML = !q ? `<p class="hint">Titles, creators and tags, plus the words in your notes, reviews and lists.</p>`
+    : `${titles.length ? `<h4>Titles</h4>${titles.slice(0, FOUND).map(e => { const n = newestScore(e); return row(e, `<small>${esc(whatIs(e))}</small>`, n ? stamp(n.score) : ""); }).join("")}${titles.length > FOUND ? `<button type="button" class="lnk under" id="findAll">See all ${titles.length} in your library</button>` : ""}` : ""}
      ${said.length ? `<h4>In your reviews and notes</h4>${said.slice(0, FOUND).map(x => row(x.e, `<small class="typ">${esc(x.bit[0])}<mark>${esc(x.bit[1])}</mark>${esc(x.bit[2])}</small>`)).join("")}` : ""}
-     ${titles.length || said.length ? "" : `<p class="hint">Nothing in your log matches “${esc(q)}”.</p>`}
+     ${lists.length ? `<h4>Lists</h4>${lists.slice(0, FOUND).map(l => `<button type="button" class="fr wide" data-list="${esc(l.id)}" data-shut><span><b>${esc(l.name)}</b><small>${listSays(l)}</small></span></button>`).join("")}` : ""}
+     ${any ? "" : `<p class="hint">Nothing in your log matches “${esc(q)}”.</p>`}
      <div class="notyet"><span>Not in your log yet?</span><button type="button" class="btn act" id="findLog">Log “${esc(q.length > 18 ? q.slice(0, 17).trim() + "…" : q)}”</button></div>`;
   $("findRes").scrollTop = 0;
-  $("findSay").textContent = !q ? "" : titles.length || said.length ? [titles.length && plural(titles.length, "title"), said.length && plural(said.length, "review or note", "reviews or notes")].filter(Boolean).join(", ") : "Nothing found";
+  $("findSay").textContent = !q ? "" : any ? [titles.length && plural(titles.length, "title"), said.length && plural(said.length, "review or note", "reviews or notes"), lists.length && plural(lists.length, "list")].filter(Boolean).join(", ") : "Nothing found";
 }
 
 /* ---------- library ---------- */
@@ -809,15 +814,48 @@ function renderLibrary(){
   else body = `<div class="scroll"><table class="ix"><thead><tr><th style="width:56px"><span hidden>Cover</span></th><th>Title</th><th>Status</th><th>Progress</th><th>Score</th><th>Length</th></tr></thead><tbody>${rows.map(e => { const t = titleOf(e), ns = newestScore(e);
     return `<tr data-row="${esc(e["Entry ID"])}" tabindex="0"><td><div class="th" data-thumb-of="${esc(t["Title ID"])}">${thumbHTML(t)}</div></td><td><div class="tt">${esc(t["Title"])}</div><div class="sub">${esc([mediaName(t["Media Type"]).replace(/s$/, ""), t["Creator"], t["Year"]].filter(Boolean).join(", "))}</div></td><td>${esc(label(e["Status"], t["Media Type"]))}${e["Status"] === "Finished" && e["Finished"] ? " " + esc(/^\d{4}$/.test(e["Finished"]) ? e["Finished"] : shortDate(e["Finished"])) : ""}</td><td>${esc(progressText(e, t))}</td><td>${ns ? stamp(ns.score) : '<span class="muted">none yet</span>'}</td><td>${esc(lengthText(t))}</td></tr>`; }).join("")}</tbody></table></div>`;
   $("v-library").innerHTML = `<div class="pad">
-   <div class="headrow"><div><h1 class="h1">Library</h1><p class="lede">${all.some(e => e.Example) ? "Example titles, only for the tour." : all.length ? `${plural(all.length, "title")}: ${mediaCount(all)}.` : "Nothing here yet."}</p></div>
+   <div class="headrow"><div><h1 class="h1">Library</h1><p class="lede">${all.some(e => e.Example) ? "Example titles, only for the tour." : all.length ? `${plural(all.length, "title")}: ${mediaCount(all)}.` : "Nothing here yet."}</p></div>${libTabs("library")}
     <div class="ctl"><label><span hidden>Search the library</span><input id="lq" type="search" placeholder="Search titles, creators, tags" value="${esc(S.q)}"></label>
      <label class="muted" style="display:flex;gap:8px;align-items:center;font-size:14px">Sort <select id="sortSel"><option value="added">Recently added</option><option value="title">Title A to Z</option><option value="score">Highest score</option><option value="progress">Most progress</option><option value="release">Release date</option></select></label>
-     <div class="seg2" role="group" aria-label="View"><button id="m-grid" aria-pressed="${S.mode === "grid"}">Covers</button><button id="m-list" aria-pressed="${S.mode === "list"}">List</button></div></div></div>
+     <div class="seg2" role="group" aria-label="View"><button id="m-grid" aria-pressed="${S.mode === "grid"}">Covers</button><button id="m-list" aria-pressed="${S.mode === "list"}">Rows</button></div></div></div>
    ${mediaRow()}<div class="ph-only ph-pick"><select id="phStatus" aria-label="Status">${[["All",[],"Any status"]].concat(groups).map(g => `<option value="${esc(g[0])}">${esc(g[0] === "All" ? "Any status" : groupLabel(g, S.media))} (${counts(g[0])})</option>`).join("")}</select>
     <select id="phSort" aria-label="Sort by"><option value="added">Recently added</option><option value="title">Title A to Z</option><option value="score">Highest score</option><option value="progress">Most progress</option><option value="release">Release date</option></select></div>
    ${chips && `<div class="filters" role="group" aria-label="Status">${chips}</div>${narrowRow(all, narrowed() && rows.length ? plural(rows.length, "title") : "")}`}${body}</div>`;
   $("sortSel").value = $("phSort").value = S.sort; $("phStatus").value = S.filter;
   const again = used && $("nr-" + used); if (again) again.focus({preventScroll: true});   // the drop-down that was just used was drawn again
+}
+
+/* ---------- lists ---------- */
+/* A list has its titles as title ids, in order. One that isn't in the log right now doesn't show, but keeps its place for when it's back. */
+const LIST_MOST = 1000;   // the database takes no more
+const listById = id => S.lists.find(l => l.id === id);
+const logByTitle = () => new Map(mineAll().map(e => [e["Title ID"], e]));
+const onList = (l, log = logByTitle()) => l.titles.map(id => log.get(id)).filter(Boolean);
+const listsWith = id => S.lists.filter(l => l.titles.includes(id));
+const listSays = l => `${plural(onList(l).length, "title")}, ${!l.is_public ? "only you" : DB.prof.is_public ? "on your public log" : "hidden while your log is private"}`;
+const libTabs = on => `<div class="libtabs" role="group" aria-label="Library view">${[["library", "Titles"], ["lists", "Lists"]].map(([k, l]) => `<button data-tab="${k}" aria-pressed="${k === on}">${l}</button>`).join("")}</div>`;
+/* The first few covers of a list, fanned out like cards. */
+const fanHTML = titles => `<span class="fan" aria-hidden="true">${titles.slice(0, 5).map(t => coverBox(t)).join("") || `<span class="blank"></span>`}</span>`;
+const placeOn = (l, i) => l.numbered ? `<span class="lno">${i + 1}</span>` : "";
+function renderLists(){
+  const all = S.lists, out = all.filter(l => l.is_public).length, add = cls => `<button class="btn act ${cls}" data-newlist>New list</button>`;
+  setCtx([]);
+  $("v-lists").innerHTML = `<div class="pad">
+   <div class="headrow"><div><h1 class="h1">Library</h1><p class="lede">${all.length ? `${plural(all.length, "list")}${out && DB.prof.is_public ? `, ${out === all.length ? out === 1 ? "on your public log" : "all on your public log" : out + " on your public log"}` : ""}.` : S.loaded ? "Nothing here yet." : "Reading your log…"}</p></div>${libTabs("lists")}
+    ${all.length ? add("") : ""}</div>
+   ${all.length ? `<div class="lcards">${all.map(l => `<button class="lcard" data-list="${esc(l.id)}">${fanHTML(onList(l).map(titleOf))}<b>${esc(l.name)}</b><span>${listSays(l)}</span></button>`).join("")}</div>${canEdit() ? add("ph-only") : ""}`
+    : S.loaded ? `<div class="none"><p>Make a list for anything: the best of the year, Friday movie nights, or what to finish before summer.</p>${add("")}</div>` : ""}</div>`;
+}
+function renderList(){
+  const l = listById(S.list), rows = l ? onList(l) : [], back = `<button class="btn plain" data-tab="lists">All lists</button>`;
+  setCtx(rows);
+  if (!l) { $("v-list").innerHTML = `<div class="pad">${back}${S.loaded ? `<h1 class="h1">This list isn’t here</h1><p class="lede">It may have been removed. If so, you can put it back from Settings for 30 days.</p>` : `<p class="empty">Reading your log…</p>`}</div>`; return; }
+  $("v-list").innerHTML = `<div class="pad">${back}
+   <div class="headrow"><div><h1 class="h1">${esc(l.name)}</h1>${l.about ? `<p class="lede">${esc(l.about)}</p>` : ""}<p class="lsay">${listSays(l)}.</p></div>
+    <div class="acts"><button class="btn" id="editList">Edit list</button><button class="btn act" id="addToList">Add titles</button></div></div>
+   ${rows.length ? `<div class="shelf">${rows.map((e, i) => { const t = titleOf(e), n = newestScore(e);
+    return `<button class="pc" data-open="${esc(e["Entry ID"])}">${ribbonCover(e, `<span class="strip" style="background:${mcol(t["Media Type"])}"></span>${placeOn(l, i)}`)}<span class="t">${esc(t["Title"])}</span>${n ? `<span class="st">${stamp(n.score)}</span>` : ""}</button>`; }).join("")}</div>`
+    : `<p class="empty">Nothing on this list yet. Add titles from your library.</p>`}</div>`;
 }
 
 /* ---------- reviews ---------- */
@@ -1081,10 +1119,10 @@ function detailHTML(e){
   const act = (kind, text) => `<button class="btn" data-${kind}="${esc(e["Entry ID"])}">${text}</button>`, done = e["Status"] === "Finished", replaying = runs.some(r => r["Status"] === "In Progress");
   const review = act("review", e["Rating"] != null || e["Review"] ? "Edit review" : "Write a review"), replay = act("replay", replaying ? "Update replay" : "Start a replay");
   const acts = seasonsOf(t).length && ["In Progress", "On Hold", "Caught Up"].includes(e["Status"]) ? [act("where", "Set episode"), review, act("edit", "Edit details")] : !done ? [act("edit", "Update progress"), review] : [...(replaying ? [replay, review] : [review, replay]), act("edit", "Edit details")];
-  const i = S.ctx.indexOf(e["Entry ID"]), n = S.ctx.length;
+  const i = S.ctx.indexOf(e["Entry ID"]), n = S.ctx.length, on = own ? listsWith(e["Title ID"]) : [];
   const by = {"Movie":"Directed by ","TV Series":"Created by ","Video Game":"","Book":"By ","Manga":"By ","Anime":""}[media] ?? "";
   return `<div class="wrap" style="padding-right:28px">
-  <div class="dtop"><div class="dback"><button class="logo" data-tab="home" aria-label="Log Notes home" title="Log Notes home">${LN(46)}</button><button class="btn plain" id="dClose">Back to ${esc(S.view === "home" ? "home" : S.view)}</button></div>
+  <div class="dtop"><div class="dback"><button class="logo" data-tab="home" aria-label="Log Notes home" title="Log Notes home">${LN(46)}</button><button class="btn plain" id="dClose">Back to ${S.view === "list" ? "the list" : esc(S.view)}</button></div>
    <div class="dright">${n > 1 && i >= 0 ? `<div class="dnav"><button class="sq" id="dPrev" ${i <= 0 ? "disabled" : ""} aria-label="Previous title"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M10 3 5 8l5 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button><span class="type">${i + 1} of ${n}</span><button class="sq" id="dNext" ${i >= n - 1 ? "disabled" : ""} aria-label="Next title"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="m6 3 5 5-5 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button></div>` : ""}${own ? `<button class="sbtn" data-find aria-label="Search your log" title="Search your log">${GLASS}</button>` : ""}</div></div>
   <div class="dsheet dstep ${S.dir < 0 ? "back" : ""}">
    <div class="ph-only ph-head">${coverBox(t, "", 191)}<div><p>${esc([t["Creator"], t["Year"]].filter(Boolean).join(", "))}</p><h1>${esc(t["Title"])}</h1>${ns ? `<span class="ph-score" aria-label="${esc(ns.score)} out of 10">${esc(ns.score)}/10</span>` : `<p>Not scored yet</p>`}</div></div>
@@ -1096,7 +1134,7 @@ function detailHTML(e){
     <h1>${esc(t["Title"])}</h1>
     <p class="deck">${["Planned","Wishlist"].includes(e["Status"]) ? esc(label(e["Status"], media)) + ". " : ""}${esc(deckFor(e, t))}</p>
     ${pct != null && e["Status"] !== "Finished" ? `<div class="ruler"><div class="top"><span>Progress</span><span>${esc(progressText(e, t))}</span></div><div class="track" aria-hidden="true"><span class="bg"></span><span class="fill" style="width:${pct}%;background:${mcol(media)}"></span><span class="marks"></span></div></div>` : ""}
-    <dl class="facts">${facts.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join("")}</dl>
+    <dl class="facts">${facts.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join("")}${on.length ? `<div class="wide"><dt>On your lists</dt><dd>${on.map(l => `<button class="lnk" data-list="${esc(l.id)}">${esc(l.name)}</button>`).join(", ")}</dd></div>` : ""}</dl>
     <div class="notes"><h2>${own ? "Your notes" : "Notes"}${spoilTag(e["Notes"] && e["Notes Spoilers"] && notesShared())}</h2>${e["Notes"] ? `<div class="ruled">${esc(e["Notes"])}</div>` : `<p class="muted" style="margin:6px 0 0">No notes yet.</p>`}</div>
     ${e["DLC & Expansions"] ? `<div class="notes"><h2>DLC and expansions</h2><div class="ruled">${esc(e["DLC & Expansions"])}</div></div>` : ""}
     ${e["Review"] ? `<div class="notes"><h2>Review${spoilTag(e["Review Spoilers"])}</h2><div class="ruled">${esc(e["Review"])}</div></div>` : ""}
@@ -1107,7 +1145,7 @@ function detailHTML(e){
       <div class="tenbar" aria-hidden="true">${Array.from({length: 10}, (_, k) => `<i class="${k < Math.round(ns.score) ? "on" : ""}"></i>`).join("")}</div>` : `<p class="muted" style="margin:8px 0 0">Not scored yet.</p>`}
      ${e["Recommended"] ? `<p style="margin:14px 0 0"><span class="badge ${e["Recommended"] === "Recommended" ? "b-good" : "b-plain"}">${e["Recommended"] === "Recommended" ? "Recommended" : "Not recommended"}</span></p>` : ""}
      ${runs.length || (ns && ns.from !== "Original") ? `<button class="lnk" data-hist="${esc(e["Entry ID"])}" style="margin-top:8px">Score history${runs.length ? ", " + plural(runs.length, "replay") : ""}</button>` : ""}</div>
-    ${own ? `<div class="upbar">${acts[0].replace('class="btn"', 'class="btn ink"')}</div>${acts.slice(1).join("")}
+    ${own ? `<div class="upbar">${acts[0].replace('class="btn"', 'class="btn ink"')}</div>${acts.slice(1).join("")}${act("pick", "Add to a list")}
      <div class="delrow"><button class="btn del" data-delentry="${esc(e["Entry ID"])}">${TRASH}Remove from library</button></div>` : `<p class="ro">You’re looking at ${esc(S.viewing)}’s library.</p>`}
     ${t["Length Source"] && media === "Video Game" && /IGDB/.test(t["Length Source"]) ? `<p class="muted" style="margin:6px 0 0;font-size:13px;line-height:1.5">Play times come from ${esc(t["Length Source"])}.</p>` : ""}
    </aside>
@@ -1115,22 +1153,22 @@ function detailHTML(e){
 }
 /* ---------- the browser's Back and Forward ----------
    Every view, title page and window gets its own step in the browser's history, so Back undoes the last move.
-   Here: v is the view, t the open title, y the recap year, i the step's number, b the step a title was opened from,
+   Here: v is the view, t the open title, y the recap year or the open list, i the step's number, b the step a title was opened from,
    d a step made for a window, and s how far down the page was. */
 let spot = {i: 0, v: "home", t: null, y: ""};
-const VIEWS = ["home","library","reviews","goals","profile","recap","history"];
-const part = () => S.view === "recap" ? S.recapYear || "" : "";
-const setPart = y => { if (S.view === "recap") S.recapYear = y; };
-const pageURL = () => "#" + (spot.t ? "t/" + spot.t : spot.v);
+const VIEWS = ["home","library","reviews","goals","profile","recap","history","lists","list"];
+const part = () => S.view === "recap" ? S.recapYear || "" : S.view === "list" ? S.list : "";
+const setPart = y => { if (S.view === "recap") S.recapYear = y; if (S.view === "list") S.list = y; };
+const pageURL = () => "#" + (spot.t ? "t/" + spot.t : spot.v === "list" ? "list/" + spot.y : spot.v);
 /* The name on the browser's tab, so open tabs, bookmarks and the browser's own history can be told apart. */
-const PAGE_NAMES = {home: "Home", library: "Library", reviews: "Reviews", goals: "Goals", profile: "Profile", recap: "Recap", history: "History",
+const PAGE_NAMES = {home: "Home", library: "Library", reviews: "Reviews", goals: "Goals", profile: "Profile", recap: "Recap", history: "History", lists: "Lists", list: "List",
   login: "Log in", signup: "Sign up", guest: "Try it as a guest", check: "Check your email", forgot: "Forgot password", reset: "New password"};
 function namePage(){
-  const e = S.cur && byId(S.cur), out = !$("auth").hidden, n = !out && e ? titleOf(e)["Title"] : PAGE_NAMES[out ? A.view : S.view];
+  const e = S.cur && byId(S.cur), out = !$("auth").hidden, l = !out && S.view === "list" && listById(S.list), n = !out && e ? titleOf(e)["Title"] : l ? l.name : PAGE_NAMES[out ? A.view : S.view];
   document.title = n ? n + ": Log Notes" : "Log Notes";
 }
 /* The view an address asks for, such as #library. #settings is the profile with its Settings window open. */
-const viewIn = h => h === "settings" ? {v: "profile", y: ""} : VIEWS.includes(h) ? {v: h, y: ""} : null;
+const viewIn = h => h === "settings" ? {v: "profile", y: ""} : h.startsWith("list/") ? {v: "list", y: h.slice(5)} : h !== "list" && VIEWS.includes(h) ? {v: h, y: ""} : null;
 const putState = (how, url) => { try { history[how](spot, "", url); } catch {} };
 const leaving = () => { try { history.replaceState({...spot, s: scrollY}, ""); } catch {} };
 /* Records where the page is now. swap: replace this step instead of adding one. */
@@ -1367,7 +1405,7 @@ const shareLink = () => here() + "?log=" + encodeURIComponent(S.me);
 function shareDialog(){
   const pub = DB.prof.is_public, link = shareLink();
   const text = S.guest ? "Guest logs are always private. To share yours, add an email to keep it first."
-    : pub ? `Anyone with this link can see your library, scores${DB.prof.notes_public ? ", reviews and notes" : " and reviews"}.` : "Only you can see your log. Make it public to get a link for friends.";
+    : pub ? `Anyone with this link can see your ${andList(["library", "scores", "reviews", ...(DB.prof.notes_public ? ["notes"] : []), ...(S.lists.some(l => l.is_public) ? ["shared lists"] : [])])}.` : "Only you can see your log. Make it public to get a link for friends.";
   openDlg(`<form method="dialog">${dlgHead("Share your log")}
   <div class="db share"><div class="share-h"><p>${text}</p><span class="stamp">${pub ? "Public" : "Private"}</span></div>
    ${pub ? `<p class="share-link" id="shareLink">${esc(link.replace(/^https?:\/\//, ""))}</p><button type="button" class="lnk under" id="whoSees">Change who can see it</button>` : ""}</div>
@@ -1397,7 +1435,7 @@ function render(){
   renderHeader(); namePage();
   if (!S.me) { VIEWS.forEach(k => { $("v-" + k).innerHTML = ""; }); $("v-" + S.view).innerHTML = welcomeHTML(); $("main").classList.remove("first"); return; }
   if (S.view !== "home") { sendoff = null; NUDGE.thanks = ""; }
-  if (S.view === "home") renderHome(); else if (S.view === "library") renderLibrary(); else if (S.view === "reviews") renderReviews(); else if (S.view === "profile") renderProfile(); else if (S.view === "recap") renderRecap(); else if (S.view === "history") renderHistory(); else renderGoals();
+  if (S.view === "home") renderHome(); else if (S.view === "library") renderLibrary(); else if (S.view === "reviews") renderReviews(); else if (S.view === "profile") renderProfile(); else if (S.view === "recap") renderRecap(); else if (S.view === "history") renderHistory(); else if (S.view === "lists") renderLists(); else if (S.view === "list") renderList(); else renderGoals();
   slideRibbons(had);
   if (S.cur) { const e = byId(S.cur); if (e) { const d = $("detail"), y = d.scrollTop; paintTint(titleOf(e)); d.innerHTML = detailHTML(e); d.querySelector(".dsheet").classList.remove("dstep"); d.scrollTop = y; } }
 }
@@ -1430,6 +1468,7 @@ function openKept(key, fin){
   if (kind === "profile") return profileDialog();
   if (kind === "wrong") return S.titles.has(id) && wrongDialog(S.titles.get(id));
   if (kind === "goal") { const g = (S.goals || []).find(x => x["Goal ID"] === id); return id === "new" ? goalDialog() : g && goalDialog(g); }
+  if (kind === "list") return id.startsWith("new") ? listDialog(null, id.slice(4)) : listById(id) && listDialog(listById(id));
   if (key === "review:any") return reviewDialog(null);
   if (e) return {edit: () => editDialog(e, fin), review: () => reviewDialog(e), replay: () => replayDialog(e), pic: () => picDialog(e)}[kind]();
 }
@@ -2137,7 +2176,7 @@ function askDelete(o){
 async function runDelete(btn){
   const o = onDelete; if (!o) return;
   btn.disabled = true; btn.textContent = "Removing…";
-  try { const copy = await removeRow(o.what, o.id); if (o.after) o.after(); onDelete = null; closeDlg(); render(); toast(o.done, () => putBack(copy, o.what, o.name), 20000); }
+  try { const copy = await removeRow(o.what, o.id); if (o.after) o.after(); onDelete = null; closeDlg(); if (o.then) o.then(); else render(); toast(o.done, () => putBack(copy, o.what, o.name), 20000); }
   catch (err) { toast(errText(err)); btn.disabled = false; btn.textContent = o.yes; }
 }
 function askDeleteEntry(e){
@@ -2157,6 +2196,11 @@ function askDeleteGoal(id, name){
   askDelete({what: "goal", id, name, title: `Remove “${name}”?`, yes: "Remove goal", done: "Goal removed.",
     body: "For 30 days, you can put it back from Settings.", keep: "The titles that counted toward it stay in your library.",
     after: () => LNDraft.forget("goal:" + id)});
+}
+function askDeleteList(l){
+  askDelete({what: "list", id: l.id, name: l.name, title: `Remove “${l.name}”?`, yes: "Remove list", done: "List removed.",
+    body: "For 30 days, you can put it back from Settings.", keep: "The titles on it stay in your library.",
+    after: () => LNDraft.forget("list:" + l.id), then: () => setView("lists")});
 }
 /* Puts back what removeRow took out. Says how it went, and gives back whether it's there again. */
 async function putBack(copy, what, name){
@@ -2180,6 +2224,7 @@ function removedRow(r){
   const left = `${plural(daysLeft(r.removed_at), "day")} left`, d = r.data, name = d.name || "";
   if (r.kind === "review") return {id: r.id, what: "review", name, head: `Your review of ${name}`, sub: left};
   if (r.kind === "goal") { const goal = goalBrief(fromRow(G_MAP, d.goals[0])).title; return {id: r.id, what: "goal", name: goal, head: `Goal: ${goal}`, sub: left}; }
+  if (r.kind === "list") return {id: r.id, what: "list", name, head: name, sub: "List. " + left};
   const e = (d.entries || [{}])[0], had = [e.rating != null && "score", e.review && "review", e.notes && "notes"].filter(Boolean);
   return {id: r.id, what: r.kind, name, head: name, sub: (had.length ? `With your ${andList(had)}. ` : "") + left};
 }
@@ -2197,7 +2242,7 @@ async function removedDialog(){
 function drawRemoved(asking){
   if (!$("rmRows")) return;   // the window was closed meanwhile
   $("rmRows").innerHTML = RM.map(r => `<div class="set-row"><p><b>${esc(r.head)}</b>${esc(r.sub)}</p><button type="button" class="btn" data-putback="${esc(r.id)}" aria-label="Put back ${esc(r.head)}">Put back</button></div>`).join("")
-    || `<p class="empty-note" style="margin:0">Nothing here. Titles, reviews and goals you remove wait here first.</p>`;
+    || `<p class="empty-note" style="margin:0">Nothing here. Titles, reviews, goals and lists you remove wait here first.</p>`;
   $("rmFoot").innerHTML = asking ? `<p class="first rm-ask" id="rmAsk">Delete these for good? This can’t be undone.</p><button type="button" class="btn stay" id="rmKeep">Keep them</button><button type="button" class="btn danger" id="rmYes" aria-describedby="rmAsk">Delete them</button>`
     : `${RM.length ? `<button type="button" class="lnk del first" id="rmAll">${TRASH}Delete all now</button>` : ""}<button class="btn" value="cancel">Done</button>`;
 }
@@ -2345,7 +2390,7 @@ const visRadio = (name, val, on, title, text = "") => `<label><input type="radio
 function visHTML(){
   const pub = DB.prof.is_public, notes = DB.prof.notes_public;
   return `<fieldset class="vis"><legend>Who can see your log?</legend><div class="vis-row stack">
-     ${visRadio("p-vis", "public", pub, "Public", "Anyone can see your library, scores and reviews. Goals and target prices stay private.")}
+     ${visRadio("p-vis", "public", pub, "Public", "Anyone can see your library, scores, reviews and any lists you share. Goals and target prices stay private.")}
      ${visRadio("p-vis", "private", !pub, "Private", "Only you can see it. Links you’ve already shared stop working.")}</div></fieldset>
    <fieldset class="vis" id="visNotes"${pub ? "" : " hidden"}><legend>Who can see your notes?</legend><div class="vis-row">
      ${visRadio("p-notes", "me", !notes, "Only you")}
@@ -2491,8 +2536,8 @@ async function deleteAccount(btn){
 dlg.addEventListener("input", ev => { if (ev.target.id === "g-name") $("saveGone").disabled = !nameTyped(); });
 /* Enter saves. Without this it would press the first button in the window, which closes it. */
 dlg.addEventListener("keydown", ev => {
-  if (ev.key !== "Enter" || !ev.target.matches(".acc input")) return;
-  ev.preventDefault(); const btn = dlg.querySelector("#saveName,#saveJoin,#saveMail,#saveNewPass,#saveGone"); if (!btn.disabled) btn.click();
+  if (ev.key !== "Enter" || !ev.target.matches(".acc input,#l-name,#l-about") || ev.isComposing) return;
+  ev.preventDefault(); const btn = dlg.querySelector("#saveName,#saveJoin,#saveMail,#saveNewPass,#saveGone,#saveList"); if (!btn.disabled) btn.click();
 });
 /* The material of the whole site, saved with the account. Picking one shows it straight away, like light and dark below. */
 function matHTML(){
@@ -2625,7 +2670,7 @@ function downloadDialog(){
   openDlg(`<form method="dialog">${dlgHead("Download your log")}
   <div class="db"><fieldset class="vis"><legend>What would you like?</legend><div class="vis-row">
     <label><input type="radio" name="d-kind" value="csv" checked><span><b>Spreadsheet</b><span>One row per title. Opens in Excel, Numbers or Google Sheets.</span></span></label>
-    <label><input type="radio" name="d-kind" value="json"><span><b>Full backup</b><span>Everything in one file, including replays and goals.</span></span></label></div></fieldset>
+    <label><input type="radio" name="d-kind" value="json"><span><b>Full backup</b><span>Everything in one file, including replays, goals and lists.</span></span></label></div></fieldset>
    <p class="empty-note" style="margin:0">Keep this file private. It includes your notes and target prices.</p></div>
   <div class="df"><button class="btn ghost" value="cancel">Cancel</button><button type="button" class="btn" id="saveData">Download</button></div></form>`);
 }
@@ -2633,11 +2678,12 @@ async function saveData(btn){
   const csv = dlg.querySelector("input[name=d-kind]:checked").value === "csv", id = DB.prof.id;
   btn.disabled = true; btn.textContent = "Preparing…";
   try {
-    const [entries, goals, replays] = await Promise.all([
+    const [entries, goals, lists, replays] = await Promise.all([
       allRows(() => SB.from("entries").select("*, titles(*), entry_private(target_price)", EXACT).eq("profile_id", id).order("id")),
       csv ? [] : allRows(() => SB.from("goals").select("*", EXACT).eq("profile_id", id).order("id")),
+      csv ? [] : allRows(() => SB.from("lists").select("*", EXACT).eq("profile_id", id).order("added_at").order("id")),
       csv ? [] : allRows(() => SB.from("replays").select("*, entries!inner(profile_id)", EXACT).eq("entries.profile_id", id).order("id"))]);
-    const log = {profile: DB.prof, entries, goals, replays: replays.map(({entries: _, ...r}) => r)};
+    const log = {profile: DB.prof, entries, goals, lists, replays: replays.map(({entries: _, ...r}) => r)};
     const name = `log-notes-${(S.me.toLowerCase().normalize("NFKD").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") + "-").replace(/^-$/, "")}${today()}.${csv ? "csv" : "json"}`;
     LNDownload.save(name, csv ? LNDownload.spreadsheet(log) : LNDownload.backup(log), csv ? "text/csv;charset=utf-8" : "application/json");
     closeDlg(); toast(csv ? "Spreadsheet downloaded." : "Backup downloaded.");
@@ -2652,7 +2698,7 @@ const IMPORTS = {
 };
 const LOOKUPS = {"Movie": 20, "Book": 15, "Anime": 50, "Manga": 50};   // how many titles the look-up takes at once
 const chunks = (a, n) => Array.from({length: Math.ceil(a.length / n)}, (_, i) => a.slice(i * n, i * n + n));
-let IM = null;   // the import in the open window: {id, source, items, goals}. Closing the window stops it.
+let IM = null;   // the import in the open window: {id, source, items, goals, lists}. Closing the window stops it.
 dlg.addEventListener("close", () => { IM = null; });
 function importDialog(source = "Goodreads"){
   openDlg(`<form method="dialog">${dlgHead("Import your log")}
@@ -2670,7 +2716,7 @@ function importSteps(source, problem = ""){
   <div class="df"><button type="button" class="btn ghost" id="impBack" data-from="${source}">Back</button><button type="button" class="btn" id="impPick">${x.btn || "Choose file"}</button></div></form>`);
 }
 async function importFiles(source, files){
-  const im = IM = {id: crypto.randomUUID(), source, noun: IMPORTS[source].noun, items: [], goals: []};
+  const im = IM = {id: crypto.randomUUID(), source, noun: IMPORTS[source].noun, items: [], goals: [], lists: []};
   importProgress(im);
   try { Object.assign(im, await LNImport.read(source, files)); }
   catch (err) { if (IM === im) importSteps(source, err.code ? errText(err) : "That file didn’t open. Download it again, then choose the new one."); return; }
@@ -2756,11 +2802,14 @@ function importSort(im){
 function addLabel(im){
   const n = im.items.filter(x => x.use).length, fill = im.items.filter(x => x.gets), parts = gapParts(fill);
   if (n) return `Add ${plural(n, im.noun)}${fill.length ? `, update ${fill.length}` : ""}`;
-  return fill.length ? parts.length === 1 ? `Add ${parts[0]}` : `Update ${plural(fill.length, im.noun)}` : im.goals.length ? `Add ${plural(im.goals.length, "goal")}` : "Nothing to add";
+  return fill.length ? parts.length === 1 ? `Add ${parts[0]}` : `Update ${plural(fill.length, im.noun)}` : alsoIn(im) ? `Add ${alsoIn(im)}` : "Nothing to add";
 }
-const nothingToAdd = im => !im.items.some(x => x.use || x.gets) && !im.goals.length;
+/* What a backup has besides titles, in words. */
+const alsoIn = im => andList([im.goals.length && plural(im.goals.length, "goal"), im.lists.length && plural(im.lists.length, "list")].filter(Boolean));
+const nothingToAdd = im => !im.items.some(x => x.use || x.gets) && !alsoIn(im);
 function importCheck(im){
   const have = S.goals.map(goalKey); im.goals = im.goals.filter(g => !have.includes(goalKey(fromRow(G_MAP, g))));
+  const named = S.lists.map(l => fold(l.name)); im.lists = im.lists.filter(l => !named.includes(fold(l.name)));   // one with the same name stays as it is
   const of = importSort(im), pick = of("pick"), none = of("none"), fill = of("fill"), inLog = new Set(S.entries.map(e => e["Title ID"]));
   const count = (n, text) => n ? `<div class="imp-n"><b>${n}</b><span>${text}</span></div>` : "";
   openDlg(`<form method="dialog">${dlgHead("Check your import")}
@@ -2771,7 +2820,8 @@ function importCheck(im){
     ${count(of("have").length, of("have").length === 1 ? "already in your log, so it stays as it is" : "already in your log, so they stay as they are")}
     ${count(of("twice").length, "listed more than once in your file. Each title is added once.")}
     ${count(none.length, "not found. You can add " + (none.length === 1 ? "it" : "them") + " by hand later.")}
-    ${count(im.goals.length, im.goals.length === 1 ? "goal to add too" : "goals to add too")}</div>
+    ${count(im.goals.length, im.goals.length === 1 ? "goal to add too" : "goals to add too")}
+    ${count(im.lists.length, im.lists.length === 1 ? "list to add too" : "lists to add too")}</div>
    ${none.length ? `<details><summary>See what wasn’t found</summary><ul class="imp-none">${none.map(x => `<li>${esc(x.title)}${x.year ? ` (${esc(x.year)})` : ""}</li>`).join("")}</ul></details>` : ""}
    ${pick.map(x => { const i = im.items.indexOf(x), card = (v, b, d) => `<label><input type="radio" name="i-pick-${i}" data-item="${i}" value="${v}"><span><b>${b}</b>${d ? `<span>${d}</span>` : ""}</span></label>`;
      return `<fieldset class="vis"><legend>Which ${im.noun} is ${esc(x.title)}${x.year ? ` (${esc(x.year)})` : ""}?</legend><div class="vis-row">${x.choices.map((c, n) => card(n, esc(c.title), esc([c.year, c.creator].filter(Boolean).join(", ") + (inLog.has(c.id) ? " (already in your log)" : "")))).join("")}${card("", "None of these", "Leave it out")}</div></fieldset>`; }).join("")}</div>
@@ -2835,11 +2885,13 @@ async function importAdd(btn){
     await saveNew("replays", mine.flatMap(x => (x.runs || []).map(r => ({...r, entry_id: x.id}))), "entry_id,run_no");
     await saveNew("entry_private", mine.filter(x => x.price != null).map(x => ({entry_id: x.id, target_price: x.price})), "entry_id");
     await saveNew("goals", im.goals.map(g => ({...g, id: g.id = g.id || rid("g-", 6), ...by})), "id");
+    const now = new Map(im.items.map(x => [x.titleId, x.match && x.match.id]));   // a title can have another id in the catalog by now
+    await saveNew("lists", im.lists.map(l => ({...l, id: l.id = l.id || rid("l-", 6), titles: [...new Set(l.titles.map(t => now.get(t) || t))], ...by})), "id");
     await importFill(fill);
     const filled = fill.filter(x => x.filled), parts = gapParts(filled);
     im.added = mine.length;
     im.done = mine.length ? `${plural(mine.length, im.noun)} added${filled.length ? `, ${filled.length} updated` : ""}` : parts.length === 1 ? `${parts[0]} added`
-      : filled.length ? `${plural(filled.length, im.noun)} updated` : im.goals.length ? `${plural(im.goals.length, "goal")} added` : `0 ${im.noun}s added`;
+      : filled.length ? `${plural(filled.length, im.noun)} updated` : alsoIn(im) ? `${alsoIn(im)} added` : `0 ${im.noun}s added`;
     await saved();
     if (IM === im) importDone(im); else toast(`${im.done}.`, () => undoImport(im));
   } catch (err) {
@@ -2858,7 +2910,7 @@ function importDone(im){
 async function undoImport(im, btn){
   if (btn) { btn.disabled = true; btn.textContent = "Undoing…"; }
   try {
-    for (const table of ["entries", "goals"]) { const {error} = await SB.from(table).delete().eq("profile_id", DB.prof.id).eq("import_id", im.id); if (error) throw error; }
+    for (const table of ["entries", "goals", "lists"]) { const {error} = await SB.from(table).delete().eq("profile_id", DB.prof.id).eq("import_id", im.id); if (error) throw error; }
     const filled = im.items.filter(x => x.filled);
     for (const some of chunks(filled.flatMap(x => x.gets.runs.map(r => r.id)), 100)) { const {error} = await SB.from("replays").delete().in("id", some); if (error) throw error; }
     for (const some of chunks(filled.filter(x => Object.keys(x.gets.fields).length), 10)) await Promise.all(some.map(async x => {
@@ -3041,6 +3093,108 @@ dlg.addEventListener("keydown", ev => {
   ev.preventDefault(); const li = g.closest("li"); moveRow(li, queueRows().indexOf(li) + by); g.focus(); li.scrollIntoView({block: "nearest"});
 });
 
+/* ----- lists: make one, change it, and put titles on it ----- */
+const ARROW = way => `<svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${way < 0 ? "M4 11.5 9 6.5l5 5" : "m4 6.5 5 5 5-5"}"/></svg>`;
+/* l: the list to change, or nothing for a new one. first: a title id that starts off a new list. The order is in a hidden box, so
+   closing the window without saving asks first, and a reload brings it back like the other fields. */
+function listDialog(l, first = ""){
+  const key = l ? l.id : first ? "new:" + first : "new", pub = !!l && l.is_public;
+  openDlg(`<form method="dialog" data-keep="list:${esc(key)}">${dlgHead(l ? "Edit list" : "New list")}
+  <div class="db">
+   <label class="f">Name<input id="l-name" maxlength="80" autocomplete="off" placeholder="Best of ${thisYear()}" value="${esc(l ? l.name : "")}"></label>
+   <label class="f">A line about it (optional)<input id="l-about" maxlength="200" autocomplete="off" value="${esc(l && l.about || "")}"></label>
+   <input id="l-ids" hidden value="${esc((l ? l.titles : first ? [first] : []).join(" "))}">
+   <div id="l-rows"></div><p class="sr" role="status" id="l-said"></p>
+   <label class="keep"><input type="checkbox" id="l-num"${l && l.numbered ? " checked" : ""}><b>Number the titles</b></label>
+   <fieldset class="vis"><legend>Who can see this list?</legend><div class="vis-row">${visRadio("l-vis", "me", !pub, "Only you")}${visRadio("l-vis", "any", pub, "Anyone who can see your log")}</div>
+    ${DB.prof.is_public ? "" : `<p class="empty-note" style="margin:10px 0 0">Your log is private right now, so only you can see this list either way.</p>`}</fieldset>
+  </div>
+  <div class="df">${l ? `<button type="button" class="lnk del first" data-dellist="${esc(l.id)}">${TRASH}Remove list</button>` : ""}<button class="btn ghost" value="cancel">Cancel</button><button type="button" class="btn" id="saveList" data-id="${esc(l ? l.id : "")}">${l ? "Save list" : "Create list"}</button></div></form>`);
+  drawListRows(); if (!l) $("l-name").focus();
+}
+const listIds = () => $("l-ids").value.split(" ").filter(Boolean);
+function drawListRows(){
+  const log = logByTitle(), rows = listIds().map(id => log.get(id)).filter(Boolean);
+  $("l-rows").innerHTML = !rows.length ? "" : `<p class="lab">${rows.length > 1 ? "Titles, in order" : "Title"}</p><ol class="lrows">${rows.map((e, i) => { const t = titleOf(e), n = esc(t["Title"]), id = esc(t["Title ID"]);
+    return `<li><span class="no">${i + 1}</span><span class="th">${thumbHTML(t)}</span><b>${n}</b><span class="mv"><button type="button" data-lmove="-1" data-id="${id}" aria-label="Move ${n} up"${i ? "" : " disabled"}>${ARROW(-1)}</button><button type="button" data-lmove="1" data-id="${id}" aria-label="Move ${n} down"${i < rows.length - 1 ? "" : " disabled"}>${ARROW(1)}</button><button type="button" data-loff="${id}" aria-label="Take ${n} off the list">×</button></span></li>`; }).join("")}</ol>`;
+}
+function setListIds(ids, said){
+  const box = $("l-ids"); box.value = ids.join(" "); box.dispatchEvent(new Event("input", {bubbles: true})); $("l-said").textContent = said;
+}
+/* Past the next title that shows. The ones that aren't in the log stay where they are. */
+function moveOnList(b){
+  const ids = listIds(), id = b.dataset.id, by = Number(b.dataset.lmove), log = logByTitle(), shown = ids.filter(x => log.has(x)), to = shown.indexOf(id) + by, other = shown[to]; if (!other) return;
+  const a = ids.indexOf(id), z = ids.indexOf(other); ids[a] = other; ids[z] = id;
+  setListIds(ids, `${titleOf(log.get(id))["Title"]} is now number ${to + 1} of ${shown.length}.`);
+  const mine = [...dlg.querySelectorAll(`[data-lmove][data-id="${CSS.escape(id)}"]`)], next = mine.find(x => x.dataset.lmove === b.dataset.lmove && !x.disabled) || mine.find(x => !x.disabled);
+  if (next) { next.focus({preventScroll: true}); next.closest("li").scrollIntoView({block: "nearest"}); }
+}
+function takeOff(b){
+  const id = b.dataset.loff, at = [...dlg.querySelectorAll("[data-loff]")].indexOf(b);
+  setListIds(listIds().filter(x => x !== id), `${titleOf(logByTitle().get(id))["Title"]} is off the list.`);
+  const left = dlg.querySelectorAll("[data-loff]"); (left[Math.min(at, left.length - 1)] || $("l-num")).focus();
+}
+async function saveList(btn){
+  const id = btn.dataset.id, name = v("l-name"), said = btn.textContent, kept = LNDraft.key();
+  if (!name) { toast("Give the list a name first."); return $("l-name").focus(); }
+  const row = {name, about: v("l-about") || null, titles: listIds(), numbered: $("l-num").checked, is_public: dlg.querySelector("[name=l-vis]:checked").value === "any"}, at = id || rid("l-", 6);
+  btn.disabled = true; btn.textContent = "Saving…";
+  try {
+    const {data, error} = await (id ? SB.from("lists").update(row).eq("id", id) : SB.from("lists").insert({...row, id: at, profile_id: DB.prof.id})).select("id");
+    if (error) throw error;
+    if (!data.length) throw {code:"tool_error", message:"This list isn’t here anymore. It may have been removed on another device."};
+    LNDraft.forget(kept); await saved(); closeDlg(); S.list = at; setView("list"); toast(id ? "List saved." : "Your list is ready.");
+  } catch (err) { toast(errText(err)); btn.disabled = false; btn.textContent = said; }
+}
+/* Adding and taking off outside that window shows at once and saves one after another, so an older order can't land after a newer one. */
+let listSaves = Promise.resolve();
+function putOnList(l, titleId, on){
+  if (on && l.titles.length >= LIST_MOST) { toast(`A list can have up to ${LIST_MOST.toLocaleString()} titles.`); return false; }
+  const was = l.titles, titles = l.titles = [...was.filter(x => x !== titleId), ...(on ? [titleId] : [])];
+  render();
+  listSaves = listSaves.then(async () => {
+    const {data, error} = await SB.from("lists").update({titles}).eq("id", l.id).select("id");
+    if (error) throw error;
+    if (!data.length) throw {code:"tool_error", message:"This list isn’t here anymore. It may have been removed on another device."};
+    S.lastSave = Date.now(); liveLine();
+  }).catch(err => { l.titles = was; render(); drawListAdd(); toast(`${l.name} didn’t change: ${errText(err)}`); });
+  return true;
+}
+const LADD_SHOWN = 40;
+let LA = null;   // the open window for adding titles to a list: which list
+function listAddDialog(l){
+  LA = l.id;
+  openDlg(`<form method="dialog">${dlgHead("Add to " + esc(l.name), mineAll().length ? "From the titles in your library" : "Your library is empty. Log a title first, then add it here.")}
+  <div class="db ladd">${mineAll().length ? `<input id="laddQ" type="search" aria-label="Find a title" placeholder="Find a title" autocomplete="off" enterkeyhint="search">` : ""}<ul class="wn-l" id="laddRows"></ul><p class="empty-note" id="laddMore" role="status"></p></div>
+  <div class="df"><button class="btn" value="cancel">Done</button></div></form>`);
+  dlg.classList.add("tall"); drawListAdd();
+}
+dlg.addEventListener("close", () => { LA = null; });
+function drawListAdd(){
+  const l = LA && listById(LA), box = $("laddQ"); if (!l || !box) return;
+  const q = box.value.trim(), all = q ? findIn(q).titles : mineAll().sort((a, b) => String(b["Added"]).localeCompare(String(a["Added"])));
+  $("laddRows").innerHTML = all.slice(0, LADD_SHOWN).map(e => { const t = titleOf(e), on = l.titles.includes(t["Title ID"]);
+    return `<li><span class="th">${thumbHTML(t)}</span><span class="tx"><b>${esc(t["Title"])}</b><small>${esc(whatIs(e))}</small></span><button type="button" class="btn${on ? " stay" : " act"}" data-ladd="${esc(t["Title ID"])}" aria-pressed="${on}" aria-label="${on ? "Added" : "Add"}: ${esc(t["Title"])}">${on ? "Added" : "Add"}</button></li>`; }).join("");
+  $("laddMore").textContent = !all.length ? "No titles match that search." : all.length > LADD_SHOWN ? `Showing ${LADD_SHOWN} of ${all.length} titles. Search to find the rest.` : "";
+}
+function flipOnList(b){
+  const l = listById(LA), id = b.dataset.ladd; if (!l || !putOnList(l, id, b.getAttribute("aria-pressed") !== "true")) return;
+  drawListAdd(); dlg.querySelector(`[data-ladd="${CSS.escape(id)}"]`).focus({preventScroll: true});
+}
+/* From a title's page: the lists it can go on. Without any lists yet, straight to making one. */
+function pickListDialog(e){
+  const id = e["Title ID"]; if (!S.lists.length) return listDialog(null, id);
+  openDlg(`<form method="dialog">${dlgHead(`Add ${esc(titleOf(e)["Title"])} to a list`)}
+  <div class="db onlists">${S.lists.map(l => `<label><input type="checkbox" data-onlist="${esc(l.id)}" data-id="${esc(id)}"${l.titles.includes(id) ? " checked" : ""}><span><b>${esc(l.name)}</b><span>${listSays(l)}</span></span></label>`).join("")}
+   <button type="button" class="lnk under" data-newlist="${esc(id)}">New list</button></div>
+  <div class="df"><button class="btn" value="cancel">Done</button></div></form>`);
+}
+function tickList(box){
+  const l = listById(box.dataset.onlist); if (!l) return;
+  if (!putOnList(l, box.dataset.id, box.checked)) { box.checked = false; return; }
+  box.closest("label").querySelector("span span").textContent = listSays(l);
+}
+
 /* ----- who you are: a signed-in person without a notebook picks a name ----- */
 async function joinDialog(){
   if (!S.uid || S.me) return;
@@ -3199,7 +3353,21 @@ document.addEventListener("click", ev => {
   if (d.filter) { S.filter = d.filter; S.userFilter = true; renderLibrary(); return; }
   if (d.see) { S.filter = (GROUPS.find(g => g[1].includes(d.see)) || ["All"])[0]; S.narrow = {}; S.q = ""; return setView("library"); }
   if ("widen" in d) return widen(d.widen);
-  if (d.tab) return setView(d.tab);
+  if (d.tab) {
+    const tabs = !!t.closest(".libtabs"); setView(d.tab);
+    if (tabs) $("v-" + d.tab).querySelector(".libtabs [aria-pressed=true]").focus({preventScroll: true});   // it was drawn again
+    return;
+  }
+  if (d.list) { if ("shut" in d) closeDlg(); S.list = d.list; return setView("list"); }
+  if ("newlist" in d) return listDialog(null, d.newlist);
+  if (t.id === "editList") return listDialog(listById(S.list));
+  if (t.id === "addToList") return listAddDialog(listById(S.list));
+  if (d.pick) { const e = byId(d.pick); if (e) pickListDialog(e); return; }
+  if (d.lmove) return moveOnList(t);
+  if (d.loff) return takeOff(t);
+  if (d.ladd) return flipOnList(t);
+  if (d.dellist) return askDeleteList(listById(d.dellist));
+  if (t.id === "saveList") return saveList(t);
   if (d.year) { S.goalYear = d.year; renderGoals(); return; }
   if (d.recap) { S.recapYear = d.recap; if (S.view !== "recap") return setView("recap"); route(); return renderRecap(); }
   if (t.id === "saveCard") return saveCard(t);
@@ -3329,7 +3497,7 @@ document.addEventListener("click", ev => {
     if (sg.dataset.seg === "status") { doneFields(d.v); addPlace(); if (PLACED.includes(d.v)) showPlace(); }
   }
 });
-dlg.addEventListener("change", ev => { const t = ev.target; if (t.id === "impFile" && t.files.length) importFiles(t.dataset.from, [...t.files]); if (t.dataset.item) importPick(t); if (t.id === "d-season") pickSeason(Number(t.value)); });
+dlg.addEventListener("change", ev => { const t = ev.target; if (t.id === "impFile" && t.files.length) importFiles(t.dataset.from, [...t.files]); if (t.dataset.item) importPick(t); if (t.dataset.onlist) tickList(t); if (t.id === "d-season") pickSeason(Number(t.value)); });
 document.addEventListener("change", ev => { if (ev.target.id === "sortSel" || ev.target.id === "phSort") { S.sort = ev.target.value; renderLibrary(); } if (ev.target.dataset.narrow) { S.narrow[ev.target.dataset.narrow] = ev.target.value; renderLibrary(); } if (ev.target.id === "h-year" || ev.target.id === "h-kind") { HIST[ev.target.id.slice(2)] = ev.target.value; HIST.most = 0; renderHistory(); } if (ev.target.id === "phStatus") { S.filter = ev.target.value; S.userFilter = true; renderLibrary(); } if (ev.target.id === "g-type" || ev.target.name === "g-kind") goalTypeFields(true); if (["g-media", "g-series"].includes(ev.target.id)) goalTypeFields(); if (ev.target.name === "p-vis") $("visNotes").hidden = ev.target.value !== "public"; });
 /* In the search window, the arrow keys go through what was found, and Enter opens the first one. */
 dlg.addEventListener("keydown", ev => {
@@ -3341,7 +3509,7 @@ dlg.addEventListener("keydown", ev => {
 });
 dlg.addEventListener("submit", ev => { if (!ev.submitter || ev.submitter.value !== "cancel") ev.preventDefault(); });
 phone.addEventListener("change", () => { if (S.loaded) render(); });
-dlg.addEventListener("input", ev => { slideProgress(ev.target); if (ev.target.id === "d-ep") typeEpisode(ev.target); if (ev.target.id === "d-prog") autoFinish(); if (ev.target.id === "d-prog" || ev.target.id === "d-review") paintFinish(); if (ev.target.id === "favQ") drawFavGrid(); if (ev.target.id === "findQ") drawFound(); if (ev.target.id === "s-initials") drawLook(); if (ev.target.id === "g-year") goalTypeFields(); });
+dlg.addEventListener("input", ev => { slideProgress(ev.target); if (ev.target.id === "d-ep") typeEpisode(ev.target); if (ev.target.id === "d-prog") autoFinish(); if (ev.target.id === "d-prog" || ev.target.id === "d-review") paintFinish(); if (ev.target.id === "favQ") drawFavGrid(); if (ev.target.id === "findQ") drawFound(); if (ev.target.id === "laddQ") drawListAdd(); if (ev.target.id === "l-ids") drawListRows(); if (ev.target.id === "s-initials") drawLook(); if (ev.target.id === "g-year") goalTypeFields(); });
 document.addEventListener("input", ev => { if (ev.target.id !== "lq") return; const pos = ev.target.selectionStart; S.q = ev.target.value; renderLibrary(); const q = $("lq"); q.focus(); try { q.setSelectionRange(pos, pos); } catch {} });
 document.addEventListener("keydown", ev => {
   const r = ev.target.closest && ev.target.closest("tr[data-row]");
@@ -3619,7 +3787,7 @@ async function openNotebook(session){
   const firstTime = S.uid !== session.user.id;
   if (A.switching && !firstTime && session.user.is_anonymous) return;   // a guest is on the log-in page; coming back to the tab shouldn't close it, unless the email was confirmed in another one
   A.switching = false;
-  if (firstTime && S.uid) { DB.prof = null; DB.ent = []; DB.rep = []; DB.goa = []; S.loaded = false; S.view = "home"; S.pendingOpen = ""; hideEntry(); routeStart(true); rebuild(); }   // someone else's log was open here
+  if (firstTime && S.uid) { DB.prof = null; DB.ent = []; DB.rep = []; DB.goa = []; DB.lis = []; S.loaded = false; S.view = "home"; S.list = ""; S.pendingOpen = ""; hideEntry(); routeStart(true); rebuild(); }   // someone else's log was open here
   S.session = session; S.uid = session.user.id; S.canWrite = true; S.sample = true;
   S.guest = !!session.user.is_anonymous;
   S.needsPass = !S.guest && !!(session.user.user_metadata && session.user.user_metadata.needs_password);
@@ -3647,14 +3815,14 @@ async function openShared(){
     if (set.error || log.error) throw set.error || log.error;
     S.set = buildSet(Object.fromEntries(set.data.map(r => [r.key, r.value])));
     if (!log.data) return sharedSay("This log isn’t available", "The link may have a typo, or the log may be private.");
-    const {username, bio, since, entries, favorites, page_style} = log.data;
+    const {username, bio, since, entries, favorites, lists, page_style} = log.data;
     S.viewing = username; S.sharedBio = bio || ""; S.sharedSince = since || ""; S.sharedFavs = favorites || []; S.sharedStyle = pageStyle(page_style, username);
     S.titles = new Map(entries.map(e => [e.title_id, fromRow(T_MAP, e.titles)]));
     S.entries = entries.map(e => ({...fromRow(E_MAP, e), "Member": username}));
     S.replays = entries.flatMap(e => e.replays.map(r => fromRow(R_MAP, r)));
-    document.title = username + "’s log on Log Notes";
+    S.lists = (lists || []).filter(l => l.titles.length);
     $("sharedWho").textContent = `You’re reading ${username}’s public log`;
-    renderShared();
+    drawShared(); addEventListener("hashchange", drawShared);
   } catch (e) { sharedSay("The log didn’t load", "Check your connection, then try again.", true); }
 }
 function sharedSay(head, text, retry){
@@ -3664,6 +3832,17 @@ function sharedMeta(e, t){
   const ns = newestScore(e), st = e["Status"], p = progressText(e, t);
   if (ns) return stamp(ns.score);
   return `<span class="muted">${esc((st === "In Progress" || st === "On Hold") && p !== "—" ? p : label(st, t["Media Type"]))}</span>`;
+}
+/* Each shared list has a page of its own, at #list/ and its id. Going back to the log goes back to the same place on it. */
+let sharedAt = 0;
+function drawShared(){
+  const l = location.hash.startsWith("#list/") && listById(location.hash.slice(6)), name = S.viewing + "’s log on Log Notes", was = !!$("sharedBody").querySelector(".slist");
+  document.title = l ? l.name + ": " + name : name;
+  if (l) { if (!was) sharedAt = scrollY; renderSharedList(l); scrollTo(0, 0); } else { renderShared(); if (was) scrollTo(0, sharedAt); }
+}
+function renderSharedList(l){
+  $("sharedBody").innerHTML = `<div class="slist"><a class="btn plain" href="#">Back to ${esc(S.viewing)}’s log</a><h1 class="h1">${esc(l.name)}</h1>${l.about ? `<p class="lede">${esc(l.about)}</p>` : ""}<p class="lsay">${plural(l.titles.length, "title")}.</p>
+   <ul class="sshelf">${onList(l).map((e, i) => { const t = titleOf(e); return `<li>${coverBox(t, placeOn(l, i))}<span class="t">${esc(t["Title"])}</span>${sharedMeta(e, t)}</li>`; }).join("")}</ul></div>`;
 }
 /* A review or a note on the public page. If it's marked, the words aren't on the page at all until the visitor asks for them. */
 const uncovered = new Set();
@@ -3687,6 +3866,7 @@ function renderShared(){
     <div class="plate-tx"><h1 class="h1"><span class="hi">${esc(S.viewing)}’s log</span></h1>
      <p class="lede"><span class="hi">${esc(sinceText({"Since": S.sharedSince}, all))}${all.length ? " " + esc(count[0].toUpperCase() + count.slice(1)) + "." : ""}</span></p>${S.sharedBio ? `<p class="sbio"><span class="hi">${esc(S.sharedBio)}</span></p>` : ""}</div>
     ${favs.length ? `<section class="favs"><h2><span class="hi">Favorites</span></h2><ul class="favrow">${favs.map((e, i) => `<li>${taped(titleOf(e), i, st)}<span class="t"><span class="hi">${esc(titleOf(e)["Title"])}</span></span></li>`).join("")}</ul></section>` : ""}</div></div>
+   ${S.lists.length ? `<h2>Lists</h2><div class="lcards">${S.lists.map(l => `<a class="lcard" href="#list/${esc(l.id)}">${fanHTML(onList(l).map(titleOf))}<b>${esc(l.name)}</b><span>${plural(l.titles.length, "title")}</span></a>`).join("")}</div><h2>Library</h2>` : ""}
    ${kinds.length > 1 ? `<div class="schips" role="group" aria-label="Show one medium">${[["All", "All"], ...kinds].map(([k, l]) => `<button class="chip" data-shared="${esc(k)}" aria-pressed="${S.media === k}">${esc(l)}<span class="n">${k === "All" ? all.length : all.filter(e => kindOf(e) === k).length}</span></button>`).join("")}</div>` : ""}
    ${shown.length ? `<ul class="sshelf" aria-label="Library">${shown.map(e => { const t = titleOf(e); return `<li>${coverBox(t)}<span class="t">${esc(t["Title"])}</span>${sharedMeta(e, t)}</li>`; }).join("")}</ul>` : `<p class="empty">Nothing logged yet.</p>`}
    ${notes.length ? `<h2>Notes</h2>${notes.map(e => row(e, "Notes", "")).join("")}` : ""}

@@ -1,7 +1,7 @@
 /* Log Notes: reads the file someone brings from another app, or their own Log Notes backup.
    Everything here runs in the browser. The file itself is never sent anywhere: only titles, authors, years and book or
    list numbers go to the look-up that matches them to the catalog.
-   read(source, files) gives back {items, goals}. Each item has what the look-up needs, and "entry" and "runs" ready for the database. */
+   read(source, files) gives back {items, goals, lists}. Each item has what the look-up needs, and "entry" and "runs" ready for the database. */
 window.LNImport = (() => {
   const sorry = message => ({code: "tool_error", message});
 
@@ -138,6 +138,7 @@ window.LNImport = (() => {
   const ENTRY = ["status", "priority", "progress", "progress_unit", "up_next", "started", "finished", "format", "access", "copy", "store", "tags", "notes", "dlc_expansions", "rating", "recommended", "review", "review_date", "review_spoilers", "notes_spoilers", "added_at"];
   const RUN = ["run_no", "status", "format", "started", "finished", "how_its_going", "updated_rating", "added_at"];
   const GOAL = ["year", "goal_type", "media_type", "target", "details", "goal", "visibility", "added_at"];
+  const LIST = ["name", "about", "titles", "numbered", "is_public", "added_at"];
   function backup(files){
     let d = null;
     for (const f of files) try { const x = JSON.parse(f.text); if (x && x.app === "Log Notes" && Array.isArray(x.entries)) d = x; } catch { /* not a backup: said below */ }
@@ -145,12 +146,12 @@ window.LNImport = (() => {
     if (d.version !== 1) throw sorry("This backup was made by a newer version of Log Notes. Reload the page, then try again.");
     const items = d.entries.filter(e => e.title && e.title.title).map(e => ({media: e.title.media_type, title: e.title.title, year: e.title.year, titleId: e.title_id, row: pick(e.title, TITLE),
       entry: pick(e, ENTRY), price: e.target_price, runs: (d.replays || []).filter(r => r.entry_id === e.id).map(r => pick(r, RUN))}));
-    return {items, goals: (d.goals || []).map(g => pick(g, GOAL))};
+    return {items, goals: (d.goals || []).map(g => pick(g, GOAL)), lists: (d.lists || []).map(l => pick(l, LIST))};   // backups from before December 24, 2026 have no lists
   }
 
   const READERS = {"Goodreads": goodreads, "Letterboxd": letterboxd, "MyAnimeList": myanimelist, "Log Notes": backup};
   async function read(source, files){
-    const got = READERS[source](await open(files)), log = Array.isArray(got) ? {items: got, goals: []} : got;
+    const got = READERS[source](await open(files)), log = {goals: [], lists: [], ...(Array.isArray(got) ? {items: got} : got)};
     if (!log.items.length) throw sorry("There’s nothing to import in that file. Check that you chose the right one.");
     return log;
   }
