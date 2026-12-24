@@ -25,7 +25,8 @@
 .fp-cv b{position:absolute;inset:0;padding:9px 8px;display:flex;align-items:flex-end;font:700 16px/1.1 var(--sans);color:#091726;overflow-wrap:anywhere}
 .fp-cv.m-Movie b{color:#fff}
 .fp-covers .fp-cv b{font-size:14px}
-.fp-plate .fp-cv b{padding:6px 5px;font-size:10px}
+.fp-plate .fp-cv b{padding:5px 4px;font-size:8.5px}
+.fp-pick .fp-cv b{padding:6px 5px;font-size:11px}
 .fp-cv img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
 .fp-covers button[aria-pressed=true] .fp-cv{outline:3px solid var(--action);outline-offset:2px}
 .fp-lines{border-top:1px solid var(--line)}
@@ -122,7 +123,7 @@
  .fp-cta .btn{flex:1 1 100%}
  .fp-try{padding:18px 16px 10px;transform:none}
  .fp-covers{gap:10px}
- .fp-covers .fp-cv b{font-size:12.5px;padding:7px 5px}
+ .fp-covers .fp-cv b{font-size:min(2.6vw,12.5px);padding:5px 3px}
  .fp-feat,.fp-bring{padding:32px 16px 34px 34px}
  .fp-feat h2,.fp-bring h2{font-size:26px}
  .fp-plate>div{flex-wrap:wrap;gap:14px;padding:16px}
