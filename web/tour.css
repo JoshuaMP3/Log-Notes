@@ -1,0 +1,45 @@
+/* The first-time tour. See tour.js. */
+#tour,#tour[open]{--dim:rgba(9,23,38,.62);position:fixed;inset:0;width:100%;max-width:none;height:100%;max-height:none;margin:0;padding:0;border-radius:0;background:none;box-shadow:none;overflow:hidden;animation:none}
+#tour[open]{display:block}#tour:not([open]){display:none}
+#tour::backdrop{background:none}
+#tour h2{letter-spacing:-.018em;font-weight:700}
+.tr-tape{position:absolute;top:-12px;right:44px;width:92px;height:24px;background:#B9CDE8;transform:rotate(-4deg);clip-path:polygon(0 10%,5% 0,95% 0,100% 12%,96% 30%,100% 50%,96% 70%,100% 88%,95% 100%,5% 100%,0 88%,4% 70%,0 50%,4% 30%)}
+#tour .btn{min-height:44px}#tour .btn.act{border-color:var(--action)}#tour .btn.stay{background:none;color:var(--ink);border-color:var(--line)}
+/* the card that asks */
+#tour.asks{background:var(--dim);overflow:auto}#tour.asks[open]{display:grid;place-items:center;padding:24px 20px}
+.tr-card{position:relative;width:min(500px,100%);background:var(--paper);border-radius:12px;padding:42px 40px 34px 76px;box-shadow:0 20px 50px -12px rgba(9,23,38,.6);animation:trstick .3s ease-out}
+.tr-card::before,.tr-note::before{content:"";position:absolute;top:0;bottom:0;left:50px;border-left:2px solid rgba(121,100,174,.55)}
+.tr-card h2{font-size:34px;line-height:1.1;margin:14px 0 0;overflow-wrap:anywhere}
+.tr-card p{margin:12px 0 0;font-size:17px;line-height:1.5}
+.tr-row{display:flex;flex-wrap:wrap;gap:10px;margin-top:26px}#tour .tr-row .btn{min-height:48px;font-size:16px}
+/* the hole that the lit part shows through, and the note about it */
+.tr-lit{position:absolute;border-radius:12px;box-shadow:0 0 0 7px var(--paper),0 0 0 200vmax var(--dim)}
+.at-desk .tr-lit{border-radius:4px;box-shadow:0 0 0 14px var(--paper),0 0 0 200vmax var(--dim)}
+.at-lib .tr-lit{border-radius:12px 12px 0 0;box-shadow:0 0 0 5px var(--paper),0 0 0 200vmax var(--dim)}
+.at-pro .tr-lit{border-radius:50%}
+.tr-note{position:absolute;width:372px;background:var(--white);border-radius:12px;padding:28px 22px 10px 46px;box-shadow:0 18px 40px -8px rgba(9,23,38,.5);animation:trstick .26s ease-out}
+.tr-note::before{left:28px}
+.tr-note h2{font-size:23px;line-height:1.15;margin:0}
+.tr-note p{margin:8px 0 0;font-size:16px;line-height:1.5}
+.tr-ft{display:flex;align-items:center;gap:8px;margin-top:16px}
+.tr-n{font:700 15px var(--type);color:var(--accent);margin-right:auto;padding-top:3px}
+.tr-ft .btn.act{min-width:92px}
+.tr-note .lnk{min-height:44px;font-size:15px;text-decoration:underline;text-underline-offset:3px}
+.tr-arr{position:absolute;width:20px;height:20px;background:inherit;transform:rotate(45deg)}
+.at-pro .tr-tape,.at-log .tr-tape{right:auto;left:64px}
+.tr-note.free .tr-arr{display:none}
+.tr-lit[hidden]+.tr-note{left:50%;top:50%;transform:translate(-50%,-50%);animation:none}
+@keyframes trstick{from{opacity:0;transform:translateY(-10px) rotate(-1deg)}}
+/* the mark on the example titles */
+.exmark{position:absolute;left:8px;top:12px;z-index:3;background:var(--paper);color:var(--ink);border-radius:4px;padding:3px 8px 1px;font:700 13px/1.3 var(--type)}
+[data-theme=dark] #tour{--dim:rgba(3,8,15,.74)}
+[data-theme=dark] .tr-tape{background:#4A6585}
+[data-theme=dark] #tour .btn.stay{border-color:#5C7089}[data-theme=dark] #tour .btn.act{border-color:#6C98D6}
+@media (prefers-reduced-motion:reduce){.tr-card,.tr-note{animation:none}}
+@media (max-width:700px){
+ .tr-note{width:auto;left:14px;right:14px;bottom:calc(var(--bar) + 20px);padding:24px 18px 6px 40px}.tr-note::before{left:24px}
+ .at-desk .tr-lit{box-shadow:0 0 0 12px var(--paper),0 0 0 200vmax var(--dim)}
+ .at-lib .tr-lit{border-radius:0 0 12px 12px}.at-log .tr-lit{border-radius:0 0 14px 14px}
+ .tr-card{padding:32px 22px 26px 52px}.tr-card::before{left:32px}.tr-card h2{font-size:29px}.tr-row .btn{flex:1 1 auto}
+ .exmark{left:5px;top:9px;padding:2px 5px 0;font-size:12px}.ph-lead .exmark{left:8px;font-size:13px}
+}
