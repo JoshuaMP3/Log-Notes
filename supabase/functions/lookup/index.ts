@@ -1,6 +1,8 @@
 // lookup: finds titles for the Log It window, tells what a title is about, or matches a batch of titles for an import.
 //   {search, media}    -> {titles}, up to 8 that match what's typed so far, best match first: see suggest.ts
 //   {about}            -> {details}, what a catalog title is about, by its id: see about.ts
+//   {watch, country}   -> {watch}, where a movie or show in the catalog can be watched in that country: see watch.ts
+//   {services}         -> {countries, services}, the services a country has
 //   {sourceId, media}  -> {found, existingId}, everything about the movie, show or game that was picked
 //   {query, media}     -> {found, existingId} for the best match. Only for pages opened before the drop-down came in.
 //   {items, media}     -> {results}, one for each item: see batch.ts. Not for guests, who can't add titles to the catalog.
@@ -13,6 +15,7 @@ import { aboutTitle } from "./about.ts";
 import { matchBatch } from "./batch.ts";
 import { Busy, type Found, gameById, movieById, showById } from "./sources.ts";
 import { suggest } from "./suggest.ts";
+import { servicesIn, watchTitle } from "./watch.ts";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
 function secretKey(): string {
@@ -58,6 +61,8 @@ Deno.serve(async (req) => {
   const media = String(body.media ?? ""), text = (v: unknown) => String(v ?? "").trim().slice(0, 200);
   try {
     if (body.about != null) return json({ details: await aboutTitle(db, text(body.about)) });
+    if (body.watch != null) return json({ watch: await watchTitle(db, text(body.watch), text(body.country)) });
+    if (body.services != null) return json(await servicesIn(text(body.services)));
     if (body.search != null) {
       const q = text(body.search), titles = q.length < 2 ? [] : await suggest(q, media), ids = await catalogIds(media, titles);
       return json({ titles: titles.map((t) => ({ ...t, id: ids.get(t.sourceId) ?? null })) });

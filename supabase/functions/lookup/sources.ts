@@ -22,11 +22,13 @@ function check(r: Response, site: string) {
   if (!r.ok) throw new Error(`${site}: HTTP ${r.status}`);
 }
 
+/* The next episode to come out. date: a day, such as "2027-01-09". */
+export type NextEpisode = { season?: number; episode: number; date: string };
 export type Found = {
   title: string; creator: string | null; year: number | null; releaseDate: string | null;
   genres: string[]; series: string | null; total: number | null; unit: string;
   hoursMain?: number | null; hoursFull?: number | null; lengthSource?: string | null;
-  seasons?: number[] | null; aired?: number; ended?: boolean;   // TV only: see airing()
+  seasons?: number[] | null; aired?: number; ended?: boolean; next?: NextEpisode | null;   // TV only: see airing()
   source: string; sourceId: string; coverUrl: string | null;
 };
 const half = (h: number) => Math.round(h * 2) / 2;
@@ -87,17 +89,18 @@ export function showTitle(s: any): Found {
     coverUrl: s.poster_path ? "https://image.tmdb.org/t/p/w780" + s.poster_path : null,
   };
 }
-/* How many episodes each season has, how many are out, and whether the show is over. Specials (season 0) don't count,
+/* How many episodes each season has, how many are out, whether the show is over, and when the next one is out. Specials (season 0) don't count,
    and neither does a season that hasn't started. The same function is in refresh-catalog, which keeps shows up to date. */
 const sum = (n: number[]) => n.reduce((a, b) => a + b, 0);
-export function airing(d: any): { seasons: number[] | null; aired: number; ended: boolean } {
+export function airing(d: any): { seasons: number[] | null; aired: number; ended: boolean; next: NextEpisode | null } {
   const ended = d.status === "Ended" || d.status === "Canceled", today = new Date().toISOString().slice(0, 10);
   const last = d.last_episode_to_air?.season_number > 0 ? d.last_episode_to_air : null;
   const list = (d.seasons ?? []).filter((s: any) => s.season_number > 0 && s.episode_count > 0).sort((a: any, b: any) => a.season_number - b.season_number);
   const out = list.filter((s: any) => last && s.season_number <= last.season_number || !last && (ended || s.air_date && s.air_date <= today));
   const seasons = out.map((s: any) => s.episode_count), now = out.at(-1);
   const waiting = !ended && last && last.season_number === now?.season_number ? Math.max(0, now.episode_count - last.episode_number) : 0;   // listed, not out yet
-  return { seasons: seasons.length ? seasons : null, aired: sum(seasons) - waiting, ended };
+  const n = d.next_episode_to_air, next = !ended && n?.season_number > 0 && n.air_date ? { season: n.season_number, episode: n.episode_number, date: n.air_date } : null;
+  return { seasons: seasons.length ? seasons : null, aired: sum(seasons) - waiting, ended, next };
 }
 
 /* ---------- games: IGDB ---------- */

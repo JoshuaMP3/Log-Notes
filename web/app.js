@@ -260,6 +260,8 @@ async function saveMember(fields){
   if ("Page Style" in fields) row.page_style = fields["Page Style"];
   if ("Public" in fields) row.is_public = !!fields["Public"];
   if ("Notes Public" in fields) row.notes_public = !!fields["Notes Public"];
+  if ("Country" in fields) row.country = fields["Country"];
+  if ("Services" in fields) row.services = fields["Services"];
   const {data, error} = await SB.from("profiles").update(row).eq("id", DB.prof.id).select("id");
   if (error) throw error;
   if (!data || !data.length) throw {code:"tool_error", message:"That couldn't be saved. Try reloading the page."};
@@ -1335,6 +1337,67 @@ function whoHTML(t){
   const x = ABOUT.get(t["Title ID"]), game = t["Media Type"] === "Video Game", all = x && (game ? x.plays_on : x.people) || [];
   return `<div class="wide" id="whoBox"${all.length ? "" : " hidden"}><dt>${game ? "Plays on" : "With"}</dt><dd>${esc(all.join(", "))}</dd></div>`;
 }
+/* Where a movie or show can be watched in this person's country. TMDB has it from JustWatch, which has to be named with it.
+   Services someone has come first, with a check mark. Until they pick a country, it's the one the browser is set to. */
+const WATCH = new Map(), WATCH_DAYS = 3, STREAM_ROW = 8, RENT_ROW = 6;   // title id and country -> {stream, rent, link}, or null while it loads
+const guessCountry = () => { for (const l of navigator.languages || []) { try { const c = new Intl.Locale(l).region; if (/^[A-Z]{2}$/.test(c || "")) return c; } catch {} } return "US"; };
+const TICK = `<svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+const myCountry = () => DB.prof && DB.prof.country || guessCountry(), myServices = () => DB.prof && DB.prof.services || [];
+const countryName = c => { try { return new Intl.DisplayNames(["en"], {type: "region"}).of(c); } catch { return c; } };
+const watchable = t => ["Movie", "TV Series"].includes(t["Media Type"]) && t["Source"] === "TMDB" && !!t["Source ID"], watchKey = t => t["Title ID"] + " " + myCountry();
+async function loadWatch(t){
+  const k = watchKey(t), id = t["Title ID"], country = myCountry(); if (!watchable(t) || !canEdit() || WATCH.has(k)) return;
+  WATCH.set(k, null);
+  let got = null;
+  try {
+    const {data} = await SB.from("title_watch").select("*").eq("title_id", id).eq("country", country).maybeSingle(); got = data;
+    if (!got || Date.now() - Date.parse(got.checked_at) > WATCH_DAYS * 864e5) { const r = await SB.functions.invoke("lookup", {body: {watch: id, country}}); got = r.data && r.data.watch || got; }
+  } catch (err) { console.warn("watch", err); }
+  if (!got) return WATCH.delete(k);   // asked again the next time the page opens
+  WATCH.set(k, got);
+  const e = S.cur && pageOf(S.cur); if (e && e["Title ID"] === id) $("watchBox").outerHTML = watchHTML(t);
+}
+function watchHTML(t){
+  const x = watchable(t) && canEdit() && WATCH.get(watchKey(t)); if (!x) return `<section class="watch" id="watchBox" hidden></section>`;
+  const have = myServices(), mine = n => have.includes(n), stream = [...x.stream.filter(mine), ...x.stream.filter(n => !mine(n))], when = notOut(t) || Number(t["Year"]) >= new Date().getFullYear() - 1 ? "yet" : "right now";
+  const row = (name, all) => all.length ? `<div class="wrow"><h3>${name}</h3><ul>${all.map(n => name === "Stream" && mine(n) ? `<li class="mine">${TICK}<span class="sr">You have </span>${esc(n)}</li>` : `<li>${esc(n)}</li>`).join("")}</ul></div>` : "";
+  const said = !stream.length ? (x.rent.length ? `Not streaming ${when}.` : `Not on any service ${when}.`) : have.length && !stream.some(mine) ? "Not on the services you have." : "";
+  return `<section class="watch" id="watchBox"><h2>Where to watch</h2>${row("Stream", stream.slice(0, Math.max(STREAM_ROW, stream.filter(mine).length)))}${said ? `<p>${said}</p>` : ""}${row("Rent or buy", x.rent.slice(0, RENT_ROW))}
+   <div class="wfoot"><button type="button" class="lnk" id="openServices">${have.length ? "Change your services" : "Pick your services"}</button><span>${esc(countryName(myCountry()))}. From JustWatch${x.link ? `, <a href="${esc(x.link)}" target="_blank" rel="noopener">links and prices on TMDB</a>` : ""}.</span></div></section>`;
+}
+/* The window where someone picks their country and services. d.all: what the country has, once it's known. */
+let SVC = null;
+async function servicesDialog(settings){
+  SVC = {country: myCountry(), have: new Set(myServices()), countries: [], all: null, wrong: false, settings};
+  openDlg(`<form method="dialog">${dlgHead("Your services", "They show first on every movie and TV page. You can change them in Settings too.")}
+  <div class="db"><div class="f"><label for="sv-country">Country</label><select id="sv-country"></select></div>
+   <fieldset class="svc"><legend>Services you have</legend><div id="svList" aria-live="polite"></div></fieldset></div>
+  <div class="df">${settings ? `<button type="button" class="btn ghost" id="openSet">Back to Settings</button>` : `<button class="btn ghost" value="cancel">Cancel</button>`}<button type="button" class="btn" id="saveServices">Done</button></div></form>`);
+  drawServices(); await loadServices();
+}
+function drawServices(){
+  const d = SVC, sel = $("sv-country"); if (!d || !sel) return;
+  const codes = [...new Set([...d.countries, d.country])].map(c => [c, countryName(c)]).sort((a, b) => a[1].localeCompare(b[1]));
+  sel.innerHTML = codes.map(([c, n]) => `<option value="${esc(c)}"${c === d.country ? " selected" : ""}>${esc(n)}</option>`).join("");
+  const all = [...new Set([...(d.all || []), ...d.have])].sort((a, b) => a.localeCompare(b));
+  $("svList").innerHTML = (d.wrong ? `<p class="empty-note">We couldn’t load the services. Close this and try again in a minute.</p>` : !d.all ? `<p class="empty-note">Loading…</p>` : !all.length ? `<p class="empty-note">We don’t know of any services there.</p>` : "")
+    + (d.all || d.have.size ? `<div class="svgrid">${all.map(n => `<label class="chk"><input type="checkbox" data-service="${esc(n)}"${d.have.has(n) ? " checked" : ""}><span>${esc(n)}</span></label>`).join("")}</div>` : "");
+}
+async function loadServices(){
+  const d = SVC, country = d.country; d.all = null; d.wrong = false; drawServices();
+  let got = null; try { const r = await SB.functions.invoke("lookup", {body: {services: country}}); got = r.data && r.data.services ? r.data : null; } catch (err) { console.warn("services", err); }
+  if (SVC !== d || d.country !== country) return;   // another window or country by now
+  if (got) { d.all = got.services; d.countries = got.countries || []; } else d.wrong = true;
+  drawServices();
+}
+async function saveServices(btn){
+  const d = SVC; btn.disabled = true; btn.textContent = "Saving…";
+  try { await saveMember({"Country": d.country, "Services": [...d.have].sort()}); }
+  catch (err) { btn.disabled = false; btn.textContent = "Done"; return toast(errText(err)); }
+  if (d.settings) settingsDialog(); else closeDlg();
+  toast(d.have.size ? "Services saved." : "Saved.");
+  const e = S.cur && pageOf(S.cur); if (e) { $("watchBox").outerHTML = watchHTML(titleOf(e)); loadWatch(titleOf(e)); }
+}
 /* How long a title is: the facts that are the same for everyone. */
 function lengthFacts(t){
   const media = t["Media Type"], facts = [];
@@ -1380,6 +1443,7 @@ function newHTML(e){
     ${aboutHTML(t)}
     ${acts && `<div class="ph-only newacts">${acts}</div>`}
     ${factsHTML(t, [...lengthFacts(t), ...seriesFact(t)])}
+    ${watchHTML(t)}
    </div>
    <aside class="dside">${acts && `<div class="newside">${acts}</div>`}${timesFrom(t)}</aside>
   </div></div>`;
@@ -1422,6 +1486,7 @@ function detailHTML(e){
     <p class="deck">${["Planned","Wishlist"].includes(e["Status"]) ? esc(label(e["Status"], media)) + ". " : ""}${esc(deckFor(e, t))}</p>
     ${pct != null && e["Status"] !== "Finished" ? `<div class="ruler"><div class="top"><span>Progress</span><span>${esc(progressText(e, t))}</span></div><div class="track" aria-hidden="true"><span class="bg"></span><span class="fill" style="width:${pct}%;background:${mcol(media)}"></span><span class="marks"></span></div></div>` : ""}
     ${factsHTML(t, facts, on.length ? `<div class="wide"><dt>On your lists</dt><dd>${on.map(l => `<button class="lnk" data-list="${esc(l.id)}">${esc(l.name)}</button>`).join(", ")}</dd></div>` : "")}
+    ${watchHTML(t)}
     <div class="notes"><h2>${own ? "Your notes" : "Notes"}${spoilTag(e["Notes"] && e["Notes Spoilers"] && notesShared())}</h2>${e["Notes"] ? `<div class="ruled">${esc(e["Notes"])}</div>` : `<p class="muted" style="margin:6px 0 0">No notes yet.</p>`}</div>
     ${e["DLC & Expansions"] ? `<div class="notes"><h2>DLC and expansions</h2><div class="ruled">${esc(e["DLC & Expansions"])}</div></div>` : ""}
     ${e["Review"] ? `<div class="notes"><h2>Review${spoilTag(e["Review Spoilers"])}</h2><div class="ruled">${esc(e["Review"])}</div></div>` : ""}
@@ -1586,7 +1651,7 @@ function showEntry(id, dir = 0){
   const d = $("detail");
   if (d.hidden) lastFocus = document.activeElement;
   S.cur = id; S.dir = dir; namePage(); paintTint(titleOf(e));
-  d.innerHTML = detailHTML(e); d.hidden = false; d.scrollTop = 0; loadAbout(titleOf(e));
+  d.innerHTML = detailHTML(e); d.hidden = false; d.scrollTop = 0; loadAbout(titleOf(e)); loadWatch(titleOf(e));
   document.body.style.overflow = "hidden";
   $("dClose").focus({preventScroll:true});
 }
@@ -2741,6 +2806,7 @@ function settingsDialog(sharing){
    ${matHTML()}
    ${lookHTML()}
    <div>${setRow("<b>Tour</b>Four quick stops around the site.", "startTour", "Start")}
+   ${setRow(`<b>Where you watch</b>${myServices().length ? esc(plural(myServices().length, "service", "services")) + `, ${esc(countryName(myCountry()))}.` : "Pick the streaming services you have."}`, "openServices", myServices().length ? "Change" : "Pick")}
    ${setRow("<b>Recently removed</b>Put back anything from the last 30 days.", "openGone", "Open")}
    ${setRow("<b>Your data</b>Keep a copy of your log.", "getData", "Download")}
    ${setRow(`<b>Bring in a log</b>${S.guest ? "To import one, sign up first. This log comes with you." : "From another app or a backup."}`, "getLog", S.guest ? "Sign up" : "Import")}
@@ -3779,6 +3845,8 @@ document.addEventListener("click", ev => {
   if (t.id === "whoSees") return settingsDialog(true);
   if (t.id === "saveSet") return saveSettings(t);
   if (t.id === "copyLink") return copyLink();
+  if (t.id === "openServices") return servicesDialog(!!t.closest("dialog"));
+  if (t.id === "saveServices") return saveServices(t);
   if (t.id === "startTour") {
     if (settingsChanged()) { toast("Save your changes first, then start the tour."); return $("saveSet").focus(); }
     closeDlg(); S.view = "home"; route(); return LNTour.begin();
@@ -3838,7 +3906,7 @@ document.addEventListener("click", ev => {
   }
 });
 dlg.addEventListener("change", ev => { const t = ev.target; if (t.id === "impFile" && t.files.length) importFiles(t.dataset.from, [...t.files]); if (t.dataset.item) importPick(t); if (t.dataset.onlist) tickList(t); if (t.id === "d-season") pickSeason(Number(t.value)); });
-document.addEventListener("change", ev => { if (ev.target.dataset.countagain) return countAgain(ev.target); if (ev.target.id === "sortSel" || ev.target.id === "phSort") { S.sort = ev.target.value; renderLibrary(); } if (ev.target.dataset.browse) { BR[ev.target.dataset.browse] = ev.target.value; renderBrowse(); } if (ev.target.dataset.stat) { ST[ev.target.dataset.stat] = ev.target.value; renderStats(); } if (ev.target.dataset.narrow) { S.narrow[ev.target.dataset.narrow] = ev.target.value; renderLibrary(); } if (ev.target.id === "h-year" || ev.target.id === "h-kind") { HIST[ev.target.id.slice(2)] = ev.target.value; HIST.most = 0; renderHistory(); } if (ev.target.id === "phStatus") { S.filter = ev.target.value; S.userFilter = true; renderLibrary(); } if (ev.target.id === "g-type" || ev.target.name === "g-kind") goalTypeFields(true); if (["g-media", "g-series"].includes(ev.target.id)) goalTypeFields(); if (ev.target.name === "p-vis") $("visNotes").hidden = ev.target.value !== "public"; });
+document.addEventListener("change", ev => { if (ev.target.dataset.countagain) return countAgain(ev.target); if (ev.target.id === "sortSel" || ev.target.id === "phSort") { S.sort = ev.target.value; renderLibrary(); } if (ev.target.dataset.browse) { BR[ev.target.dataset.browse] = ev.target.value; renderBrowse(); } if (ev.target.id === "sv-country" && SVC) { SVC.country = ev.target.value; loadServices(); } if (ev.target.dataset.service && SVC) SVC.have[ev.target.checked ? "add" : "delete"](ev.target.dataset.service); if (ev.target.dataset.stat) { ST[ev.target.dataset.stat] = ev.target.value; renderStats(); } if (ev.target.dataset.narrow) { S.narrow[ev.target.dataset.narrow] = ev.target.value; renderLibrary(); } if (ev.target.id === "h-year" || ev.target.id === "h-kind") { HIST[ev.target.id.slice(2)] = ev.target.value; HIST.most = 0; renderHistory(); } if (ev.target.id === "phStatus") { S.filter = ev.target.value; S.userFilter = true; renderLibrary(); } if (ev.target.id === "g-type" || ev.target.name === "g-kind") goalTypeFields(true); if (["g-media", "g-series"].includes(ev.target.id)) goalTypeFields(); if (ev.target.name === "p-vis") $("visNotes").hidden = ev.target.value !== "public"; });
 /* In the search window, the arrow keys go through what was found, and Enter opens the first one. */
 dlg.addEventListener("keydown", ev => {
   if (!dlg.querySelector(".finder")) return;
