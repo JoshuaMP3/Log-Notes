@@ -136,16 +136,20 @@ window.LNImport = (() => {
   const pick = (row, keys) => Object.fromEntries(keys.filter(k => row[k] != null).map(k => [k, row[k]]));
   const TITLE = ["title", "media_type", "creator", "year", "release_date", "genres", "series", "series_order", "part_type", "total", "unit", "length", "hours_main", "hours_full", "length_source", "source", "source_id", "cover_url", "seasons", "aired", "ended"];
   const ENTRY = ["status", "priority", "progress", "progress_unit", "up_next", "started", "finished", "format", "access", "copy", "store", "tags", "notes", "dlc_expansions", "rating", "recommended", "review", "review_date", "review_spoilers", "notes_spoilers", "added_at"];
+  const LINE = ["place", "line", "spoilers", "written_at"];
   const RUN = ["run_no", "status", "format", "started", "finished", "how_its_going", "updated_rating", "added_at"];
   const GOAL = ["year", "goal_type", "media_type", "target", "details", "goal", "visibility", "added_at"];
   const LIST = ["name", "about", "titles", "numbered", "is_public", "added_at"];
+  /* "notes" in an entry, here and from the other apps, is one note without a date. The database turns it into the title's first margin note.
+     Backups from before December 25, 2026 have it, and newer ones have margin_notes instead. */
   function backup(files){
     let d = null;
     for (const f of files) try { const x = JSON.parse(f.text); if (x && x.app === "Log Notes" && Array.isArray(x.entries)) d = x; } catch { /* not a backup: said below */ }
     if (!d) throw sorry("That doesn’t look like a Log Notes backup. Choose the full backup, with a name that ends in .json. The spreadsheet can’t be imported.");
     if (d.version !== 1) throw sorry("This backup was made by a newer version of Log Notes. Reload the page, then try again.");
     const items = d.entries.filter(e => e.title && e.title.title).map(e => ({media: e.title.media_type, title: e.title.title, year: e.title.year, titleId: e.title_id, row: pick(e.title, TITLE),
-      entry: pick(e, ENTRY), price: e.target_price, runs: (d.replays || []).filter(r => r.entry_id === e.id).map(r => pick(r, RUN))}));
+      entry: pick(e, ENTRY), price: e.target_price, runs: (d.replays || []).filter(r => r.entry_id === e.id).map(r => pick(r, RUN)),
+      lines: (d.margin_notes || []).filter(n => n.entry_id === e.id && n.line).map(n => pick(n, LINE))}));
     return {items, goals: (d.goals || []).map(g => pick(g, GOAL)), lists: (d.lists || []).map(l => pick(l, LIST))};   // backups from before December 24, 2026 have no lists
   }
 
