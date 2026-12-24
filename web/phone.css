@@ -113,9 +113,18 @@
 
  /* library and reviews */
  .headrow{align-items:flex-end}
- #v-library .lede,.ctl>label:not(:first-child),.ctl .seg2:has(#m-grid),.filters{display:none!important}
+ :is(#v-library,#v-lists) .lede,.ctl>label:not(:first-child),.ctl .seg2:has(#m-grid),.filters{display:none!important}
  #v-library .ctl{width:100%}
  #v-library .ctl>label{flex:1}
+ .libtabs{gap:0;margin-top:-6px}
+ .libtabs button{flex:1}
+ #v-lists .headrow>.btn{display:none}
+ #v-lists .btn.ph-only{display:flex!important;width:100%;min-height:48px;margin-top:28px}
+ .lcards{grid-template-columns:minmax(0,1fr);gap:28px;margin-top:20px}
+ .fan,.fan .pp{height:144px}.fan .pp,.fan .blank{width:96px}.fan .pp{margin-right:-42px}
+ #v-lists .none{padding-top:18px}
+ #v-list .shelf{margin-top:20px}
+ #v-list .acts{width:100%}#v-list .acts .btn{flex:1;min-height:48px}
  .ctl input{min-height:48px;font-size:16px;border-color:#AEB8C6;padding:0 14px}
  .ph-meds{display:flex!important;gap:4px;margin-top:10px}
  #v-reviews .ph-meds{margin-top:16px}
@@ -297,6 +306,7 @@
  dialog[open].deal{animation:deal .5s cubic-bezier(.2,.8,.25,1)}
  .wn .dh h3{font-size:26px}
  .wn-l li{display:grid;grid-template-columns:48px minmax(0,1fr);gap:10px 14px}
+ .ladd .wn-l li{grid-template-columns:48px minmax(0,1fr) auto}
  .wn-l .acts{grid-column:2;flex-wrap:wrap}
  .wn-l .btn{flex:1 1 auto;padding:0 12px;white-space:nowrap}
  .wn .df:has(#wnAgain){grid-template-columns:3fr 2fr}
@@ -312,3 +322,4 @@
 @media (max-width:379px){.lib .ph.card,.ph.card{padding-left:8px;padding-right:6px;font-size:12px;letter-spacing:-.02em}}
 @media (max-width:350px){.mcounts,[data-seg=media]{grid-template-columns:repeat(3,minmax(0,1fr))!important}.ph-meds button,[data-seg=media] button,.mcounts span{font-size:14px!important}}
 @media (max-width:350px){.home-in{--cv:80px!important}.going li,.ph-going{column-gap:12px!important}.ph-going .ph-row{gap:12px!important}:is(.going,.ph-going) .quick .btn{padding:0 2px;font-size:14px!important}}
+@media (max-width:350px){.fan .pp{margin-right:-51px}.lrows li{grid-template-columns:24px minmax(0,1fr) auto;gap:8px}.lrows .th{display:none}.mv button{width:40px}}
