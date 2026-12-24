@@ -1022,7 +1022,11 @@ function routeStart(fresh){
 }
 window.addEventListener("popstate", ev => {
   const st = ev.state && ev.state.i != null ? ev.state : null;
-  if ($("app").hidden) { if (st) spot = {...st}; return; }
+  if ($("app").hidden) {
+    if (st) spot = {...st};
+    else if (!S.uid && SHARED === null) showAuth(authFromURL());
+    return;
+  }
   const was = spot, open = dlg.open, asked = location.hash;
   if (st) spot = {...st};
   else {   // an address typed or pasted while the page was open
@@ -2113,20 +2117,99 @@ function visSaid(was){
   if (now.is_public && now.notes_public !== was.notes_public) return now.notes_public ? "Anyone can now see your notes." : "Only you can see your notes now.";
   return "";
 }
-/* The settings window: who can see the log, light or dark, a copy of the log to download, and logging out.
+const setRow = (text, id, label, kind = "") => `<div class="set-row"><p>${text}</p><button type="button" class="btn${kind}" id="${id}">${label}</button></div>`;
+/* The settings window: who can see the log, light or dark, a copy of the log to download, and the way to the account.
    sharing: opened from the Share window, so saving goes back there. */
 function settingsDialog(sharing){
-  const row = (text, id, label) => `<div class="set-row"><p>${text}</p><button type="button" class="btn" id="${id}">${label}</button></div>`;
   openDlg(`<form method="dialog">${dlgHead("Settings")}
   <div class="db">${S.guest ? `<p class="empty-note" style="margin:0">Guest logs are always private. To make yours public, add an email to keep it first.</p>` : visHTML()}
    ${matHTML()}
    ${lookHTML()}
-   <div>${row("<b>Your data</b>Keep a copy of your log.", "getData", "Download")}
-   ${row(`<b>Bring in a log</b>${S.guest ? "To import one, sign up first. This log comes with you." : "From another app or a backup."}`, "getLog", S.guest ? "Sign up" : "Import")}
-   ${row("<b>Leave a note</b>Report a bug, share an idea or say hi.", "setNote", "Write")}
-   ${row(S.guest ? "<b>Guest log</b>You’re trying Log Notes as a guest." : `<b>Account</b>You’re logged in as ${esc(S.me)}.`, "logoutBtn", "Log out")}</div></div>
+   <div>${setRow("<b>Your data</b>Keep a copy of your log.", "getData", "Download")}
+   ${setRow(`<b>Bring in a log</b>${S.guest ? "To import one, sign up first. This log comes with you." : "From another app or a backup."}`, "getLog", S.guest ? "Sign up" : "Import")}
+   ${setRow("<b>Leave a note</b>Report a bug, share an idea or say hi.", "setNote", "Write")}
+   ${setRow(S.guest ? "<b>Guest log</b>Sign up, log out or delete this log." : `<b>Account</b>You’re logged in as ${esc(S.me)}.`, "openAcc", "Manage")}</div></div>
   <div class="df"><button class="btn ghost" value="cancel">Cancel</button><button type="button" class="btn" id="saveSet"${sharing ? " data-sharing" : ""}>Save changes</button></div></form>`);
 }
+/* ----- the account: email, password, logging out and deleting. Guests have only the last two, and a way to sign up. -----
+   said: what was just done, shown at the top. */
+const myEmail = () => (S.session && S.session.user.email) || "";
+function accountDialog(said = ""){
+  openDlg(`<form method="dialog">${S.guest ? dlgHead("Your guest log", "Only this browser can open it.") : dlgHead("Account", "You’re logged in as " + esc(S.me) + ".")}
+  <div class="db">${said ? `<p class="auth-msg good" role="status">${esc(said)}</p>` : ""}<div>
+   ${S.guest ? setRow("<b>Keep it</b>Sign up to open it on any device.", "accKeep", "Sign up")
+    : setRow(`<b>Email</b>${esc(myEmail())}`, "accMail", "Change") + setRow("<b>Password</b>Pick one you don’t use anywhere else.", "accPass", S.needsPass ? "Set" : "Change")}
+   ${setRow(`<b>Log out</b>${S.guest ? "You can’t get back into a guest log after this." : "Your log stays saved."}`, "logoutBtn", "Log out")}
+   ${setRow(S.guest ? "<b>Delete this log</b>Removes everything in it for good." : "<b>Delete account</b>Removes your log, email and password for good.", "accGone", "Delete", " del")}</div></div>
+  <div class="df"><button type="button" class="btn ghost" id="openSet">Back to Settings</button></div></form>`);
+}
+const accWrong = txt => { const p = $("accMsg"); p.textContent = txt; p.hidden = !txt; };
+const passField = (id, label, auto, hint = "") => `<div class="af"><label for="${id}">${label}</label>${passBox(id, auto)}${hint ? `<span class="hint">${hint}</span>` : ""}</div>`;
+const accFoot = (id, label) => `<div class="df"><button type="button" class="btn ghost" id="openAcc">Cancel</button><button type="button" class="btn" id="${id}">${label}</button></div>`;
+function mailDialog(){
+  openDlg(`<form method="dialog" class="acc">${dlgHead("Change your email", "Now: " + esc(myEmail()))}
+  <div class="db"><div class="af"><label for="m-new">New email</label><div class="box"><input id="m-new" type="email" autocomplete="email" maxlength="254"></div></div>
+   ${passField("m-pass", "Your password", "current-password", "So nobody else can change it on a device you left open.")}
+   <p class="empty-note" style="margin:0">We’ll send a link to your new address and one to your old address. Your email changes once you’ve opened both.</p>
+   <p class="auth-msg bad" id="accMsg" role="alert" hidden></p></div>${accFoot("saveMail", "Send the links")}</form>`);
+  $("m-new").focus();
+}
+function newPassDialog(){
+  openDlg(`<form method="dialog" class="acc">${dlgHead("Change your password")}
+  <div class="db">${passField("p-old", "Current password", "current-password")}${passField("p-new", "New password", "new-password", "At least 8 characters.")}
+   <p class="auth-msg bad" id="accMsg" role="alert" hidden></p></div>${accFoot("saveNewPass", "Save password")}</form>`);
+  $("p-old").focus();
+}
+/* Asks for the password again before changing how someone gets in. Gives back what went wrong, if anything. */
+async function checkPass(password){
+  const {error} = await SB.auth.signInWithPassword({email: myEmail(), password});
+  return !error ? "" : /invalid login credentials/i.test(error.message || "") ? "That’s not your current password." : authErr(error);
+}
+async function saveAccount(btn){
+  const mail = btn.id === "saveMail", now = $(mail ? "m-pass" : "p-old").value, next = $(mail ? "m-new" : "p-new").value, label = btn.textContent;
+  const email = next.trim();
+  if (mail && !/^\S+@\S+\.\S+$/.test(email)) return accWrong("That email doesn’t look right.");
+  if (mail && email.toLowerCase() === myEmail().toLowerCase()) return accWrong("That’s already your email.");
+  if (!now) return accWrong(mail ? "Type your password too." : "Type your current password first.");
+  if (!mail && next.length < 8) return accWrong("Pick a longer password: at least 8 characters.");
+  if (!mail && next === now) return accWrong("Pick a password that’s different from the current one.");
+  btn.disabled = true; btn.textContent = mail ? "Sending…" : "Saving…"; accWrong("");
+  let wrong = await checkPass(now);
+  if (!wrong) {
+    const {error} = await (mail ? SB.auth.updateUser({email}, {emailRedirectTo: here()}) : SB.auth.updateUser({password: next}));
+    wrong = !error ? "" : /already|exists|registered/i.test(error.message || "") && mail ? "That email already has a Log Notes account." : authErr(error);
+  }
+  if (!btn.isConnected) return toast(wrong || (mail ? "We sent the links." : "Password changed."));   // the window was closed meanwhile
+  if (wrong) { btn.disabled = false; btn.textContent = label; return accWrong(wrong); }
+  accountDialog(mail ? `We sent the links. Your email stays ${myEmail()} until you’ve opened both.` : "Password changed.");
+}
+/* Deleting asks for the name of the log, so nobody does it by accident. */
+function goneDialog(){
+  const n = S.entries.filter(e => e["Member"] === S.me).length, what = n === 1 ? "The title in your log" : n ? `All ${n} titles in your log` : "Your log";
+  openDlg(`<form method="dialog" class="acc">${dlgHead(S.guest ? "Delete this log?" : "Delete your account?", "This can’t be undone.")}
+  <div class="db"><div class="goes"><div><h4>What goes</h4><ul><li>${what}, with your scores, reviews, notes and goals</li>${S.guest ? "" : "<li>Your public page and its link</li><li>Your email and password</li>"}</ul></div>
+    <div><h4>What stays</h4><ul>${S.guest ? "" : "<li>Titles you added to the shared catalog, without your name</li>"}<li>Notes you sent us, without your name</li></ul></div></div>
+   <div>${setRow("<b>Want a copy first?</b>You can bring it back in later.", "getData", "Download")}</div>
+   <label class="f">Type ${esc(S.me)} to confirm<input id="g-name" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" maxlength="40"></label>
+   <p class="auth-msg bad" id="accMsg" role="alert" hidden></p></div>
+  <div class="df"><button type="button" class="btn ghost" id="openAcc">${S.guest ? "Keep this log" : "Keep my account"}</button><button type="button" class="btn danger" id="saveGone" disabled>${S.guest ? "Delete this log" : "Delete my account"}</button></div></form>`);
+}
+const nameTyped = () => v("g-name").trim().replace(/^@/, "").toLowerCase() === S.me.trim().toLowerCase();
+async function deleteAccount(btn){
+  if (!nameTyped()) return;
+  const label = btn.textContent; btn.disabled = true; btn.textContent = "Deleting…";
+  const {error} = await SB.rpc("delete_my_account");
+  if (error) { if (!btn.isConnected) return toast(errText(error)); btn.disabled = false; btn.textContent = label; return accWrong(errText(error)); }
+  A.gone = S.guest ? "guest" : "account"; A.email = A.who = "";
+  closeDlg(); LNLook.keep(); try { localStorage.removeItem("ln-later"); } catch {}
+  await SB.auth.signOut({scope: "local"});   // the log-in is gone on the server, so only this browser has to forget it
+}
+dlg.addEventListener("input", ev => { if (ev.target.id === "g-name") $("saveGone").disabled = !nameTyped(); });
+/* Enter saves. Without this it would press the first button in the window, which closes it. */
+dlg.addEventListener("keydown", ev => {
+  if (ev.key !== "Enter" || !ev.target.matches(".acc input")) return;
+  ev.preventDefault(); const btn = dlg.querySelector("#saveMail,#saveNewPass,#saveGone"); if (!btn.disabled) btn.click();
+});
 /* The material of the whole site, saved with the account. Picking one shows it straight away, like light and dark below. */
 function matHTML(){
   const now = LNLook.known(DB.prof.page_style), pick = (name, v, on, label, i) => `<label><input type="radio" name="${name}" value="${v}"${on ? " checked" : ""}>${i}${label}</label>`;
@@ -2707,18 +2790,19 @@ function paintGuestBar(){
 function keepDialog(){
   openDlg(`<form method="dialog">${dlgHead("Sign up and keep your log", "Add your email. We’ll send a link to confirm it, then you’ll set a password.")}
   <div class="db"><label class="f">Email<input id="k-email" type="email" autocomplete="email" placeholder="you@example.com"></label>
-   <p class="empty-note" style="margin:0">Everything you’ve logged stays. Your log stays private until you choose otherwise.</p></div>
+   <p class="empty-note" style="margin:0">Everything you’ve logged stays. Your log stays private until you choose otherwise.</p>${hasAgreed() ? "" : agreeBox()}</div>
   <div class="df"><button class="btn ghost" value="cancel">Not now</button><button type="button" class="btn" id="saveKeep">Send the link</button></div></form>`);
 }
 /* A guest signs up by adding an email to the log they have. A new account would leave that log behind. Gives back what went wrong, if anything. */
 async function keepWith(email){
-  const {error} = await SB.auth.updateUser({email, data: {needs_password: true}}, {emailRedirectTo: here()});
+  const {error} = await SB.auth.updateUser({email, data: {needs_password: true, terms: TERMS}}, {emailRedirectTo: here()});
   return !error ? "" : /already|exists|registered/i.test(error.message || "") ? "That email already has a Log Notes account. A guest log can’t be added to it."
-    : /not authorized/i.test(error.message || "") ? "Log Notes can’t send email to that address yet. Your guest log is still here, so keep using it as a guest for now." : authErr(error);
+    : authErr(error) + (noMail(error) ? " Your guest log is still here in the meantime." : "");
 }
 async function saveKeep(btn){
   const email = v("k-email").trim();
   if (!/^\S+@\S+\.\S+$/.test(email)) return toast("That email doesn’t look right.");
+  if (!A.agreed && !hasAgreed()) return toast(NOT_AGREED);
   btn.disabled = true; btn.textContent = "Sending…";
   const wrong = await keepWith(email);
   if (wrong) { btn.disabled = false; btn.textContent = "Send the link"; return toast(wrong); }
@@ -2903,6 +2987,16 @@ document.addEventListener("click", ev => {
     return downloadDialog();
   }
   if (t.id === "saveData") return saveData(t);
+  if (t.id === "openAcc") {
+    if (settingsChanged()) { toast("Save your changes first, then open this."); return $("saveSet").focus(); }
+    return accountDialog();
+  }
+  if (t.id === "accKeep") return keepDialog();
+  if (t.id === "accMail") return S.needsPass ? toast("Set a password first.") : mailDialog();
+  if (t.id === "accPass") return S.needsPass ? passDialog() : newPassDialog();
+  if (t.id === "accGone") return goneDialog();
+  if (t.id === "saveMail" || t.id === "saveNewPass") return saveAccount(t);
+  if (t.id === "saveGone") return deleteAccount(t);
   if (t.id === "setNote") {
     if (settingsChanged()) { toast("Save your changes first, then leave a note."); return $("saveSet").focus(); }
     return noteDialog(true);
@@ -2963,7 +3057,18 @@ const AUTH_SIDE = `<aside class="auth-side">
 const here = () => location.origin + location.pathname;
 const passBox = (id, auto, val = "") => `<div class="box"><input id="${id}" type="password" autocomplete="${auto}" value="${esc(val)}" required minlength="8"><button type="button" class="peek" data-peek="${id}" aria-pressed="false">Show</button></div>`;
 const authMsg = (txt, kind = "bad") => txt ? `<p class="auth-msg ${kind}" role="${kind === "bad" ? "alert" : "status"}">${esc(txt)}</p>` : "";
-const A = {view: "login", email: "", who: "", msg: "", kind: "bad", user: ""};
+const A = {view: "login", email: "", who: "", msg: "", kind: "bad", user: "", agreed: false};
+const TERMS = "2026-12-24";   // the date on terms.html and privacy.html, saved with the account of whoever accepts them
+const agreeBox = () => `<label class="agree"><input type="checkbox" id="agree"${A.agreed ? " checked" : ""}><span>I’m 16 or older and I accept the <a href="terms.html" target="_blank" rel="noopener">terms of use</a>. The <a href="privacy.html" target="_blank" rel="noopener">privacy notice</a> says what we keep.</span></label>`;
+const NOT_AGREED = "Tick the box to say you’re 16 or older and accept the terms.";
+const hasAgreed = () => !!(S.session && S.session.user.user_metadata && S.session.user.user_metadata.terms);
+/* The pages before logging in have addresses, so Back works. */
+const AUTH_AT = ["login", "signup", "guest", "forgot"];
+const authFromURL = () => { const h = location.hash.slice(1); return AUTH_AT.includes(h) ? h : "front"; };
+function goAuth(view){
+  if (!S.uid && view !== A.view) history.pushState({auth: view}, "", view === "front" ? location.pathname : "#" + view);
+  showAuth(view); window.scrollTo(0, 0);
+}
 
 function showAuth(view, msg = "", kind = "bad"){
   A.view = view; A.msg = msg; A.kind = kind;
@@ -2972,13 +3077,27 @@ function showAuth(view, msg = "", kind = "bad"){
   /* A guest can go back to their log from here, and signing up keeps it. */
   const guest = S.guest && !!S.uid, newHere = `<button type="button" class="ghostbtn guestbtn" data-auth="signup">New here? Sign up</button>`;
   sw.innerHTML = guest ? `<button class="auth-link" id="guestBack">Back to my guest log</button>`
+    : view === "front" ? `<button class="auth-link" data-auth="login">Log in</button><button class="btn act" data-auth="signup">Start your log</button>`
+    : view === "gone" ? "" : view === "guest" ? `Already have a log? <button class="auth-link" data-auth="login">Log in</button>`
     : view === "signup" ? `Already have a log? <button class="auth-link" data-auth="login">Log in</button>`
     : view === "forgot" ? `New here? <button class="auth-link" data-auth="signup">Sign up</button>` : "";
-  if (view === "signup" && guest) body.innerHTML = `<main class="auth-sheet"><section class="auth-form"><div class="margin"></div><div class="auth-body">
+  if (view === "front") return LNFront.show(body);
+  if (view === "guest") body.innerHTML = `<main class="auth-solo"><div class="auth-note"><span class="tape" aria-hidden="true"></span>
+   <h1>Try it as a guest</h1>
+   <p>No email needed. Only this browser can open a guest log, and it may be deleted after 30 days without a visit. Sign up later to keep it.</p>
+   <form id="fGuest" novalidate>${agreeBox()}
+    ${authMsg(A.msg, A.kind)}
+    <div class="row"><button class="go" type="submit">Start my guest log</button><button type="button" class="ghostbtn" data-auth="signup">Sign up instead</button></div></form></div></main>`;
+  else if (view === "gone") body.innerHTML = `<main class="auth-solo"><div class="auth-note"><span class="tape" aria-hidden="true"></span>
+   <h1>${A.gone === "guest" ? "Your guest log is deleted" : "Your account is deleted"}</h1>
+   <p>${A.gone === "guest" ? "Everything in it is gone. Thanks for trying Log Notes." : "Your log, email and password are gone. Thanks for keeping your log here."}</p>
+   <div class="row"><a class="ghostbtn" style="text-decoration:none" href="./">Go to the front page</a></div></div></main>`;
+  else if (view === "signup" && guest) body.innerHTML = `<main class="auth-sheet"><section class="auth-form"><div class="margin"></div><div class="auth-body">
    <p class="auth-kick">Page 1</p><h1>Sign up and keep your log</h1>
    <p class="lede">Everything you’ve logged as a guest stays, and you can open it on any device.</p>
    <form class="auth-fields" id="fKeep" novalidate>
     <div class="af"><label for="ke-email">Email</label><div class="box"><input id="ke-email" type="email" autocomplete="email" placeholder="you@example.com" value="${esc(A.email)}" required></div></div>
+    ${hasAgreed() ? "" : agreeBox()}
     ${authMsg(A.msg, A.kind)}
     <button class="go" type="submit">Send the link</button>
     <p class="auth-small">We’ll email you a link to confirm your address. Then you’ll set a password.</p>
@@ -2997,13 +3116,13 @@ function showAuth(view, msg = "", kind = "bad"){
     <fieldset class="af vis"><legend>Who can see your log?</legend><div class="vis-row">
      <label><input type="radio" name="vis" value="public" checked><span><b>Public</b><span>Anyone can see your library, scores and reviews. Goals and target prices stay private.</span></span></label>
      <label><input type="radio" name="vis" value="private"><span><b>Private</b><span>Only you can see it. You can change this later.</span></span></label></div></fieldset>
+    ${agreeBox()}
     ${authMsg(A.msg, A.kind)}
     <button class="go" type="submit">Create my log</button>
     <p class="auth-small">We’ll email you a link to confirm your address.</p>
    </form>
    <div class="guest-or"><span>or</span></div>
-   <button type="button" class="ghostbtn guestbtn" id="guestBtn">Try it as a guest</button>
-   <p class="auth-small">No email needed. Only this browser can open a guest log, and it may be deleted after 30 days without a visit. Sign up to keep it.</p></div></section>${AUTH_SIDE}</main>`;
+   <button type="button" class="ghostbtn guestbtn" data-auth="guest">Try it as a guest</button></div></section>${AUTH_SIDE}</main>`;
   else if (view === "login") body.innerHTML = `<main class="auth-sheet"><section class="auth-form"><div class="margin"></div><div class="auth-body">
    <p class="auth-kick">${esc(new Date().toLocaleDateString(undefined, {month:"short", day:"numeric", year:"numeric"}))}</p><h1>${guest ? "Log in" : "Welcome back"}</h1>
    <p class="lede">${guest ? "For people who already have an account." : "Pick up where you left off."}</p>
@@ -3016,8 +3135,7 @@ function showAuth(view, msg = "", kind = "bad"){
    </form>
    <div class="guest-or"><span>or</span></div>
    ${newHere}
-   ${guest ? `<p class="auth-small">Your guest log comes with you when you sign up.</p>` : `<button type="button" class="ghostbtn guestbtn" id="guestBtn">Try it as a guest</button>
-   <p class="auth-small">No email needed. Only this browser can open a guest log, and it may be deleted after 30 days without a visit. Sign up to keep it.</p>`}</div></section>
+   ${guest ? `<p class="auth-small">Your guest log comes with you when you sign up.</p>` : `<button type="button" class="ghostbtn guestbtn" data-auth="guest">Try it as a guest</button>`}</div></section>
    <aside class="auth-side"><p style="font:15px var(--type);color:var(--muted)">Left on your desk</p>
     <p>Your library, reviews and goals are saved to your account, so they follow you to any device.</p>
     <ul class="auth-chips" aria-hidden="true"><li class="m-Game">Games</li><li class="m-Movie">Movies</li><li class="m-TV">TV</li><li class="m-Book">Books</li><li class="m-Manga">Manga</li><li class="m-Anime">Anime</li></ul></aside></main>`;
@@ -3053,7 +3171,9 @@ function hideAuth(){ $("auth").hidden = true; $("app").hidden = false; LNLook.we
 function authErr(e){
   const m = String((e && e.message) || "");
   if (/invalid login credentials/i.test(m)) return "That email and password don’t match.";
-  if (/not authorized/i.test(m)) return "Log Notes can’t send email to that address yet. For now, you can try it as a guest.";   // until the project has its own email sender
+  /* Supabase's own email sender: it can refuse an address, and it only sends a few emails an hour. */
+  if (/not authorized/i.test(m)) return "Log Notes can’t send email to that address yet.";
+  if (/email rate limit/i.test(m)) return "Log Notes can only send a few emails an hour, and it has reached that limit. Try again in an hour.";
   if (/email not confirmed/i.test(m)) return "Confirm your email first. We sent you a link when you signed up.";
   if (/already registered|already exists/i.test(m)) return "There’s already an account with that email. Log in instead.";
   if (/password/i.test(m) && /least|short|weak/i.test(m)) return "Pick a longer password: at least 8 characters.";
@@ -3072,6 +3192,7 @@ async function loginByName(username, password){
   const {error: late} = await SB.auth.setSession(data);
   return late ? authErr(late) : "";
 }
+const noMail = e => /not authorized|email rate limit/i.test((e && e.message) || "");
 const busy = (f, on, txt) => { const b = f.querySelector(".go"); if (!b) return; if (on) { b.dataset.t = b.textContent; b.textContent = txt; } else b.textContent = b.dataset.t || b.textContent; b.disabled = on; };
 
 let uT = 0;
@@ -3086,7 +3207,7 @@ document.addEventListener("input", ev => {
   }, 300);
 });
 document.addEventListener("click", async ev => {
-  const a = ev.target.closest("[data-auth]"); if (a) { ev.preventDefault(); return showAuth(a.dataset.auth); }
+  const a = ev.target.closest("[data-auth]"); if (a) { ev.preventDefault(); return goAuth(a.dataset.auth); }
   const pk = ev.target.closest("[data-peek]");
   if (pk) { const i = $(pk.dataset.peek), show = i.type === "password"; i.type = show ? "text" : "password"; pk.textContent = show ? "Hide" : "Show"; pk.setAttribute("aria-pressed", show); return; }
   if (ev.target.id === "resendBtn") {
@@ -3097,20 +3218,22 @@ document.addEventListener("click", async ev => {
   }
   if (ev.target.id === "guestLogin") { A.switching = true; showAuth("login"); return window.scrollTo(0, 0); }
   if (ev.target.id === "guestBack") { A.switching = false; return hideAuth(); }
-  if (ev.target.id === "guestBtn") {
-    const b = ev.target; b.disabled = true; b.textContent = "Starting…";
-    const {error} = await SB.auth.signInAnonymously();
-    if (error) return showAuth(A.view, /anonymous/i.test(error.message || "") ? "Guest mode isn’t switched on yet. Sign up or log in for now." : authErr(error));
-    return;
-  }
   if (ev.target.closest("#logoutBtn")) {
     if (S.guest && !confirm("You’re using a guest log. If you log out, you can’t get back into it. Log out anyway?")) return;
     LNLook.keep(); await SB.auth.signOut(); location.hash = ""; location.reload();
   }
 });
+document.addEventListener("change", ev => { if (ev.target.id === "agree") A.agreed = ev.target.checked; });
 document.addEventListener("submit", async ev => {
-  const f = ev.target; if (!f.id || !/^f(Signup|Keep|Login|Forgot|Reset)$/.test(f.id)) return;
+  const f = ev.target; if (!f.id || !/^f(Signup|Keep|Guest|Login|Forgot|Reset)$/.test(f.id)) return;
   ev.preventDefault();
+  if (f.id === "fGuest") {
+    if (!A.agreed) return showAuth("guest", NOT_AGREED);
+    busy(f, true, "Starting…");
+    const {error} = await SB.auth.signInAnonymously({options: {data: {terms: TERMS}}});
+    if (error) showAuth("guest", /anonymous/i.test(error.message || "") ? "Guest mode isn’t switched on yet. Sign up or log in for now." : authErr(error));
+    return;
+  }
   if (f.id === "fSignup") {
     const user = $("su-user").value.trim(), email = $("su-email").value.trim(), pass = $("su-pass").value;
     const pub = (f.querySelector("input[name=vis]:checked") || {}).value !== "private";
@@ -3118,9 +3241,10 @@ document.addEventListener("submit", async ev => {
     if (!/^[A-Za-z0-9_]{1,40}$/.test(user)) return showAuth("signup", "Pick a username with letters, numbers or underscores.");
     if (!/^\S+@\S+\.\S+$/.test(email)) return showAuth("signup", "That email doesn’t look right.");
     if (pass.length < 8) return showAuth("signup", "Pick a longer password: at least 8 characters.");
+    if (!A.agreed) return showAuth("signup", NOT_AGREED);
     busy(f, true, "Creating…");
-    const {data, error} = await SB.auth.signUp({email, password: pass, options: {data: {username: user, is_public: pub}, emailRedirectTo: here()}});
-    if (error) return showAuth("signup", authErr(error));
+    const {data, error} = await SB.auth.signUp({email, password: pass, options: {data: {username: user, is_public: pub, terms: TERMS}, emailRedirectTo: here()}});
+    if (error) return showAuth("signup", authErr(error) + (noMail(error) ? " You can try it as a guest in the meantime." : ""));
     if (data.session) return;          // email confirmation is off: onAuthStateChange opens the notebook
     if (data.user && Array.isArray(data.user.identities) && !data.user.identities.length) return showAuth("signup", "There’s already an account with that email. Log in instead.");
     return showAuth("check");
@@ -3128,6 +3252,7 @@ document.addEventListener("submit", async ev => {
   if (f.id === "fKeep") {
     const email = $("ke-email").value.trim(); A.email = email; A.who = "";
     if (!/^\S+@\S+\.\S+$/.test(email)) return showAuth("signup", "That email doesn’t look right.");
+    if (!A.agreed && !hasAgreed()) return showAuth("signup", NOT_AGREED);
     busy(f, true, "Sending…");
     const wrong = await keepWith(email);
     return wrong ? showAuth("signup", wrong) : showAuth("check");
@@ -3146,7 +3271,7 @@ document.addEventListener("submit", async ev => {
     if (!/^\S+@\S+\.\S+$/.test(email)) return showAuth("forgot", "That email doesn’t look right.");
     busy(f, true, "Sending…");
     const {error} = await SB.auth.resetPasswordForEmail(email, {redirectTo: here()});
-    return error ? showAuth("forgot", /not authorized/i.test(error.message || "") ? "Log Notes can’t send email to that address yet, so there’s no reset link." : authErr(error)) : showAuth("forgot", "If that email has an account, a reset link is on its way.", "good");
+    return error ? showAuth("forgot", authErr(error)) : showAuth("forgot", "If that email has an account, a reset link is on its way.", "good");
   }
   if (f.id === "fReset") {
     const pass = $("rp-pass").value;
@@ -3240,9 +3365,15 @@ if (/type=recovery/.test(location.hash)) A.recovering = true;
 if (SHARED !== null) openShared();
 else SB.auth.onAuthStateChange((event, session) => {
   if (event === "PASSWORD_RECOVERY") { A.recovering = true; return setTimeout(() => showAuth("reset"), 0); }
-  if (event === "SIGNED_OUT") { S.uid = ""; return setTimeout(() => showAuth("login"), 0); }
-  if (session && (event === "SIGNED_IN" || event === "INITIAL_SESSION")) setTimeout(() => openNotebook(session), 0);
-  else if (event === "INITIAL_SESSION" && !session) setTimeout(() => showAuth(A.recovering ? "reset" : h0 === "signup" ? "signup" : "login"), 0);
+  if (event === "SIGNED_OUT") { S.uid = ""; return setTimeout(() => showAuth(A.gone ? "gone" : "login"), 0); }
+  const half = event === "INITIAL_SESSION" && /(^|&)message=Confirmation/.test(h0) ? "That’s one of two. Now open the link we sent to your other address." : "";   // changing an email takes two links
+  if (session && (event === "SIGNED_IN" || event === "INITIAL_SESSION")) setTimeout(() => { openNotebook(session); if (half) toast(half); }, 0);
+  else if (event === "INITIAL_SESSION" && !session) setTimeout(() => {
+    if (A.recovering) return showAuth("reset");
+    if (half) return showAuth("login", half, "good");
+    if (/(^|&)error=/.test(h0)) return showAuth("login", "That link has expired or was already used. Try logging in, or ask for a new one.");
+    showAuth(viewIn(h0) || h0.startsWith("t/") ? "login" : authFromURL());   // a link to somewhere in the log asks for a log-in first
+  }, 0);
 });
 document.addEventListener("visibilitychange", () => { if (!document.hidden && S.loaded && !document.querySelector("dialog[open]")) refresh().then(() => render()).catch(() => {}); });
 }

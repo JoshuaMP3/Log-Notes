@@ -14,8 +14,13 @@ Log Notes is a notebook-style tracker for the games, movies, books, manga and an
 
 ## The website
 
-`web/index.html` is the Log Notes page: Home, Library, Reviews, Goals, the title page, Log a title, the saving animation and the profile. It also holds the sign-up, log-in, check-your-email and reset-password screens. Everything is saved in Supabase; each person sees only their own notebook, plus public logs someone shares with them.
+`web/index.html` is the Log Notes page: Home, Library, Reviews, Goals, the title page, Log a title, the saving animation and the profile. It also holds the front page and the sign-up, log-in, guest, check-your-email and reset-password screens. Everything is saved in Supabase; each person sees only their own notebook, plus public logs someone shares with them.
 
+- **The front page** (`front.js`, `front.css`) is what people see when they aren't logged in. Its covers, ribbon and picks work without an account, and nothing tapped there is saved. `#login`, `#signup`, `#guest` and `#forgot` open those screens directly.
+- **Help, privacy, terms and page not found** are plain pages of their own (`help.html`, `privacy.html`, `terms.html`, `404.html`) that share `pages.css` and `pages.js`. The Help form needs no log-in: `send_message()` saves it in the `feedback` table with the email to write back to (3 an hour for one email, 50 a day for the whole site).
+- **Changing the terms or the privacy notice**: change the date at the top of the page, and `TERMS` in `app.js` to match. That date is saved with each account that ticks the box, so it's clear which version they accepted. If the site starts keeping something new, or uses a new outside service, add it to `privacy.html`.
+- **The account window** (Settings) changes the email and password, logs out, and deletes the account through `delete_my_account()`. Deleting removes the log for good. Titles that person added to the catalog and notes they sent stay, without their name.
+- **The link picture** (`share-card.png`) is what shows when someone shares any link to the site, public logs too: GitHub Pages can't make one per person.
 - **Covers** come from the cover link stored with each title (from the site the title was found on, or a link someone pastes). Picture uploads are turned off, so covers use no Supabase storage.
 - **The title drop-down** in the Log It window shows catalog matches first, then asks the `lookup` Edge Function for more, best known first. It waits for a pause in typing, and keeps answers until the page is closed. Picking a title that's already in the catalog links to it; a title from outside is added to the catalog when it's logged. Guests only see catalog titles.
 - **The yearly recap** opens on December 31, with a note on Home until the end of January. `recap.js` draws the card as one picture, so the saved or shared copy matches the page. Covers from sites that don't allow copying show on the page, but the saved picture uses the title instead.
@@ -33,7 +38,7 @@ Log Notes is a notebook-style tracker for the games, movies, books, manga and an
 - **"Cleared"** is a stamp and a line on Home's desk when someone finishes a title there. It goes when they leave Home, so a finished cover never keeps a stamp.
 - **What's next?** on Home asks how much time someone has and what they're in the mood for, then deals a card: titles to carry on with, titles from Up next, and one or two they haven't logged. Titles in Up next on Home also have their own Start button, which does the same as Start it on the card. `fitsTime()` in `app.js` says what fits an evening, a weekend or longer. `freshPicks()` finds the new ones in the shared catalog, by series, maker and genres of the titles this person liked. The order of Up next is saved by the `save_queue()` database function.
 - **Sharing a log**: `?log=name` shows someone's public log, read only and without logging in. It comes from the `shared_log()` database function, which leaves out goals, target prices, stores and copies, and includes notes only if the person allows it. A private log and a name nobody uses give the same answer. To show something new on that page, add it to the function.
-- **Notes to whoever runs the site**: "Leave a note" (Settings and the bottom of every page) and "Something wrong?" (under the cover on a title page) go to the `feedback` table through `send_feedback()`. Guests can send too. The function checks what was sent and how often: 5 an hour and 20 a day for one person, 300 a day for the whole site. The site can't read notes back. To read them, open **Table Editor > feedback** in Supabase; `done` is there to tick off.
+- **Notes to whoever runs the site**: "Leave a note" (Settings and the bottom of every page) and "Something wrong?" (under the cover on a title page) go to the `feedback` table through `send_feedback()`. Guests can send too. The function checks what was sent and how often: 5 an hour and 20 a day for one person, 300 a day for the whole site. The site can't read notes back. To read them, open **Table Editor > feedback** in Supabase; `done` is there to tick off, and `reply_to` is the email of someone who wrote from the Help page.
 - `web/phone.css`: the phone layout (screens up to 700px wide). Pieces marked `ph-only` in `app.js` show only there.
 - `config.js` holds the project URL and the *publishable* key. That key is meant to be public; the row-level security rules decide what each person can read or change.
 
@@ -56,7 +61,7 @@ To try it on your own computer, serve the `web` folder (for example `python3 -m 
 - **replays** and **goals**: replay runs with updated scores, and yearly goals. The page does the counting, not the database: `goalStats()` in `app.js` for every goal, and `backlogGoal()` for Oldest first, One a month, Finish the series and Quick wins. Finish the series keeps the series name in `details`.
 - **settings**: the option lists the site uses (statuses, formats, tags, stores, status labels per medium).
 - **catalog_sync_runs**: a log of each catalog refresh.
-- **feedback**: notes and title reports people sent, with the name of their log. Closed to the site: only `send_feedback()` writes here.
+- **feedback**: notes and title reports people sent, with the name of their log. Closed to the site: only `send_feedback()` and `send_message()` write here.
 
 Row-level security is on for every table. Anyone can read the catalog. People can read and change only their own notebook; a public one is opened through `shared_log()`.
 
