@@ -29,6 +29,7 @@ Log Notes is a notebook-style tracker for the games, movies, books, manga and an
 - **Search** opens from the round button or the `/` key, and looks through the whole log in the browser: `findIn()` in `app.js`. Accents, capitals and curly quotation marks don't matter, and the Library's own search box uses the same rules.
 - **The full history** (`#history`) lists everything `logEvents(all, true)` finds, by month. An import is one line, titles keep their old dates, and finishes with only a year come last in that year.
 - **Undo**: titles, reviews and goals go through `remove_from_log()`, which keeps a copy in the `removed` table, and `put_back()` restores it. Both run as the person calling them. Copies are deleted after 30 days (a daily job), or when the account goes. A table that should be restorable has to be in the list inside `put_back()`.
+- **Spoilers**: a review or a note can be marked (`review_spoilers`, `notes_spoilers`). The public page then leaves the words out and shows bars until the visitor asks for them: `saidHTML()` in `app.js`. The recap never quotes a marked review.
 - **The Library's filters** for genre, year and score are in `NARROW` in `app.js`. The catalogs name genres differently, so `SAME_GENRE` says which names count as one.
 - **Page names** in the browser's tab come from `namePage()`.
 - **The yearly recap** opens on December 31, with a note on Home until the end of January. `recap.js` draws the card as one picture, so the saved or shared copy matches the page. Covers from sites that don't allow copying show on the page, but the saved picture uses the title instead.
@@ -64,7 +65,7 @@ To try it on your own computer, serve the `web` folder (for example `python3 -m 
 
 - **profiles**: one notebook per person, public or private. Also the favorites and the look of their page. A sign-up that includes a `username` gets a notebook automatically once the email is confirmed.
 - **titles**: the shared catalog everyone logs from, with covers, release dates, creators, genres and length.
-- **entries**: a person's log of a title: status, progress (for games, a percentage or hours played), dates, score, review, tags and notes.
+- **entries**: a person's log of a title: status, progress (for games, a percentage or hours played), dates, score, review, tags, notes and spoiler marks.
 - **entry_private**: private fields (the target price for wishlist items), visible only to their owner.
 - **replays** and **goals**: replay runs with updated scores, and yearly goals. The page does the counting, not the database: `goalStats()` in `app.js` for every goal, and `backlogGoal()` for Oldest first, One a month, Finish the series and Quick wins. Finish the series keeps the series name in `details`.
 - **removed**: copies of what people removed, for 30 days. See Undo above.

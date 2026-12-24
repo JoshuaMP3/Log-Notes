@@ -525,6 +525,18 @@ h1,h2,h3{margin:0;color:var(--ink)}
 .facts dd{margin:2px 0 0;font-size:17px;font-weight:600}
 .notes{margin-top:34px}
 .notes h2{font-size:18px;font-weight:600}
+/* spoilers: the mark in a window, the tag on a title page, and the cover on the public page */
+.spoils{display:grid;gap:10px}
+.spoil{display:grid;grid-template-columns:22px minmax(0,1fr);gap:12px;align-items:start;padding:12px 14px;border-radius:10px;background:var(--atint);cursor:pointer}
+.spoil input{width:22px;height:22px;margin:1px 0 0;accent-color:var(--action)}
+.spoil b{display:block;font-weight:600}
+.spoil span span{display:block;font-size:15px;line-height:1.4;color:var(--muted)}
+.spoils.quiet:has(textarea:placeholder-shown) .spoil{display:none}
+.spoil-tag{display:inline-block;background:var(--atint);color:color-mix(in srgb,var(--accent) 70%,var(--ink));border-radius:5px;padding:2px 9px;font-size:14px;line-height:1.5;font-weight:600;margin-left:10px;vertical-align:1px}
+.hid{display:grid;gap:9px;max-width:520px;margin-top:14px}
+.hid i{height:17px;border-radius:2px;background:var(--ink)}
+.hid i:nth-child(odd):not(:last-child){width:96%}.hid i:last-child{width:58%}
+.hidrow{display:flex;flex-wrap:wrap;align-items:center;gap:0 16px;margin-top:6px}.hidrow .lnk{min-height:44px}
 .ruled{font:18px/36px var(--type);color:var(--ink);background-image:repeating-linear-gradient(to bottom,transparent 0,transparent 35px,var(--line) 35px,var(--line) 36px);margin-top:4px;min-height:72px;white-space:pre-wrap;padding:0 4px}
 .dside{display:flex;flex-direction:column;gap:16px}
 .dside .btn.del{border:0;background:none}
@@ -567,7 +579,7 @@ dialog.pull>form{animation:innerin .95s linear both}
 @keyframes shadein{from{opacity:0}}
 .dh{padding:22px 28px 16px;border-bottom:1px solid var(--line);position:relative}
 .dh h3{font-size:28px;letter-spacing:-.02em;padding-right:48px;line-height:1.15}
-.dh p{margin:4px 0 0;color:var(--muted);font-size:15px}
+.dh p{margin:4px 0 0;color:var(--muted);font-size:15px;text-wrap:pretty}
 .x{position:absolute;right:14px;top:14px;width:44px;height:44px;border:0;border-radius:10px;background:none;color:var(--muted);font-size:24px}
 .x:hover{background:var(--desk);color:var(--ink)}
 .db{padding:22px 28px;display:grid;gap:18px}
@@ -930,10 +942,10 @@ dialog:has(.qlist)>form{display:flex;flex-direction:column;min-height:0}
 <script src="motion.js?v=2"></script>
 <script src="recap.js?v=2"></script>
 <script src="download.js?v=3"></script>
-<script src="import.js?v=2"></script>
+<script src="import.js?v=3"></script>
 <script src="front.js?v=1"></script>
 <script src="draft.js?v=1"></script>
 <script src="tour.js?v=1"></script>
-<script src="app.js?v=33"></script>
+<script src="app.js?v=34"></script>
 </body>
 </html>

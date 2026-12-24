@@ -135,7 +135,7 @@ window.LNImport = (() => {
   /* ---------- a Log Notes backup, made by download.js ---------- */
   const pick = (row, keys) => Object.fromEntries(keys.filter(k => row[k] != null).map(k => [k, row[k]]));
   const TITLE = ["title", "media_type", "creator", "year", "release_date", "genres", "series", "series_order", "part_type", "total", "unit", "length", "hours_main", "hours_full", "length_source", "source", "source_id", "cover_url", "seasons", "aired", "ended"];
-  const ENTRY = ["status", "priority", "progress", "progress_unit", "up_next", "started", "finished", "format", "access", "copy", "store", "tags", "notes", "dlc_expansions", "rating", "recommended", "review", "review_date", "added_at"];
+  const ENTRY = ["status", "priority", "progress", "progress_unit", "up_next", "started", "finished", "format", "access", "copy", "store", "tags", "notes", "dlc_expansions", "rating", "recommended", "review", "review_date", "review_spoilers", "notes_spoilers", "added_at"];
   const RUN = ["run_no", "status", "format", "started", "finished", "how_its_going", "updated_rating", "added_at"];
   const GOAL = ["year", "goal_type", "media_type", "target", "details", "goal", "visibility", "added_at"];
   function backup(files){
