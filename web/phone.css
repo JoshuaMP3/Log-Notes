@@ -201,7 +201,7 @@
  .plate-tx>h1{align-self:start}
  .plate-tx .ruled{grid-column:1/-1;font-size:16px;margin-top:14px}
  .plate-act{grid-column:1/-1;margin-top:18px;width:100%;display:grid;grid-template-columns:1fr 1fr;gap:8px}
- .plate-act>:not(.btn),#openShare{grid-column:1/-1;text-align:left}
+ .plate-act>:not(.btn),#openShare:last-child{grid-column:1/-1;text-align:left}
  .plate-act .btn{min-height:48px;border-color:var(--line);background:var(--paper);color:var(--ink)}
  .mcounts{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:5px}
  .mcounts div,.mcounts div.zero{flex-direction:column;align-items:center;gap:0;min-width:0;padding:8px 0;border-radius:10px;border-top-width:6px}
@@ -323,3 +323,4 @@
 @media (max-width:350px){.mcounts,[data-seg=media]{grid-template-columns:repeat(3,minmax(0,1fr))!important}.ph-meds button,[data-seg=media] button,.mcounts span{font-size:14px!important}}
 @media (max-width:350px){.home-in{--cv:80px!important}.going li,.ph-going{column-gap:12px!important}.ph-going .ph-row{gap:12px!important}:is(.going,.ph-going) .quick .btn{padding:0 2px;font-size:14px!important}}
 @media (max-width:350px){.fan .pp{margin-right:-51px}.lrows li{grid-template-columns:24px minmax(0,1fr) auto;gap:8px}.lrows .th{display:none}.mv button{width:40px}}
+@media (max-width:350px){.plate-act .btn{padding:0 6px}}

@@ -402,9 +402,9 @@ function renderHeader(){
   pb.setAttribute("aria-label", S.me ? "Your profile" : S.canWrite === false ? "About this page" : "Start your log"); pb.title = pb.getAttribute("aria-label");
   if (S.view === "profile" && S.me) pb.setAttribute("aria-current", "page"); else pb.removeAttribute("aria-current");
   $("addBtn").hidden = $("findBtn").hidden = !canEdit();
-  ["home","library","reviews","goals"].forEach(k => $("t-" + k).setAttribute("aria-selected", S.view === k || (k === "goals" && S.view === "recap") || (k === "home" && S.view === "history") || (k === "library" && ["lists", "list"].includes(S.view))));
+  ["home","library","reviews","goals"].forEach(k => $("t-" + k).setAttribute("aria-selected", S.view === k || (k === "goals" && S.view === "recap") || (k === "home" && S.view === "history" && !HIST.from) || (k === "library" && ["lists", "list"].includes(S.view))));
   VIEWS.forEach(k => { $("v-" + k).hidden = S.view !== k; });
-  $("main").classList.toggle("first", S.view === "home" || S.view === "history");
+  $("main").classList.toggle("first", S.view === "home" || (S.view === "history" && !HIST.from));
   $("mediaBar").hidden = ["goals", "profile", "recap", "lists", "list"].includes(S.view) || !S.me;
   $("mediaBar").innerHTML = mediaButtons();
 }
@@ -683,7 +683,7 @@ function movedHome(desk, next){
 }
 
 /* ---------- the full history ---------- */
-const HIST = {year: "", kind: "", most: 0}, HIST_ROWS = 150;   // most: how many lines to draw, so a very long log opens quickly
+const HIST = {year: "", kind: "", most: 0, from: ""}, HIST_ROWS = 150;   // most: how many lines to draw, so a very long log opens quickly; from: "profile" if it was opened there
 const HIST_KINDS = [["", "Everything"], ["2", "Finished"], ["1", "Started"], ["3", "Reviewed"], ["0", "Logged"], ["drop", "Dropped"]];
 const histKind = x => x.dropped ? "drop" : String(x.k);
 const monthOf = m => m.length === 4 ? "Sometime in " + m : new Date(m + "-15T12:00").toLocaleDateString(undefined, {month: "long", year: "numeric"});
@@ -696,7 +696,7 @@ function renderHistory(){
   const months = new Map(); hit.slice(0, n).forEach(x => months.set(month(x), [...months.get(month(x)) || [], x]));
   setCtx([...new Set(hit.slice(0, n).map(x => x.e).filter(Boolean))]);
   const oldest = hit.length && month(hit[hit.length - 1]), say = !S.loaded ? "Reading your log…" : !ev.length ? "Nothing logged yet." : `${hit.length.toLocaleString()} ${hit.length === 1 ? "entry" : "entries"}${HIST.year || HIST.kind || months.size < 2 ? "" : ", back to " + (oldest.length === 4 ? oldest : monthOf(oldest))}.`;
-  $("v-history").innerHTML = `<div class="hpage"><div class="hp-top"><button class="btn plain" data-tab="home">Back to home</button>
+  $("v-history").innerHTML = `<div class="hpage"><div class="hp-top"><button class="btn plain" data-tab="${HIST.from || "home"}">Back to ${HIST.from || "home"}</button>
    <div class="headrow"><div><h1 class="h1">Your history</h1><p class="lede" role="status">${say}</p></div>
    ${ev.length ? `<div class="narrow">${pick("h-year", "Year", HIST.year, [["", "Every year"], ...years.map(y => [y, y])])}${pick("h-kind", "Show", HIST.kind, kinds)}</div>` : ""}</div></div>
    ${[...months].map(([m, rows]) => `<section class="log"><h2>${esc(monthOf(m))}</h2><div class="logrows">${rows.map(x => logRow(x, "", true)).join("")}</div></section>`).join("")}
@@ -1153,12 +1153,12 @@ function detailHTML(e){
 }
 /* ---------- the browser's Back and Forward ----------
    Every view, title page and window gets its own step in the browser's history, so Back undoes the last move.
-   Here: v is the view, t the open title, y the recap year or the open list, i the step's number, b the step a title was opened from,
+   Here: v is the view, t the open title, y the recap year, the open list or where the full history was opened from, i the step's number, b the step a title was opened from,
    d a step made for a window, and s how far down the page was. */
 let spot = {i: 0, v: "home", t: null, y: ""};
 const VIEWS = ["home","library","reviews","goals","profile","recap","history","lists","list"];
-const part = () => S.view === "recap" ? S.recapYear || "" : S.view === "list" ? S.list : "";
-const setPart = y => { if (S.view === "recap") S.recapYear = y; if (S.view === "list") S.list = y; };
+const part = () => S.view === "recap" ? S.recapYear || "" : S.view === "list" ? S.list : S.view === "history" ? HIST.from : "";
+const setPart = y => { if (S.view === "recap") S.recapYear = y; if (S.view === "list") S.list = y; if (S.view === "history") HIST.from = y; };
 const pageURL = () => "#" + (spot.t ? "t/" + spot.t : spot.v === "list" ? "list/" + spot.y : spot.v);
 /* The name on the browser's tab, so open tabs, bookmarks and the browser's own history can be told apart. */
 const PAGE_NAMES = {home: "Home", library: "Library", reviews: "Reviews", goals: "Goals", profile: "Profile", recap: "Recap", history: "History", lists: "Lists", list: "List",
@@ -1381,7 +1381,7 @@ function renderProfile(){
    <div class="plate-tx"><p style="margin:0;font-size:15px;color:var(--muted)"><span class="hi">This log belongs to</span></p>
     <h1 class="h1" style="font-size:52px;margin:2px 0 0"><span class="hi">${esc(who || "Nobody yet")}</span></h1>
     <div class="ruled"><div><span class="hi">${esc(sinceText(prof, all))}</span></div>${prof["Bio"] ? `<div class="bio"><span class="hi">${esc(prof["Bio"])}</span></div>` : me ? `<div style="font-style:italic"><span class="hi">Add a line about what you play, watch and read.</span></div>` : ""}</div></div>
-   ${me ? `<div class="plate-act"><button class="btn ink" id="editProf">Edit profile</button><button class="btn" id="openSet">Settings</button><button class="btn" id="openShare">Share your log</button></div>` : !S.me && S.canWrite !== false && S.uid ? `<div class="plate-act"><button class="btn ink" id="joinBtn">Start your log</button></div>` : ""}
+   ${me ? `<div class="plate-act"><button class="btn ink" id="editProf">Edit profile</button><button class="btn" id="openSet">Settings</button><button class="btn" id="openShare">Share your log</button>${all.length ? `<button class="btn" data-tab="history">Full history</button>` : ""}</div>` : !S.me && S.canWrite !== false && S.uid ? `<div class="plate-act"><button class="btn ink" id="joinBtn">Start your log</button></div>` : ""}
    ${me && favs.length ? favsHTML(favs, st) : ""}
   </div></section>
   <section class="mcounts" aria-label="Titles by medium">${counts.map(([k, l, n]) => `<div class="${n ? "" : "zero"}" style="border-top-color:${mcol(k)}"><b>${n}</b><span>${esc(l)}</span></div>`).join("")}</section>
@@ -3334,7 +3334,7 @@ async function saveGoal(b){
   } catch (e) { toast(errText(e)); b.disabled = false; b.textContent = "Save goal"; }
 }
 /* ---------- events ---------- */
-function setView(v){ S.view = v; hideEntry(); route(); render(); window.scrollTo({top:0, behavior: reduce ? "auto" : "smooth"}); }
+function setView(v){ if (v === "history") HIST.from = S.view === "profile" ? "profile" : ""; S.view = v; hideEntry(); route(); render(); window.scrollTo({top:0, behavior: reduce ? "auto" : "smooth"}); }
 document.addEventListener("click", ev => {
   const row = ev.target.closest("tr[data-row]"); if (row) return openEntry(row.dataset.row, 0, row);
   const t = ev.target.closest("button,[data-open]"); if (!t) return;
