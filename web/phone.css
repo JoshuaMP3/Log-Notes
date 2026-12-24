@@ -249,6 +249,7 @@
  .df .btn.ghost[value=cancel]{display:none}
  .df .lnk.del{order:1;margin:0}
  .df:has(.stay) .danger{order:-1}
+ .df .rm-ask{order:-2;margin:0 0 4px}
  .ask>div{display:grid;grid-template-columns:1fr 1.4fr;gap:8px}
  .seg button,.halfrow button{min-height:44px;font-size:15px}
  .seg button[aria-pressed=false]{border-color:#AEB8C6;background:var(--white)}

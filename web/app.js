@@ -42,7 +42,7 @@ function overWindow(t){
   t.removeAttribute("popover");
   if (t.showPopover && document.querySelector("dialog[open]")) { t.popover = "manual"; t.showPopover(); }
 }
-let tT; function toast(m, undo){ const t = $("toast"); t.textContent = m; if (undo) { const b = document.createElement("button"); b.type = "button"; b.textContent = "Undo"; b.onclick = () => { t.hidden = true; undo(); }; t.append(" ", b); } t.hidden = false; overWindow(t); clearTimeout(tT); tT = setTimeout(() => t.hidden = true, 6500); }
+let tT; function toast(m, undo, ms = 6500){ const t = $("toast"); t.textContent = m; if (undo) { const b = document.createElement("button"); b.type = "button"; b.textContent = "Undo"; b.onclick = () => { t.hidden = true; undo(); }; t.append(" ", b); } t.hidden = false; overWindow(t); clearTimeout(tT); tT = setTimeout(() => t.hidden = true, ms); }
 function errText(e){
   if (!e) return "Something went wrong. Please try again.";
   const m = String(e.message || e.error_description || "");
@@ -238,12 +238,13 @@ async function updateRow(tab, id, fields){
   if (tab === "Titles") { const t = DB.tit.get(id); if (t) Object.assign(t, fields); }
   await saved();
 }
-async function deleteRow(tab, id){
+/* Takes something out of the log and keeps a copy for 30 days. what: title, review, goal or list. Gives back the copy's id, for putBack. */
+async function removeRow(what, id){
   if (!S.uid) throw {code:"tool_error", message:"Log in to save changes."};
-  const {data, error} = await SB.from(MAPS[tab][0]).delete().eq("id", id).select("id");
-  if (error) throw error;
-  if (!data || !data.length) throw {code:"tool_error", message:"That couldn't be deleted. Try reloading the page."};
+  const {data, error} = await SB.rpc("remove_from_log", {what, which: id});
+  if (error) throw error.code === "P0002" ? {code:"tool_error", message:"That’s already gone. Try reloading the page."} : error;
   await saved();
+  return data;
 }
 async function saveMember(fields){
   if (!DB.prof) throw {code:"tool_error", message:"Start your log to save this."};
@@ -2089,7 +2090,7 @@ function reviewDialog(e){
    ${tagsField(list(e["Tags"]), titleOf(e)["Media Type"])}
    <label style="display:flex;gap:10px;align-items:center;min-height:44px"><input type="checkbox" id="r-fin" style="width:20px;height:20px" ${e["Status"] === "Finished" ? "checked" : ""}> Mark as finished</label>
   </div>
-  <div class="df">${written ? `<button type="button" class="lnk del first" data-delreview="${esc(e["Entry ID"])}">${TRASH}Delete review</button>` : ""}<button class="btn ghost" value="cancel">Cancel</button><button type="button" class="btn" id="saveRev">Save review</button></div></form>`);
+  <div class="df">${written ? `<button type="button" class="lnk del first" data-delreview="${esc(e["Entry ID"])}">${TRASH}Remove review</button>` : ""}<button class="btn ghost" value="cancel">Cancel</button><button type="button" class="btn" id="saveRev">Save review</button></div></form>`);
   if (pick) { const sel = dlg.querySelector("#r-entry"); sel.onchange = () => { const o = S.entries.find(i => i["Entry ID"] === sel.value); dlg.querySelector("#scoreBox").dataset.value = o["Rating"] ?? ""; paintScore(); dlg.querySelector("#r-text").value = o["Review"]; refreshTags(titleOf(o)["Media Type"], list(o["Tags"])); }; }
 }
 async function saveReview(btn){
@@ -2113,42 +2114,94 @@ async function saveReview(btn){
   } catch (err) { toast(errText(err)); btn.disabled = false; btn.textContent = "Save review"; }
 }
 
-/* ----- deleting: always asks first, and there is no undo ----- */
+/* ----- removing: asks first. Undo puts it back right away, and "Recently removed" in Settings does for 30 days. ----- */
 let onDelete = null;
 function askDelete(o){
   onDelete = o;
   openDlg(`<form method="dialog"><div class="dh" style="border-bottom:0;padding-bottom:4px"><h3 id="delHead">${esc(o.title)}</h3></div>
-  <div class="db" style="padding-top:8px"><p id="delBody" style="margin:0">${esc(o.body)} This can’t be undone.</p><p class="muted" style="margin:0;font-size:15px">${esc(o.keep)}</p></div>
+  <div class="db" style="padding-top:8px"><p id="delBody" style="margin:0">${esc(o.body)}</p>${o.keep ? `<p class="muted" style="margin:0;font-size:15px">${esc(o.keep)}</p>` : ""}</div>
   <div class="df"><button class="btn stay" value="cancel" autofocus>Keep it</button><button type="button" class="btn danger" id="yesDelete">${esc(o.yes)}</button></div></form>`);
   dlg.setAttribute("role", "alertdialog"); dlg.setAttribute("aria-labelledby", "delHead"); dlg.setAttribute("aria-describedby", "delBody");
 }
 async function runDelete(btn){
   const o = onDelete; if (!o) return;
-  btn.disabled = true; btn.textContent = "Deleting…";
-  try { await o.run(); onDelete = null; closeDlg(); render(); toast(o.done); }
+  btn.disabled = true; btn.textContent = "Removing…";
+  try { const copy = await removeRow(o.what, o.id); if (o.after) o.after(); onDelete = null; closeDlg(); render(); toast(o.done, () => putBack(copy, o.what, o.name), 20000); }
   catch (err) { toast(errText(err)); btn.disabled = false; btn.textContent = o.yes; }
 }
 function askDeleteEntry(e){
-  const t = titleOf(e), id = e["Entry ID"], n = runsOf(e).length;
-  askDelete({title: `Remove ${t["Title"]}?`, yes: "Remove it", done: `${t["Title"]} removed.`,
-    body: `Your score, review, notes${n ? ", replays" : ""} and dates for it are deleted too.`,
-    keep: `It will also stop counting toward your goals. The ${NOUN[t["Media Type"]] || "title"} stays in the catalog, so you can log it again.`,
-    run: async () => { await deleteRow("Library", id); LNDraft.forget("edit:" + id, "review:" + id, "replay:" + id, "pic:" + id); S.ctx = S.ctx.filter(x => x !== id); if (S.cur === id) closeEntry(); }});
+  const name = titleOf(e)["Title"], id = e["Entry ID"];
+  askDelete({what: "title", id, name, title: `Remove ${name}?`, yes: "Remove it", done: `${name} removed.`,
+    body: `Your score, review, notes${runsOf(e).length ? ", replays" : ""} and dates go with it. For 30 days, you can put it back from Settings.`,
+    after: () => { LNDraft.forget("edit:" + id, "review:" + id, "replay:" + id, "pic:" + id); S.ctx = S.ctx.filter(x => x !== id); if (S.cur === id) closeEntry(); }});
 }
 function askDeleteReview(e){
-  const t = titleOf(e), scored = runsOf(e).filter(r => r["Updated Rating"] != null);
-  askDelete({title: `Delete your review of ${t["Title"]}?`, yes: "Delete review", done: "Review deleted.",
-    body: `The score, your recommendation and what you wrote are deleted${scored.length ? `, along with the ${scored.length === 1 ? "score from your replay" : "scores from your replays"}` : ""}.`,
-    keep: `${t["Title"]} stays in your library with its status, dates and notes.`,
-    run: async () => {
-      for (const r of scored) await updateRow("Replays", r["Replay ID"], {"Updated Rating": null});
-      await updateRow("Library", e["Entry ID"], {"Rating": null, "Recommended": "", "Review": "", "Review Date": ""}); LNDraft.forget("review:" + e["Entry ID"]);
-    }});
+  const name = titleOf(e)["Title"], id = e["Entry ID"], scored = runsOf(e).filter(r => r["Updated Rating"] != null).length;
+  askDelete({what: "review", id, name, title: `Remove your review of ${name}?`, yes: "Remove review", done: "Review removed.",
+    body: `Your score, recommendation and what you wrote go with it${scored ? `, and so ${scored === 1 ? "does the score from your replay" : "do the scores from your replays"}` : ""}. For 30 days, you can put it back from Settings.`,
+    keep: `${name} stays in your library with its status, dates and notes.`,
+    after: () => LNDraft.forget("review:" + id)});
 }
 function askDeleteGoal(id, name){
-  askDelete({title: `Delete “${name}”?`, yes: "Delete goal", done: "Goal deleted.",
-    body: "The goal and its progress count are deleted.", keep: "The titles that counted toward it stay in your library.",
-    run: async () => { await deleteRow("Goals", id); LNDraft.forget("goal:" + id); }});
+  askDelete({what: "goal", id, name, title: `Remove “${name}”?`, yes: "Remove goal", done: "Goal removed.",
+    body: "For 30 days, you can put it back from Settings.", keep: "The titles that counted toward it stay in your library.",
+    after: () => LNDraft.forget("goal:" + id)});
+}
+/* Puts back what removeRow took out. Says how it went, and gives back whether it's there again. */
+async function putBack(copy, what, name){
+  try {
+    const {data, error} = await SB.rpc("put_back", {copy});
+    if (error) throw error.code === "23503" ? {code:"tool_error", message:`${name} isn’t in the catalog anymore, so it can’t be put back.`} : error;
+    if (data === "done") { await saved(); toast(what === "goal" ? "Your goal is back." : what === "review" ? `Your review of ${name} is back.` : `${name} is back.`); return true; }
+    toast(data === "no title" ? `${name} isn’t in your library. Put the title back first, then its review.`
+      : data === "gone" ? "This was already put back or deleted."
+      : what === "review" ? `${name} has a newer review. Delete that one first, then put this one back.`
+      : `${name} is already in your library. Remove that one first, then put this one back.`);
+  } catch (err) { toast(errText(err)); }
+  return false;
+}
+
+/* ----- recently removed, from Settings ----- */
+const KEEP_DAYS = 30;   // the database deletes older copies every day
+let RM = [];   // the rows in the window: {id, what, name, head, sub}
+const daysLeft = x => KEEP_DAYS - Math.floor((Date.now() - Date.parse(x)) / 864e5);
+function removedRow(r){
+  const left = `${plural(daysLeft(r.removed_at), "day")} left`, d = r.data, name = d.name || "";
+  if (r.kind === "review") return {id: r.id, what: "review", name, head: `Your review of ${name}`, sub: left};
+  if (r.kind === "goal") { const goal = goalBrief(fromRow(G_MAP, d.goals[0])).title; return {id: r.id, what: "goal", name: goal, head: `Goal: ${goal}`, sub: left}; }
+  const e = (d.entries || [{}])[0], had = [e.rating != null && "score", e.review && "review", e.notes && "notes"].filter(Boolean);
+  return {id: r.id, what: r.kind, name, head: name, sub: (had.length ? `With your ${andList(had)}. ` : "") + left};
+}
+async function removedDialog(){
+  openDlg(`<form method="dialog">${dlgHead("Recently removed", "Each one is deleted for good 30 days after you removed it.")}
+  <div class="db"><div id="rmRows" aria-live="polite"><p class="empty-note" style="margin:0">Loading…</p></div></div>
+  <div class="df" id="rmFoot"><button class="btn" value="cancel">Done</button></div></form>`);
+  try {
+    const rows = await allRows(() => SB.from("removed").select("id, kind, data, removed_at", EXACT).eq("profile_id", DB.prof.id).order("removed_at", {ascending: false}));
+    RM = rows.filter(r => daysLeft(r.removed_at) > 0).map(removedRow);
+    drawRemoved();
+  } catch (err) { if ($("rmRows")) $("rmRows").innerHTML = `<p class="empty-note" style="margin:0">${esc(errText(err))}</p>`; }
+}
+/* asking: the question about deleting everything takes the place of the buttons */
+function drawRemoved(asking){
+  if (!$("rmRows")) return;   // the window was closed meanwhile
+  $("rmRows").innerHTML = RM.map(r => `<div class="set-row"><p><b>${esc(r.head)}</b>${esc(r.sub)}</p><button type="button" class="btn" data-putback="${esc(r.id)}" aria-label="Put back ${esc(r.head)}">Put back</button></div>`).join("")
+    || `<p class="empty-note" style="margin:0">Nothing here. Titles, reviews and goals you remove wait here first.</p>`;
+  $("rmFoot").innerHTML = asking ? `<p class="first rm-ask" id="rmAsk">Delete these for good? This can’t be undone.</p><button type="button" class="btn stay" id="rmKeep">Keep them</button><button type="button" class="btn danger" id="rmYes" aria-describedby="rmAsk">Delete them</button>`
+    : `${RM.length ? `<button type="button" class="lnk del first" id="rmAll">${TRASH}Delete all now</button>` : ""}<button class="btn" value="cancel">Done</button>`;
+}
+const focusRemoved = i => { const all = dlg.querySelectorAll("[data-putback]"), b = all[Math.min(i, all.length - 1)] || dlg.querySelector("#rmFoot .btn"); if (b) b.focus(); };
+async function putRowBack(btn){
+  const i = RM.findIndex(r => r.id === btn.dataset.putback), r = RM[i];
+  btn.disabled = true; btn.textContent = "Putting back…";
+  if (await putBack(r.id, r.what, r.name)) { RM = RM.filter(x => x !== r); drawRemoved(); focusRemoved(i); }
+  else { btn.disabled = false; btn.textContent = "Put back"; }
+}
+async function emptyRemoved(btn){
+  btn.disabled = true; btn.textContent = "Deleting…";
+  const {error} = await SB.from("removed").delete().in("id", RM.map(r => r.id));
+  if (error) { toast(errText(error)); btn.disabled = false; btn.textContent = "Delete them"; return; }
+  RM = []; drawRemoved(); focusRemoved(0);
 }
 
 /* ----- series: suggest the next part ----- */
@@ -2304,6 +2357,7 @@ function settingsDialog(sharing){
    ${matHTML()}
    ${lookHTML()}
    <div>${setRow("<b>Tour</b>Four quick stops around the site.", "startTour", "Start")}
+   ${setRow("<b>Recently removed</b>Put back anything from the last 30 days.", "openGone", "Open")}
    ${setRow("<b>Your data</b>Keep a copy of your log.", "getData", "Download")}
    ${setRow(`<b>Bring in a log</b>${S.guest ? "To import one, sign up first. This log comes with you." : "From another app or a backup."}`, "getLog", S.guest ? "Sign up" : "Import")}
    ${setRow("<b>Leave a note</b>Report a bug, share an idea or say hi.", "setNote", "Write")}
@@ -3059,7 +3113,7 @@ function goalDialog(g){
    <label class="f" id="g-detailsWrap" hidden><span id="g-detailsLab">Titles, separated by semicolons</span><input id="g-details" placeholder="Dave the Diver; Persona 5 Royal" value="${esc(g ? g["Details"] || "" : "")}"></label>
    <p class="empty-note" id="g-help" style="margin:0"></p>
   </div>
-  <div class="df">${g ? `<button type="button" class="lnk del first" data-delgoal="${esc(g["Goal ID"])}" data-name="${esc(name)}">${TRASH}Delete goal</button>` : ""}<button class="btn ghost" value="cancel">Cancel</button><button type="button" class="btn" id="saveGoal"${g ? ` data-id="${esc(g["Goal ID"])}"` : ""}>Save goal</button></div></form>`);
+  <div class="df">${g ? `<button type="button" class="lnk del first" data-delgoal="${esc(g["Goal ID"])}" data-name="${esc(name)}">${TRASH}Remove goal</button>` : ""}<button class="btn ghost" value="cancel">Cancel</button><button type="button" class="btn" id="saveGoal"${g ? ` data-id="${esc(g["Goal ID"])}"` : ""}>Save goal</button></div></form>`);
   goalTypeFields();
 }
 const goalKind = () => v("g-type") || (dlg.querySelector("[name=g-kind]:checked") || {}).value;
@@ -3216,10 +3270,14 @@ document.addEventListener("click", ev => {
     return downloadDialog();
   }
   if (t.id === "saveData") return saveData(t);
-  if (t.id === "openAcc") {
+  if (t.id === "openAcc" || t.id === "openGone") {
     if (settingsChanged()) { toast("Save your changes first, then open this."); return $("saveSet").focus(); }
-    return accountDialog();
+    return t.id === "openAcc" ? accountDialog() : removedDialog();
   }
+  if (d.putback) return putRowBack(t);
+  if (t.id === "rmAll") { drawRemoved(true); return $("rmKeep").focus(); }
+  if (t.id === "rmKeep") { drawRemoved(); return $("rmAll").focus(); }
+  if (t.id === "rmYes") return emptyRemoved(t);
   if (t.id === "accKeep") return keepDialog();
   if (t.id === "accName") return nameDialog();
   if (t.id === "saveName") return saveName(t);

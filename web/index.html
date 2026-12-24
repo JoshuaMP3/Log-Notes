@@ -635,7 +635,7 @@ details summary{cursor:pointer}
 .kept p{margin:0;padding:8px 0;font-size:15px;line-height:1.4}.kept .lnk{flex:none;min-height:44px;color:inherit;text-decoration:underline;text-underline-offset:3px}
 .pts{display:grid;gap:8px;margin:0;padding:0;list-style:none}
 .pts li{position:relative;padding-left:18px;line-height:1.45}.pts li::before{content:"";position:absolute;left:0;top:11px;width:8px;border-top:2px solid var(--accent)}
-.df .btn.stay{background:var(--paper);color:var(--ink);border-color:var(--line)}
+.df .btn.stay,.df .btn.stay[type=button]{background:var(--paper);color:var(--ink);border-color:var(--line)}
 .df .btn.danger[type=button]{background:var(--danger);color:#FFFFFF;border-color:var(--ink)}
 .dh-logo{display:flex;align-items:center;gap:14px}
 /* Rating on the spot when something is marked finished */
@@ -736,6 +736,8 @@ h4+.fr{border-top:0}.fr:hover b{text-decoration:underline}
 .set-row p{margin:0;min-width:0;font-size:15px;color:var(--muted);overflow-wrap:anywhere}
 .set-row b{display:block;font-size:16px;font-weight:600;color:var(--ink)}
 .set-row .btn{flex:none;min-width:116px;border-color:var(--line)}
+.rm-ask{margin:0;font-weight:600}
+#rmRows .set-row:first-child{border-top:0;padding-top:0}
 /* deleting an account: what goes and what stays */
 .goes{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px 28px}
 .goes h4{margin:0 0 6px;font-size:16px;font-weight:600}
@@ -911,7 +913,7 @@ dialog:has(.qlist)>form{display:flex;flex-direction:column;min-height:0}
 </style>
 <link rel="stylesheet" href="recap.css?v=1">
 <link rel="stylesheet" href="tour.css?v=1">
-<link rel="stylesheet" href="phone.css?v=16">
+<link rel="stylesheet" href="phone.css?v=18">
 <link rel="stylesheet" href="looks.css?v=4">
 <div class="note-ov" id="post" hidden>
  <div class="note-wrap">
@@ -932,6 +934,6 @@ dialog:has(.qlist)>form{display:flex;flex-direction:column;min-height:0}
 <script src="front.js?v=1"></script>
 <script src="draft.js?v=1"></script>
 <script src="tour.js?v=1"></script>
-<script src="app.js?v=32"></script>
+<script src="app.js?v=33"></script>
 </body>
 </html>
