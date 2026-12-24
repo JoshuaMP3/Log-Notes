@@ -28,6 +28,7 @@ Log Notes is a notebook-style tracker for the games, movies, books, manga and an
 - **First-time tour**: `tour.js` and `tour.css`. Someone whose log is empty is asked once in each browser (`ln-tour`); it never starts by itself, and “Tour” in Settings starts it again. The page under it is the real one. For an empty log, `rebuild()` swaps in the example titles from `tour.js`, which are never saved.
 - **Search** opens from the round button or the `/` key, and looks through the whole log in the browser: `findIn()` in `app.js`. Accents, capitals and curly quotation marks don't matter, and the Library's own search box uses the same rules.
 - **The full history** (`#history`) lists everything `logEvents(all, true)` finds, by month. An import is one line, titles keep their old dates, and finishes with only a year come last in that year.
+- **Undo**: titles, reviews and goals go through `remove_from_log()`, which keeps a copy in the `removed` table, and `put_back()` restores it. Both run as the person calling them. Copies are deleted after 30 days (a daily job), or when the account goes. A table that should be restorable has to be in the list inside `put_back()`.
 - **The Library's filters** for genre, year and score are in `NARROW` in `app.js`. The catalogs name genres differently, so `SAME_GENRE` says which names count as one.
 - **Page names** in the browser's tab come from `namePage()`.
 - **The yearly recap** opens on December 31, with a note on Home until the end of January. `recap.js` draws the card as one picture, so the saved or shared copy matches the page. Covers from sites that don't allow copying show on the page, but the saved picture uses the title instead.
@@ -66,6 +67,8 @@ To try it on your own computer, serve the `web` folder (for example `python3 -m 
 - **entries**: a person's log of a title: status, progress (for games, a percentage or hours played), dates, score, review, tags and notes.
 - **entry_private**: private fields (the target price for wishlist items), visible only to their owner.
 - **replays** and **goals**: replay runs with updated scores, and yearly goals. The page does the counting, not the database: `goalStats()` in `app.js` for every goal, and `backlogGoal()` for Oldest first, One a month, Finish the series and Quick wins. Finish the series keeps the series name in `details`.
+- **removed**: copies of what people removed, for 30 days. See Undo above.
+- **lists**: lists of titles from someone's own log, in order. The page for them isn't built yet.
 - **settings**: the option lists the site uses (statuses, formats, tags, stores, status labels per medium).
 - **catalog_sync_runs**: a log of each catalog refresh.
 - **feedback**: notes and title reports people sent, with the name of their log. Closed to the site: only `send_feedback()` and `send_message()` write here.
@@ -74,10 +77,12 @@ Row-level security is on for every table. Anyone can read the catalog. People ca
 
 ## The daily jobs
 
-Two jobs run on Supabase Cron:
+These jobs run on Supabase Cron:
 
 - **10:17 UTC, refresh-catalog:** adds up to 40 movies and 40 TV shows from TMDB and up to 100 games from IGDB, moving further down the popular lists each day and skipping titles already in the catalog. It then asks TMDB about up to 120 shows, starting with the running ones that are in someone's log, and saves how many episodes each has now. It also re-checks release dates for titles that aren't out yet.
 - **10:47 UTC, release rules:** Planned or Wishlist titles with a future release date move to Coming Soon. On release day, Coming Soon moves to Planned if owned, otherwise Wishlist.
+- **11:23 UTC, delete-old-guests:** deletes guest logs nobody has opened for 30 days.
+- **11:33 UTC, delete-old-removed:** deletes copies of removed things after 30 days.
 
 Only the scheduler can start the refresh: it sends a token kept in Supabase Vault.
 
