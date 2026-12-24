@@ -68,7 +68,7 @@ const T_MAP = [["Title ID","id"],["Title","title"],["Media Type","media_type"],[
   ["Genres","genres","list"],["Series","series"],["Series Order","series_order","num"],["Part Type","part_type"],["Total","total","num"],["Unit","unit"],
   ["Length","length"],["Hours (Main)","hours_main","num"],["Hours (100%)","hours_full","num"],["Length Source","length_source"],["Source","source"],
   ["Source ID","source_id"],["Cover URL","cover_url"],["Cover File ID","cover_drive_file_id"],["Added","added_at","ro"],
-  ["Seasons","seasons","ints"],["Aired","aired","int"],["Ended","ended","bool"]];   // TV only: see "TV shows" below
+  ["Seasons","seasons","ints"],["Aired","aired","int"],["Ended","ended","bool"],["Next Episode","next_episode","json"]];   // TV only: see "TV shows" below
 const E_MAP = [["Entry ID","id"],["Title ID","title_id"],["Status","status"],["Priority","priority"],["Progress","progress","num"],["Progress Unit","progress_unit"],["Up Next","up_next","int"],
   ["Started","started"],["Finished","finished"],["Format","format"],["Access","access"],["Copy","copy"],["Store","store"],["Tags","tags","list"],
   ["Notes","notes"],["DLC & Expansions","dlc_expansions"],["Rating","rating","num"],["Recommended","recommended"],["Review","review"],
@@ -86,7 +86,7 @@ function fromRow(map, row){
     const x = row[c];
     if (kind === "list") o[k] = Array.isArray(x) ? x.join(", ") : (x || "");
     else if (kind === "ints") o[k] = x || [];
-    else if (kind === "bool") o[k] = x ?? null;
+    else if (kind === "bool" || kind === "json") o[k] = x ?? null;
     else if (kind === "num" || kind === "int") o[k] = x == null ? null : Number(x);
     else o[k] = x == null ? "" : String(x);
   }
@@ -102,7 +102,7 @@ function toRow(map, fields){
     const x = fields[k];
     if (kind === "list") r[c] = Array.isArray(x) ? x : list(x);
     else if (kind === "ints") r[c] = x && x.length ? x : null;
-    else if (kind === "bool") r[c] = x ?? null;
+    else if (kind === "bool" || kind === "json") r[c] = x ?? null;
     else if (kind === "num") r[c] = num(x);
     else if (kind === "int") { const n = num(x); r[c] = n == null ? null : Math.round(n); }
     else r[c] = x === "" || x === undefined ? null : x;
@@ -641,6 +641,16 @@ const meterHTML = (m, cls, from) => `<section class="yearcard meter ${cls}"><h2>
     <p class="big"><span class="type">${m.waiting}</span> <span class="muted">${m.waiting === 1 ? "title" : "titles"} waiting</span></p>
     <div class="mbar" aria-hidden="true"><i data-to="${meterShare(m)}" style="width:${from ?? meterShare(m)}%"></i></div>
     <p>${m.cleared ? `<b>${m.cleared} cleared this month.</b>${m.waiting ? m.shrinking ? " The pile is shrinking." : "" : " Nothing left in the pile."}` : "Nothing cleared yet this month."}</p></section>`;
+/* What's on the way, by date: titles someone waits for, and the next episode of each show they've caught up on.
+   There's a limit on the episodes, so shows that come out every week don't push everything else out. */
+const SOON_ROWS = 6, SOON_EPISODES = 3, dated = (a, b) => String(a.day || "9").localeCompare(String(b.day || "9"));
+function nextEpisode(e){
+  const n = titleOf(e)["Next Episode"]; if (!n || !n.date) return null;
+  const day = n.date.length > 10 ? dayOf(new Date(n.date)) : n.date;   // a moment in time falls on another day in some places
+  return daysUntil(day) >= 0 ? {e, day, text: `${n.season ? `Season ${n.season}, ` : ""}Ep. ${n.episode}`} : null;
+}
+const comingUp = (waited, all) => [...waited.map(e => ({e, day: titleOf(e)["Release Date"]})),
+  ...all.filter(e => e["Status"] === "Caught Up").map(nextEpisode).filter(Boolean).sort(dated).slice(0, SOON_EPISODES)].sort(dated).slice(0, SOON_ROWS);
 const startButton = e => canEdit() ? `<button type="button" class="btn" data-begin="${esc(e["Entry ID"])}" aria-label="Start ${esc(titleOf(e)["Title"])}">Start</button>` : "";
 let startedHere = "";   // a title started from its button in Up next. That button goes away, so the focus goes along to the desk.
 function renderHome(){
@@ -652,6 +662,7 @@ function renderHome(){
   const slide = meter && sendoff && sendoff.landed && sendoff.slam ? meterShare(sendoff.before) : null;   // the meter moves as the stamp lands
   pickNudge(shown.length > DESK_COVERS ? shown.slice(0, DESK_ROWS) : shown);
   const soon = by("Coming Soon").sort((a, b) => String(titleOf(a)["Release Date"] || "9").localeCompare(String(titleOf(b)["Release Date"] || "9")));
+  const coming = comingUp(soon, all);
   const ev = ex ? [] : logEvents(all), weekAgo = new Date(Date.now() - 7 * 864e5).toISOString().slice(0, 10);
   let rows = ev.filter(x => x.d >= weekAgo), logTitle = "This week in the log";
   if (rows.length < 3) { rows = ev.slice(0, 8); logTitle = "Latest in the log"; }
@@ -691,7 +702,8 @@ function renderHome(){
      : `<p style="margin:4px 0 0;display:flex;align-items:baseline;gap:8px"><span class="type" style="font-size:40px;font-weight:700">${doneYear}</span><span class="muted">finished in ${yr}</span></p>${canEdit() ? `<button class="lnk" data-tab="goals" style="margin-top:6px">Set a goal</button>` : ""}`}
    </div>
    <div><h2 class="sec" style="font-size:18px;margin-bottom:10px">Coming soon</h2>
-    ${soon.length ? `<ul style="list-style:none;margin:0;padding:0;display:grid;gap:10px">${soon.slice(0, 4).map(e => { const t = titleOf(e), d = daysUntil(t["Release Date"]); return `<li style="display:flex;justify-content:space-between;gap:10px"><button class="lnk" style="color:var(--ink);text-align:left" data-open="${esc(e["Entry ID"])}">${esc(t["Title"])}</button><span class="type muted" style="font-size:14px;white-space:nowrap">${d != null && d >= 0 ? "in " + plural(d, "day") : "TBA"}</span></li>`; }).join("")}</ul>` : `<p class="muted" style="margin:0;font-size:15px;line-height:1.5"><b style="color:var(--ink)">Nothing dated yet.</b> Titles with a future release date show here with a countdown.</p>`}
+    ${coming.length ? `<ul class="soons">${coming.map(x => { const d = daysUntil(x.day); return `<li><button class="lnk" data-open="${esc(x.e["Entry ID"])}">${esc(titleOf(x.e)["Title"])}${x.text ? ` <small>${esc(x.text)}</small>` : ""}</button><span class="type muted">${d === 0 ? "today" : d > 0 ? "in " + plural(d, "day") : "TBA"}</span></li>`; }).join("")}</ul>`
+     : `<p class="muted" style="margin:0;font-size:15px;line-height:1.5"><b style="color:var(--ink)">Nothing dated yet.</b> Titles with a future release date show here with a countdown. So do new episodes of shows you’re caught up on.</p>`}
    </div>
   </aside></div>`;
   S.rows = {desk: shown, next};
@@ -2098,7 +2110,7 @@ async function pickOutside(d){
   const show = x => {
     fillTitle(x); setSoon(x.releaseDate); refreshStatuses(media, x.ended);
     S.lk = {"Hours (Main)": x.hoursMain ?? null, "Hours (100%)": x.hoursFull ?? null, "Length Source": x.lengthSource || "",
-      ...(media === "TV Series" ? {"Seasons": x.seasons || [], "Aired": x.aired ?? null, "Ended": x.ended ?? null} : {})};
+      ...(media === "TV Series" ? {"Seasons": x.seasons || [], "Aired": x.aired ?? null, "Ended": x.ended ?? null, "Next Episode": x.next || null} : {})};
     addPlace();
   };
   const ready = x => `From the ${outside(media)}${x.creator ? ": " + x.creator : ""}${x.year ? ", " + x.year : ""}. ${x.coverUrl ? "Cover and details are ready." : "Details are ready, but it has no cover."}`;
