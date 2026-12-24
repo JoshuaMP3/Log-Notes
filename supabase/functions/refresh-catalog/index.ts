@@ -5,6 +5,8 @@
 //   2. adds popular and top-rated TV shows from TMDB, and asks which of the shows it has got new episodes
 //   3. adds popular and upcoming games from IGDB (needs TWITCH_CLIENT_ID and TWITCH_CLIENT_SECRET)
 //   4. re-checks release dates for titles that aren't out yet
+//   5. asks how popular the catalog's movies, shows and games are right now, for the Browse page
+//   6. deletes descriptions that are five months old, because TMDB lets its data be kept for six
 // A part whose keys are missing is skipped, not failed. Every run is logged in catalog_sync_runs.
 //
 // Only the scheduled job can start it: it must send the x-cron-token header that matches
@@ -250,6 +252,37 @@ async function refreshDates(useTmdb: boolean, useIgdb: boolean): Promise<number>
   return n;
 }
 
+/* ---------- how popular titles are right now ---------- */
+/* The popular lists already say it for the titles on them. One that has left the lists would keep its old number, so the most popular
+   titles that weren't on a list today are asked about one by one, and so are some that were never asked about. */
+async function moviePopularity(kind: "movie" | "tv", medium: string): Promise<void> {
+  const lists = await Promise.all([1, 2, 3, 4, 5].map((page) => tmdb(`/${kind}/popular`, { page })));
+  const scores: Record<string, number> = Object.fromEntries(lists.flatMap((l) => l.results ?? []).map((x: any) => [String(x.id), x.popularity]));
+  const mine = () => db.from("titles").select("source_id").eq("media_type", medium).eq("source", "TMDB").not("source_id", "is", null);
+  const [top, never] = await Promise.all([mine().not("popularity", "is", null).order("popularity", { ascending: false }).limit(40), mine().is("popularity", null).limit(200)]);
+  if (top.error || never.error) throw top.error ?? never.error;
+  await inBatches([...top.data, ...never.data].map((r) => String(r.source_id)).filter((id) => !(id in scores)).slice(0, 120), 10, async (id) => {
+    const d = await tmdb(`/${kind}/${id}`).catch(() => null);
+    if (d?.popularity != null) scores[id] = d.popularity;
+  });
+  const { error } = await db.rpc("save_popularity", { medium, from_source: "TMDB", scores });
+  if (error) throw error;
+}
+/* IGDB counts how often a game's page is visited (popularity type 1), and can be asked about 500 games at once. */
+async function gamePopularity(): Promise<void> {
+  for (let from = 0; ; from += 500) {
+    const { data, error } = await db.from("titles").select("source_id").eq("source", "IGDB").order("id").range(from, from + 499);
+    if (error) throw error;
+    const ids = data.map((r) => r.source_id).filter((id) => /^\d+$/.test(id ?? ""));
+    if (ids.length) {
+      const found = await igdb("popularity_primitives", `fields game_id,value; where popularity_type = 1 & game_id = (${ids.join(",")}); limit 500;`);
+      const { error: e } = await db.rpc("save_popularity", { medium: "Video Game", from_source: "IGDB", scores: Object.fromEntries(found.map((x: any) => [String(x.game_id), x.value])) });
+      if (e) throw e;
+    }
+    if (data.length < 500) return;
+  }
+}
+
 Deno.serve(async (req) => {
   const token = req.headers.get("x-cron-token") ?? "";
   const { data: ok } = await db.rpc("catalog_token_ok", { token });
@@ -285,6 +318,14 @@ Deno.serve(async (req) => {
     try { result.dates_updated = await refreshDates(haveTmdb, haveIgdb); }
     catch (e) { result.errors.push("Release dates: " + (e as Error).message); }
   }
+
+  const popular = await Promise.allSettled([
+    haveTmdb && moviePopularity("movie", "Movie"), haveTmdb && moviePopularity("tv", "TV Series"), haveIgdb && gamePopularity(),
+  ]);
+  popular.forEach((r) => { if (r.status === "rejected") result.errors.push("Popularity: " + (r.reason?.message ?? r.reason)); });
+  const { error: ranking } = await db.rpc("rank_popular");
+  if (ranking) result.errors.push("Popularity: " + ranking.message);
+  await db.from("title_details").delete().lt("checked_at", new Date(Date.now() - 150 * 864e5).toISOString());
 
   await db.from("settings").update({ value: state, updated_at: new Date().toISOString() }).eq("key", "catalog_sync");
   if (run) await db.from("catalog_sync_runs").update({ ...result, finished_at: new Date().toISOString() }).eq("id", run.id);

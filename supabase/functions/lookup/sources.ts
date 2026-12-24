@@ -34,7 +34,7 @@ const isoDay = (y?: number | null, m?: number | null, d?: number | null) =>
   y && m && d ? `${y}-${String(m).padStart(2, "0")}-${String(d).padStart(2, "0")}` : null;
 
 /* ---------- movies and TV shows: TMDB ---------- */
-async function tmdb(path: string, params: Record<string, string> = {}) {
+export async function tmdb(path: string, params: Record<string, string> = {}) {
   const u = new URL("https://api.themoviedb.org/3" + path);
   Object.entries(params).forEach(([k, v]) => u.searchParams.set(k, v));
   const headers: Record<string, string> = { accept: "application/json" };
@@ -102,7 +102,7 @@ export function airing(d: any): { seasons: number[] | null; aired: number; ended
 
 /* ---------- games: IGDB ---------- */
 let igdbToken = "";
-async function igdb(endpoint: string, body: string) {
+export async function igdb(endpoint: string, body: string) {
   if (!TWITCH_ID || !TWITCH_SECRET) throw new Error("Twitch keys missing");
   if (!igdbToken) {
     const u = `https://id.twitch.tv/oauth2/token?client_id=${encodeURIComponent(TWITCH_ID)}&client_secret=${encodeURIComponent(TWITCH_SECRET)}&grant_type=client_credentials`;
@@ -191,6 +191,11 @@ export async function openLibrary(params: Record<string, string>, signal?: Abort
   const r = await reach(u, { headers: { accept: "application/json", "User-Agent": "LogNotes/1.0" }, signal });
   check(r, "Open Library");
   return (await r.json())?.docs ?? [];
+}
+export async function openLibraryWork(id: string): Promise<any> {
+  const r = await reach(`https://openlibrary.org/works/${id}.json`, { headers: { accept: "application/json", "User-Agent": "LogNotes/1.0" }, signal: AbortSignal.timeout(9000) });
+  check(r, "Open Library");
+  return r.json();
 }
 export function bookTitle(d: any): Found {
   return {
