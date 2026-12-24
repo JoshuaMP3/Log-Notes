@@ -150,7 +150,6 @@
  .rv .side>.muted:not(.type){display:none}
  .rv .side .type{font:14px var(--sans)!important}
  .rv .bigstamp{position:absolute;right:0;top:46px;font-size:26px;padding:6px 10px 3px;box-shadow:none}
- /* a score without words: one line */
  /* Only a score or a verdict: the title gets the width, the score sits at the top right, and the rest goes on its own row. */
  .rv.brief{grid-template-columns:76px minmax(0,1fr);gap:0 14px;padding:16px 0 6px;align-items:start}
  .rv.brief .pp{width:76px}
