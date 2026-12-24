@@ -17,7 +17,7 @@ const FORMULAS = {
 const NUMERIC = ["Total","Hours (Main)","Hours (100%)","Series Order","Progress","Rating","Target Price","Up Next","Run #","Updated Rating"];
 
 const S = { mcp:null, assets:null, sample:null, hdr:{}, titles:new Map(), entries:[], replays:[], set:null,
-  me:"", viewing:"", media:"All", view:"home", filter:"All", mode:"grid", q:"", sort:"added",
+  me:"", viewing:"", media:"All", view:"home", filter:"All", narrow:{}, mode:"grid", q:"", sort:"added",
   art:{}, loaded:false, ctx:[], cur:null, goals:[], goalYear:String(new Date().getFullYear()),
   db:null, user:null, uid:"", isOwner:false, canWrite:null, members:[], profiles:[], lastSync:0 };
 try { S.mode = localStorage.getItem("ln-mode") || "grid"; S.viewing = localStorage.getItem("ln-viewing") || ""; S.media = localStorage.getItem("ln-media") || "All"; } catch {}
@@ -200,6 +200,7 @@ async function afterLoad(){
   S.pendingOpen = "";
   if (S.wantSet && S.me && canEdit()) settingsDialog();
   S.wantSet = false;
+  LNDraft.reopen();
 }
 const load = async () => render();
 
@@ -655,11 +656,40 @@ function movedHome(desk, next){
 
 /* ---------- library ---------- */
 const inGroup = (e, key) => key === "All" || (GROUPS.find(g => g[0] === key) || [0, [key]])[1].includes(e["Status"]);
+/* The drop-downs for genre, year and score work together with the status, the medium and the search. S.narrow holds the picks: {genre, year, score}.
+   Genres come from five catalogs that name the same thing differently, so those names count as one, and "Action & Adventure" counts as both. */
+const SAME_GENRE = {"sci-fi": ["Science Fiction"], "science-fiction": ["Science Fiction"], "sci-fi & fantasy": ["Science Fiction", "Fantasy"], "action & adventure": ["Action", "Adventure"],
+  "action-adventure": ["Action", "Adventure"], "war & politics": ["War"], "rpg": ["Role-playing (RPG)"], "role-playing": ["Role-playing (RPG)"], "role-playing game": ["Role-playing (RPG)"],
+  "tactical rpg": ["Role-playing (RPG)", "Tactical"], "simulator": ["Simulation"], "sport": ["Sports"], "platformer": ["Platform"]};
+const genresOf = t => [...new Set(list(t["Genres"]).flatMap(g => SAME_GENRE[g.toLowerCase()] || [g[0].toUpperCase() + g.slice(1)]))];
+const NARROW = {
+  genre: {name: "Genre", any: "Any genre", all: rows => [...new Set(rows.flatMap(e => genresOf(titleOf(e))))].sort((a, b) => a.localeCompare(b)).map(g => [g, g]),
+    has: (e, v) => genresOf(titleOf(e)).includes(v)},
+  year: {name: "Year", any: "Any year", all: rows => [...new Set(rows.map(decade).filter(Boolean))].sort((a, b) => b - a).map(y => [String(y), y + "s"]), has: (e, v) => decade(e) === Number(v)},
+  score: {name: "Score", any: "Any score", all: () => [["10", "10 only"], ["9", "9 and up"], ["8", "8 and up"], ["7", "7 and up"], ["low", "Below 7"], ["none", "No score yet"]],
+    has: (e, v) => { const n = newestScore(e); return !n ? v === "none" : v === "low" ? n.score < 7 : v !== "none" && n.score >= Number(v); }}
+};
+const decade = e => { const y = parseInt(titleOf(e)["Year"], 10); return y ? Math.floor(y / 10) * 10 : 0; };
+const narrowed = () => Object.keys(NARROW).some(k => S.narrow[k]);
+/* Does a title fit every drop-down? skip: one to leave out, for counting its own choices. */
+const fits = (e, skip) => Object.keys(NARROW).every(k => k === skip || !S.narrow[k] || NARROW[k].has(e, S.narrow[k]));
+const matches = e => { const q = S.q.trim().toLowerCase(), t = titleOf(e); return !q || [t["Title"], t["Creator"], t["Genres"], t["Series"], e["Format"], e["Tags"]].join(" ").toLowerCase().includes(q); };
+/* Only choices that some title has are listed. The picked one stays, even when nothing fits it any more. */
+function narrowRow(all, tally){
+  const rows = all.filter(e => inGroup(e, S.filter) && matches(e));
+  return `<div class="narrow" role="group" aria-label="Filters">${Object.entries(NARROW).map(([k, f]) => {
+    const on = S.narrow[k] || "", pool = rows.filter(e => fits(e, k));
+    const opts = f.all(all).map(([v, l]) => [v, l, pool.filter(e => f.has(e, v)).length]).filter(([v, , n]) => n || v === on);
+    if (on && !opts.some(o => o[0] === on)) opts.push([on, k === "year" ? on + "s" : on, 0]);
+    return `<select id="nr-${k}" data-narrow="${k}" aria-label="${f.name}"${on ? " data-on" : ""}><option value="">${f.any}</option>${opts.map(([v, l, n]) =>
+      `<option value="${esc(v)}"${v === on ? " selected" : ""}>${esc(l)}${v === on ? "" : ` (${n})`}</option>`).join("")}</select>`; }).join("")}
+    ${tally ? `<button class="lnk" data-widen>Clear filters</button><p class="said" role="status">${tally}</p>` : ""}</div>`;
+}
+function widen(both){ S.narrow = {}; if (both) S.q = ""; renderLibrary(); const g = $("nr-genre"); if (g) g.focus({preventScroll: true}); }
 function libRows(){
-  const q = S.q.trim().toLowerCase();
   const key = {title: e => titleOf(e)["Title"].toLowerCase(), score: e => -((newestScore(e) || {score:-1}).score), progress: e => -(progressPct(e, titleOf(e)) ?? -1),
     added: e => -Date.parse(e["Added"] || 0) || 0, release: e => String(titleOf(e)["Release Date"] || titleOf(e)["Year"] || "9999")}[S.sort] || (e => 0);
-  return mine().filter(e => inGroup(e, S.filter)).filter(e => { const t = titleOf(e); return !q || [t["Title"], t["Creator"], t["Genres"], t["Series"], e["Format"], e["Tags"]].join(" ").toLowerCase().includes(q); })
+  return mine().filter(e => inGroup(e, S.filter) && matches(e) && fits(e))
     .sort((a, b) => { const x = key(a), y = key(b); return x < y ? -1 : x > y ? 1 : 0; });
 }
 function shelfMeta(e, t){
@@ -673,12 +703,13 @@ function shelfMeta(e, t){
   const L = lengthText(t); return L !== "—" ? `<span class="type">${esc(L.replace(/^(Short|Medium|Long), /, "").replace(/(seasons?), .*/, "$1"))}</span>` : "";
 }
 function renderLibrary(){
-  const all = mine(), rows = libRows(); setCtx(rows);
-  const counts = k => all.filter(e => inGroup(e, k)).length;
-  const groups = GROUPS.filter(g => counts(g[0]) || S.filter === g[0]);   // the picked one stays, even when it empties
+  const all = mine(), rows = libRows(), used = document.activeElement && document.activeElement.dataset.narrow; setCtx(rows);
+  const listed = all.filter(e => matches(e) && fits(e)), counts = k => listed.filter(e => inGroup(e, k)).length;
+  const groups = GROUPS.filter(g => all.some(e => inGroup(e, g[0])) || S.filter === g[0]);   // the picked one stays, even when it empties
   const chips = !groups.length ? "" : [["All",[],"All"]].concat(groups).map(g => `<button class="chip" data-filter="${esc(g[0])}" aria-pressed="${S.filter === g[0]}">${esc(g[0] === "All" ? "All" : groupLabel(g, S.media))}${g[0] === "All" ? "" : `<span class="n">${counts(g[0])}</span>`}</button>`).join("");
   let body;
-  if (!rows.length) body = `<p class="empty">${S.loaded ? (S.q ? "Flipped every page. No titles match that search." : all.length ? "No titles with this status yet." : canEdit() && !mineAll().length ? "First page, nothing on it. Log the last thing you loved." : "Nothing logged yet.") : "Reading your log…"}</p>`;
+  if (!rows.length && all.length && narrowed()) body = `<div class="none"><p>${S.q.trim() ? "No titles match your search and filters." : "No titles match these filters."}</p><button class="btn" data-widen="all">${S.q.trim() ? "Clear both" : "Clear filters"}</button></div>`;
+  else if (!rows.length) body = `<p class="empty">${S.loaded ? (S.q ? "Flipped every page. No titles match that search." : all.length ? "No titles with this status yet." : canEdit() && !mineAll().length ? "First page, nothing on it. Log the last thing you loved." : "Nothing logged yet.") : "Reading your log…"}</p>`;
   else if (S.mode === "grid" || phone.matches) body = `<div class="shelf">${rows.map(e => { const t = titleOf(e);
     return `<button class="pc" data-open="${esc(e["Entry ID"])}">${ribbonCover(e, `<span class="strip" style="background:${mcol(t["Media Type"])}"></span>`)}<span class="t">${esc(t["Title"])}</span><span class="by">${esc([t["Creator"], t["Year"]].filter(Boolean).join(", "))}</span><span class="st${seasonsOf(t).length ? " show" : ""}"><span>${esc(label(e["Status"], t["Media Type"]))}</span>${shelfMeta(e, t)}</span></button>`; }).join("")}</div>`;
   else body = `<div class="scroll"><table class="ix"><thead><tr><th style="width:56px"><span hidden>Cover</span></th><th>Title</th><th>Status</th><th>Progress</th><th>Score</th><th>Length</th></tr></thead><tbody>${rows.map(e => { const t = titleOf(e), ns = newestScore(e);
@@ -690,8 +721,9 @@ function renderLibrary(){
      <div class="seg2" role="group" aria-label="View"><button id="m-grid" aria-pressed="${S.mode === "grid"}">Covers</button><button id="m-list" aria-pressed="${S.mode === "list"}">List</button></div></div></div>
    ${mediaRow()}<div class="ph-only ph-pick"><select id="phStatus" aria-label="Status">${[["All",[],"Any status"]].concat(groups).map(g => `<option value="${esc(g[0])}">${esc(g[0] === "All" ? "Any status" : groupLabel(g, S.media))} (${counts(g[0])})</option>`).join("")}</select>
     <select id="phSort" aria-label="Sort by"><option value="added">Recently added</option><option value="title">Title A to Z</option><option value="score">Highest score</option><option value="progress">Most progress</option><option value="release">Release date</option></select></div>
-   ${chips && `<div class="filters" role="group" aria-label="Status">${chips}</div>`}${body}</div>`;
+   ${chips && `<div class="filters" role="group" aria-label="Status">${chips}</div>${narrowRow(all, narrowed() && rows.length ? plural(rows.length, "title") : "")}`}${body}</div>`;
   $("sortSel").value = $("phSort").value = S.sort; $("phStatus").value = S.filter;
+  const again = used && $("nr-" + used); if (again) again.focus({preventScroll: true});   // the drop-down that was just used was drawn again
 }
 
 /* ---------- reviews ---------- */
@@ -996,6 +1028,13 @@ const VIEWS = ["home","library","reviews","goals","profile","recap"];
 const part = () => S.view === "recap" ? S.recapYear || "" : "";
 const setPart = y => { if (S.view === "recap") S.recapYear = y; };
 const pageURL = () => "#" + (spot.t ? "t/" + spot.t : spot.v);
+/* The name on the browser's tab, so open tabs, bookmarks and the browser's own history can be told apart. */
+const PAGE_NAMES = {home: "Home", library: "Library", reviews: "Reviews", goals: "Goals", profile: "Profile", recap: "Recap",
+  login: "Log in", signup: "Sign up", guest: "Try it as a guest", check: "Check your email", forgot: "Forgot password", reset: "New password"};
+function namePage(){
+  const e = S.cur && byId(S.cur), out = !$("auth").hidden, n = !out && e ? titleOf(e)["Title"] : PAGE_NAMES[out ? A.view : S.view];
+  document.title = n ? n + ": Log Notes" : "Log Notes";
+}
 /* The view an address asks for, such as #library. #settings is the profile with its Settings window open. */
 const viewIn = h => h === "settings" ? {v: "profile", y: ""} : VIEWS.includes(h) ? {v: h, y: ""} : null;
 const putState = (how, url) => { try { history[how](spot, "", url); } catch {} };
@@ -1021,8 +1060,14 @@ function routeStart(fresh){
   try { history.scrollRestoration = "manual"; } catch {}
   putState("replaceState", pageURL());
 }
+let stayAt = null;   // the step to go back to, when Back was pressed in a window that isn't saved
 window.addEventListener("popstate", ev => {
   const st = ev.state && ev.state.i != null ? ev.state : null;
+  if (stayAt) { if (st && st.i !== stayAt.i) return history.go(stayAt.i - st.i); spot = stayAt; stayAt = null; return; }
+  if (!$("app").hidden && LNDraft.stop()) {   // the browser has already gone back, so it goes forward again and the window asks
+    const steps = st ? spot.i - st.i : -1; if (!steps) return;
+    stayAt = spot; return history.go(steps);
+  }
   if ($("app").hidden) {
     if (st) spot = {...st};
     else if (!S.uid && SHARED === null) showAuth(authFromURL());
@@ -1044,6 +1089,12 @@ window.addEventListener("popstate", ev => {
   back();
   if (spot.t && S.cur !== spot.t) showEntry(spot.t);
   if (!st && asked === "#settings" && S.me && canEdit()) settingsDialog();
+});
+
+/* "Skip to the page", for people on a keyboard: past the menu, to whatever is showing. */
+$("skip").addEventListener("click", () => {
+  const to = $("detail").querySelector(".dsheet") || ($("shared").hidden ? $("auth").hidden ? $("main") : $("authBody") : $("sharedBody"));
+  to.tabIndex = -1; to.focus();
 });
 
 let lastFocus = null;
@@ -1090,7 +1141,7 @@ function showEntry(id, dir = 0){
   if (!S.ctx.includes(id)) S.ctx = [id];
   const d = $("detail");
   if (d.hidden) lastFocus = document.activeElement;
-  S.cur = id; S.dir = dir; paintTint(titleOf(e));
+  S.cur = id; S.dir = dir; namePage(); paintTint(titleOf(e));
   d.innerHTML = detailHTML(e); d.hidden = false; d.scrollTop = 0;
   document.body.style.overflow = "hidden";
   $("dClose").focus({preventScroll:true});
@@ -1104,7 +1155,7 @@ function closeEntry(){
 }
 function hideEntry(){
   const d = $("detail"); if (d.hidden) return;
-  LNMove.land(); d.hidden = true; d.innerHTML = ""; S.cur = null; clearTint(); document.body.style.overflow = "";
+  LNMove.land(); d.hidden = true; d.innerHTML = ""; S.cur = null; namePage(); clearTint(); document.body.style.overflow = "";
   if (lastFocus && document.contains(lastFocus)) lastFocus.focus({preventScroll:true});
 }
 function stepEntry(k){ const i = S.ctx.indexOf(S.cur) + k; if (i >= 0 && i < S.ctx.length) openEntry(S.ctx[i], k); }
@@ -1248,7 +1299,7 @@ function welcomeHTML(){
 }
 function render(){
   const had = ribbonLengths();
-  renderHeader();
+  renderHeader(); namePage();
   if (!S.me) { ["home","library","reviews","goals","profile","recap"].forEach(k => { $("v-" + k).innerHTML = ""; }); $("v-" + S.view).innerHTML = welcomeHTML(); $("main").classList.remove("first"); return; }
   if (S.view !== "home") { sendoff = null; NUDGE.thanks = ""; }
   if (S.view === "home") renderHome(); else if (S.view === "library") renderLibrary(); else if (S.view === "reviews") renderReviews(); else if (S.view === "profile") renderProfile(); else if (S.view === "recap") renderRecap(); else renderGoals();
@@ -1257,12 +1308,36 @@ function render(){
 }
 /* ---------- forms ---------- */
 const dlg = $("dlg");
-const openDlg = h => { ["role", "aria-labelledby", "aria-describedby"].forEach(a => dlg.removeAttribute(a)); dlg.classList.remove("tall"); dlg.innerHTML = h; if (!dlg.open) { dlg.classList.remove("pulled"); dlg.showModal(); routeDlg(); } };
+/* A window someone writes in names itself with data-keep on its form, so draft.js asks before it closes with something unsaved in it. */
+const openDlg = h => { LNDraft.leave(); ["role", "aria-labelledby", "aria-describedby"].forEach(a => dlg.removeAttribute(a)); dlg.classList.remove("tall"); dlg.innerHTML = h; if (!dlg.open) { dlg.classList.remove("pulled"); dlg.showModal(); routeDlg(); } LNDraft.watch(dlg.querySelector("form[data-keep]")); };
 /* Notes sit right below the status in both forms, never folded away, so a note is quick to add. */
 const notesField = (id, val) => `<label class="f">Your notes<textarea class="grow" id="${id}" rows="2">${esc(val)}</textarea></label>`;
 /* The less-used fields of a long form start folded away: on every screen in Log It, and only on a phone when updating a title. */
 const more = (what, inner, always) => `<details class="more${always ? " always" : ""}" ${always || phone.matches ? "" : "open"}><summary>${esc(what)}</summary><div class="more-in">${inner}</div></details>`;
 const closeDlg = () => { if (dlg.open) dlg.close(); };
+/* Opens a window again by the name it has in data-keep. Nothing happens when what it was about is gone. fin: Update was opened with "Finish". */
+function openKept(key, fin){
+  const at = key.indexOf(":"), kind = at < 0 ? key : key.slice(0, at), id = key.slice(at + 1), e = byId(id);
+  if (!S.me || !canEdit()) return;
+  if (kind === "add") return addDialog();
+  if (kind === "note") return noteDialog();
+  if (kind === "profile") return profileDialog();
+  if (kind === "wrong") return S.titles.has(id) && wrongDialog(S.titles.get(id));
+  if (kind === "goal") { const g = (S.goals || []).find(x => x["Goal ID"] === id); return id === "new" ? goalDialog() : g && goalDialog(g); }
+  if (key === "review:any") return reviewDialog(null);
+  if (e) return {edit: () => editDialog(e, fin), review: () => reviewDialog(e), replay: () => replayDialog(e), pic: () => picDialog(e)}[kind]();
+}
+LNDraft.start({dlg, who: () => S.uid, open: openKept, place: () => place ? place.p : 0,
+  movePlace: p => { place.season = showAt(place.t, p).season; place.p = p; drawPlace(".none"); place.picked(p, true); },
+  typeTitle: txt => { dlg.querySelector("#a-title").value = txt; dlg.querySelector("#prev").innerHTML = prevHTML(null, txt); },
+  /* The title picked in Log It: where it is in the catalog, or the details of one from outside. */
+  picked: () => found ? {id: found["Title ID"]} : picked ? {d: {...picked, more: undefined}} : sugg.byHand ? {hand: true} : null,
+  pickAgain: async (pick, still) => {
+    hideSugg();
+    if (pick.hand) { sugg.byHand = true; dlg.querySelector("#titleMore").open = true; }
+    else if (pick.d) { await pickOutside(pick.d); if (still() && picked && picked.more) await picked.more; }
+    else { await loadTitle(pick.id); if (still()) pickTitle(pick.id); }
+  }});
 /* The Log It and What’s next windows pull out of their buttons like an index card, and tuck back in when they close. */
 const cardVars = (el, b, r) => { el.style.setProperty("--dx", (b.left + b.width / 2 - (r.left + r.width / 2)) + "px"); el.style.setProperty("--dy", (b.top + b.height / 2 - r.top) + "px"); };
 function pullCard(btn, name = "Log It"){
@@ -1537,7 +1612,7 @@ function addDialog(prefill){
   if (!S.set) return toast("The library is still loading.");
   found = picked = null; sugg = {}; soonFrom = ""; S.lk = null;
   const media = prefill && prefill.media || (S.media === "All" ? "Video Game" : S.media);
-  openDlg(`<form method="dialog"><div class="dh dh-logo">${LN(52)}<div><h3>Add a title to your log</h3><p>Adds to ${esc(S.me)}'s library</p></div><button class="x" value="cancel" aria-label="Close">×</button></div>
+  openDlg(`<form method="dialog" data-keep="add"${prefill && prefill.title ? " data-fresh" : ""}><div class="dh dh-logo">${LN(52)}<div><h3>Add a title to your log</h3><p>Adds to ${esc(S.me)}'s library</p></div><button class="x" value="cancel" aria-label="Close">×</button></div>
   <div class="db">
    <div><p class="lab">Medium</p>${seg("media", MEDIA.slice(1), media)}</div>
    <div class="lpick">
@@ -1671,7 +1746,7 @@ async function saveAdd(){
       "Review Date": rating != null || rec || review ? (fin || today()) : "", ...(status === "Finished" && total ? {"Progress": total} : {})});
   }
   if (!ex && S.guest) return toast("Guests can log titles already in the catalog. Pick one from the list, or sign up to add new titles.");
-  closeDlg();
+  const kept = LNDraft.hold(); closeDlg();
   const save = (async () => {
     if (!ex) {
       const unit = S.set.units[media] || "", src = v("a-source"), sid = v("a-sid");
@@ -1684,9 +1759,10 @@ async function saveAdd(){
   })();
   const kind = status === "Finished" ? "finished" : "logged";
   const [res] = await Promise.allSettled([save, postAnimation({t: ex, title, media, kind, status, score: entry["Rating"] ?? null})]);
-  if (res.status === "rejected") return toast("Couldn't save: " + errText(res.reason));
+  if (res.status === "rejected") return toast(`“${title}” wasn’t saved. We kept what you entered, so open Log It to try again. ${errText(res.reason)}`);
+  LNDraft.forget(kept);
   toast(`“${title}” is in your library.`);
-  S.filter = (GROUPS.find(g => g[1].includes(status)) || GROUPS[0])[0]; S.view = "library"; route(); S.userFilter = true;
+  S.filter = (GROUPS.find(g => g[1].includes(status)) || GROUPS[0])[0]; S.narrow = {}; S.q = ""; S.view = "library"; route(); S.userFilter = true;
   await load();
 }
 
@@ -1814,7 +1890,7 @@ function editDialog(e, finishing){
   const t = titleOf(e), media = t["Media Type"], unit = t["Unit"] || S.set.units[media] || "", was = e["Status"] === "Finished", end = unit === "%" ? 100 : stillOn(t) ? null : num(t["Total"]), show = seasonsOf(t).length > 0, game = media === "Video Game", hrs = inHours(e, t);
   const when = whenField("df", e["Finished"], e["Status"] === "In Progress" ? "today" : "unknown", {"Movie":"When did you watch it?","TV Series":"When did you finish watching?","Anime":"When did you finish watching?","Book":"When did you finish reading?","Manga":"When did you finish reading?"}[media]);
   autoFrom = "";
-  openDlg(`<form method="dialog"${finishing ? ' class="justfin"' : ""}>${finishing ? dlgHead(esc(t["Title"])) : dlgHead("Update: " + esc(t["Title"]), "Progress, status and details")}
+  openDlg(`<form method="dialog" data-keep="edit:${esc(e["Entry ID"])}"${finishing ? ' class="justfin"' : ""}>${finishing ? dlgHead(esc(t["Title"])) : dlgHead("Update: " + esc(t["Title"]), "Progress, status and details")}
   <div class="db">
    <div><p class="lab">Status</p>${statusSeg(media, finishing ? "Finished" : e["Status"], t["Ended"])}</div>
    ${notesField("d-notes", e["Notes"])}
@@ -1887,11 +1963,11 @@ async function saveEdit(e){
     const rating = scoreVal(), rec = segVal("frec"), review = v("d-review");
     Object.assign(after, {"Rating": rating, "Recommended": rec, "Review": review, "Review Date": rating != null || rec || review ? (e["Review Date"] || after["Finished"] || today()) : ""});
   }
-  const b = dlg.querySelector("#saveEdit"), waited = done && inBacklog(e); b.disabled = true; b.textContent = "Saving…";
+  const b = dlg.querySelector("#saveEdit"), waited = done && inBacklog(e), kept = LNDraft.key(); b.disabled = true; b.textContent = "Saving…";
   if (done && onDesk(e)) sendoff = {id: e["Entry ID"], before: backlogNow(mine()), landed: false, slam: true};
   try {
     await updateRow("Library", e["Entry ID"], after);
-    Object.assign(e, after); render();
+    Object.assign(e, after); LNDraft.forget(kept); render();
     if (done) { closeDlg(); await postAnimation({t, title: t["Title"], media: t["Media Type"], kind: "finished", score: after["Rating"], rated: !!after["Review Date"], waited: waited && !sendoff}); if (await landStamp(!!t["Series"])) nextPart(e); }
     else { toast("Saved."); closeDlg(); }
   } catch (err) { sendoff = null; toast(errText(err)); b.disabled = false; paintFinish(); }
@@ -1903,7 +1979,7 @@ function reviewDialog(e){
   if (pick && !opts.length) return toast("Add a title first, then try again.");
   e = e || opts[0];
   const written = !pick && (e["Review"] || e["Recommended"] || newestScore(e));
-  openDlg(`<form method="dialog">${dlgHead(pick ? "Write a review" : "Review: " + esc(titleOf(e)["Title"]), "Score it, recommend it, say a few words")}
+  openDlg(`<form method="dialog" data-keep="review:${esc(pick ? "any" : e["Entry ID"])}">${dlgHead(pick ? "Write a review" : "Review: " + esc(titleOf(e)["Title"]), "Score it, recommend it, say a few words")}
   <div class="db">
    ${pick ? `<label class="f">Title<select id="r-entry">${opts.map(o => `<option value="${esc(o["Entry ID"])}">${esc(titleOf(o)["Title"])}</option>`).join("")}</select></label>` : `<input type="hidden" id="r-entry" value="${esc(e["Entry ID"])}">`}
    ${scoreField(e["Rating"], runsOf(e).length ? "Score out of 10 (original run)" : undefined)}
@@ -1922,14 +1998,14 @@ async function saveReview(btn){
   if (!rec && rating == null && !v("r-text")) return toast("Give a verdict, a score or a few words.");
   let fields = {"Recommended": rec, "Rating": rating, "Review": v("r-text"), "Review Date": v("r-date") || today(), "Tags": tagsVal()};
   const finishing = dlg.querySelector("#r-fin").checked && e["Status"] !== "Finished";
-  const waited = finishing && inBacklog(e);
+  const waited = finishing && inBacklog(e), kept = LNDraft.key();
   if (finishing) {
     const t = titleOf(e), r = applyRules(e, {...e, "Status": "Finished"}, t);
     fields = {...fields, "Status": "Finished", "Finished": r["Finished"], "Progress": r["Progress"]};
   }
   btn.disabled = true; btn.textContent = "Saving…";
   try {
-    await updateRow("Library", e["Entry ID"], fields); Object.assign(e, fields); render();
+    await updateRow("Library", e["Entry ID"], fields); Object.assign(e, fields); LNDraft.forget(kept); render();
     closeDlg();
     const t = titleOf(e), sc = newestScore(e);
     await postAnimation({t, title: t["Title"], media: t["Media Type"], kind: finishing ? "finished" : "reviewed", score: rating ?? (sc ? sc.score : null), rec, rated: true, waited});
@@ -1957,7 +2033,7 @@ function askDeleteEntry(e){
   askDelete({title: `Remove ${t["Title"]}?`, yes: "Remove it", done: `${t["Title"]} removed.`,
     body: `Your score, review, notes${n ? ", replays" : ""} and dates for it are deleted too.`,
     keep: `It will also stop counting toward your goals. The ${NOUN[t["Media Type"]] || "title"} stays in the catalog, so you can log it again.`,
-    run: async () => { await deleteRow("Library", id); S.ctx = S.ctx.filter(x => x !== id); if (S.cur === id) closeEntry(); }});
+    run: async () => { await deleteRow("Library", id); LNDraft.forget("edit:" + id, "review:" + id, "replay:" + id, "pic:" + id); S.ctx = S.ctx.filter(x => x !== id); if (S.cur === id) closeEntry(); }});
 }
 function askDeleteReview(e){
   const t = titleOf(e), scored = runsOf(e).filter(r => r["Updated Rating"] != null);
@@ -1966,13 +2042,13 @@ function askDeleteReview(e){
     keep: `${t["Title"]} stays in your library with its status, dates and notes.`,
     run: async () => {
       for (const r of scored) await updateRow("Replays", r["Replay ID"], {"Updated Rating": null});
-      await updateRow("Library", e["Entry ID"], {"Rating": null, "Recommended": "", "Review": "", "Review Date": ""});
+      await updateRow("Library", e["Entry ID"], {"Rating": null, "Recommended": "", "Review": "", "Review Date": ""}); LNDraft.forget("review:" + e["Entry ID"]);
     }});
 }
 function askDeleteGoal(id, name){
   askDelete({title: `Delete “${name}”?`, yes: "Delete goal", done: "Goal deleted.",
     body: "The goal and its progress count are deleted.", keep: "The titles that counted toward it stay in your library.",
-    run: () => deleteRow("Goals", id)});
+    run: async () => { await deleteRow("Goals", id); LNDraft.forget("goal:" + id); }});
 }
 
 /* ----- series: suggest the next part ----- */
@@ -2000,7 +2076,7 @@ async function addExisting(titleId, btn){
 function replayDialog(e){
   const runs = runsOf(e), cur = runs.find(r => r["Status"] === "In Progress"), t = titleOf(e);
   const r = cur || {"Run #": (runs.length ? Math.max(...runs.map(x => x["Run #"] || 1)) : 1) + 1, "Format": e["Format"], "Status": "In Progress", "Started": today()};
-  openDlg(`<form method="dialog">${dlgHead((cur ? "Replay " : "Start replay ") + "No. " + esc(r["Run #"]) + ": " + esc(t["Title"]), cur ? "How is this run going?" : "Back for another round")}
+  openDlg(`<form method="dialog" data-keep="replay:${esc(e["Entry ID"])}">${dlgHead((cur ? "Replay " : "Start replay ") + "No. " + esc(r["Run #"]) + ": " + esc(t["Title"]), cur ? "How is this run going?" : "Back for another round")}
   <div class="db">
    <div><p class="lab">Status</p>${seg("rstatus", S.set.replayStatus, r["Status"])}</div>
    <div class="row2"><label class="f">Format<select id="p-format">${opt(S.set.formats[t["Media Type"]] || [], r["Format"] || "")}</select></label>
@@ -2014,12 +2090,12 @@ async function saveReplay(btn){
   const e = S.entries.find(x => x["Entry ID"] === btn.dataset.entry); if (!e) return;
   const rating = scoreVal();
   const status = segVal("rstatus") || "In Progress";
-  const fields = {"Format": v("p-format"), "Status": status, "Started": v("p-start") || today(), "Finished": status === "Finished" ? today() : "", "How It's Going": v("p-how"), "Updated Rating": rating};
+  const fields = {"Format": v("p-format"), "Status": status, "Started": v("p-start") || today(), "Finished": status === "Finished" ? today() : "", "How It's Going": v("p-how"), "Updated Rating": rating}, kept = LNDraft.key();
   btn.disabled = true; btn.textContent = "Saving…";
   try {
     if (btn.dataset.rid) await updateRow("Replays", btn.dataset.rid, fields);
     else await appendRow("Replays", {"Replay ID": rid("r-", 6), "Entry ID": e["Entry ID"], "Run #": Number(btn.dataset.run), "Added": new Date().toISOString(), ...fields});
-    closeDlg(); toast(btn.dataset.rid ? "Replay updated." : "Replay started. Good luck!"); await load();
+    LNDraft.forget(kept); closeDlg(); toast(btn.dataset.rid ? "Replay updated." : "Replay started. Good luck!"); await load();
   } catch (err) { toast(errText(err)); btn.disabled = false; btn.textContent = "Save"; }
 }
 function historyDialog(e){
@@ -2040,7 +2116,7 @@ const WRONG = ["Wrong or missing cover", "Wrong details", "Duplicate title", "So
 const NOTE = {kind: "Idea", text: "", back: false};   // what's written so far, so closing the card by accident doesn't lose it. back: opened from Settings.
 function noteDialog(back = false){
   NOTE.back = back;
-  openDlg(`<form method="dialog" class="wn">${dlgHead("Leave a note")}
+  openDlg(`<form method="dialog" class="wn" data-keep="note">${dlgHead("Leave a note")}
   <div class="db">${seg("nkind", Object.keys(NOTE_KINDS), NOTE.kind)}
    <label class="f">Your note<textarea id="n-text" rows="5" maxlength="2000" placeholder="${NOTE_KINDS[NOTE.kind]}">${esc(NOTE.text)}</textarea></label>
    <p class="empty-note" style="margin:0">Only the person who runs Log Notes reads these. Your log name goes with the note.</p></div>
@@ -2049,7 +2125,7 @@ function noteDialog(back = false){
 }
 function wrongDialog(t){
   NOTE.back = false;
-  openDlg(`<form method="dialog" class="wn">${dlgHead("Something wrong?", "About: " + esc(t["Title"]))}
+  openDlg(`<form method="dialog" class="wn" data-keep="wrong:${esc(t["Title ID"])}">${dlgHead("Something wrong?", "About: " + esc(t["Title"]))}
   <div class="db"><fieldset class="vis"><legend class="sr">What’s wrong?</legend><div class="vis-row one">${WRONG.map((x, i) => visRadio("n-wrong", x, !i, x)).join("")}</div></fieldset>
    <label class="f"><span id="n-ask">Anything else? (optional)</span><input id="n-more" maxlength="500" autocomplete="off"></label>
    <p class="empty-note" style="margin:0">Only the person who runs Log Notes reads these. Your log name goes with the report.</p></div>
@@ -2059,13 +2135,14 @@ const wrongPicked = () => (dlg.querySelector("input[name=n-wrong]:checked") || {
 dlg.addEventListener("input", ev => { if (ev.target.id === "n-text") NOTE.text = ev.target.value; });
 dlg.addEventListener("change", ev => { if (ev.target.name === "n-wrong") $("n-ask").textContent = wrongPicked() === "Something else" ? "What’s wrong?" : "Anything else? (optional)"; });
 async function sendFeedback(btn){
-  const report = btn.id === "sendWrong", box = $(report ? "n-more" : "n-text"), kind = report ? wrongPicked() : segVal("nkind"), words = box.value.trim(), says = btn.textContent;
+  const report = btn.id === "sendWrong", box = $(report ? "n-more" : "n-text"), kind = report ? wrongPicked() : segVal("nkind"), words = box.value.trim(), says = btn.textContent, kept = LNDraft.key();
   if (!words && (!report || kind === "Something else")) { toast(report ? "Say what’s wrong first." : "Write your note first."); return box.focus(); }
   btn.disabled = true; btn.textContent = "Sending…";
   try {
     const {data, error} = await SB.rpc("send_feedback", {kind, note: words || null, title_id: report ? btn.dataset.title : null});
     if (error) throw error;
     if (data !== "sent") throw {code: "tool_error", message: "You’ve sent a few already. Please try again later."};
+    LNDraft.forget(kept);
     if (!report) { NOTE.text = ""; NOTE.kind = "Idea"; }
     if (dlg.open && btn.isConnected) sentCard(report); else toast(report ? "Report sent." : "Note sent.");
   } catch (err) { toast(errText(err)); if (btn.isConnected) { btn.disabled = false; btn.textContent = says; } }
@@ -2081,7 +2158,7 @@ function sentCard(report){
 /* ----- picture ----- */
 function picDialog(e){
   const t = titleOf(e);
-  openDlg(`<form method="dialog">${dlgHead("Change cover", esc(t["Title"]))}
+  openDlg(`<form method="dialog" data-keep="pic:${esc(e["Entry ID"])}">${dlgHead("Change cover", esc(t["Title"]))}
   <div class="db">
    <p class="empty-note" style="margin:0">The new cover shows right away, for everyone who has this title.</p>
    <label class="f">A picture link<input id="c-url" type="url" placeholder="https://…jpg" value="${esc(t["Cover URL"])}"></label>
@@ -2141,7 +2218,8 @@ function accountDialog(said = ""){
    ${setRow(`<b>Username</b>${esc(S.me)}`, "accName", "Change")}
    ${S.guest ? setRow("<b>Keep it</b>Sign up to open it on any device.", "accKeep", "Sign up")
     : setRow(`<b>Email</b>${esc(myEmail())}`, "accMail", "Change") + setRow("<b>Password</b>Pick one you don’t use anywhere else.", "accPass", S.needsPass ? "Set" : "Change")}
-   ${setRow(`<b>Log out</b>${S.guest ? "You can’t get back into a guest log after this." : "Your log stays saved."}`, "logoutBtn", "Log out")}
+   ${setRow(`<b>Log out</b>${S.guest ? "You can’t get back into a guest log after this." : "Only on this device. Your log stays saved."}`, "logoutBtn", "Log out")}
+   ${S.guest ? "" : setRow("<b>Log out everywhere</b>For a lost phone or a shared computer.", "outAll", "Log out all")}
    ${setRow(S.guest ? "<b>Delete this log</b>Removes everything in it for good." : "<b>Delete account</b>Removes your log, email and password for good.", "accGone", "Delete", " del")}</div></div>
   <div class="df"><button type="button" class="btn ghost" id="openSet">Back to Settings</button></div></form>`);
 }
@@ -2205,6 +2283,25 @@ async function saveAccount(btn){
   accountDialog(mail ? `We sent the links. Your email stays ${myEmail()} until you’ve opened both.` : "Password changed.");
 }
 /* Deleting asks for the name of the log, so nobody does it by accident. */
+function outDialog(){
+  openDlg(`<form method="dialog" class="acc">${dlgHead("Log out everywhere?", "This covers every phone and computer, including this one.")}
+  <div class="db"><ul class="pts"><li>This device logs out right away.</li><li>Other devices log out within an hour.</li><li>Your log stays saved. Log in again any time.</li></ul>
+   <p class="auth-msg bad" id="accMsg" role="alert" hidden></p></div>
+  <div class="df"><button type="button" class="btn ghost" id="openAcc">Cancel</button><button type="button" class="btn" id="yesOut">Log out everywhere</button></div></form>`);
+}
+/* scope: "local" is only this browser, "global" is every device. Another device notices when its pass runs out, which takes up to an hour.
+   The page then starts again, so nothing from the log stays behind, and the log-in page says what happened. */
+const LOGGED_OUT = {local: "You’re logged out on this device. Your other devices stay logged in.", global: "You’re logged out here. Your other devices will follow within an hour."};
+async function logOut(btn, scope){
+  const label = btn.textContent, guest = S.guest; btn.disabled = true; btn.textContent = "Logging out…"; A.leaving = true;
+  const {error} = await SB.auth.signOut({scope}), still = error && (await SB.auth.getSession()).data.session;   // without a connection, this browser can still forget its own log-in
+  if (still) { A.leaving = false; btn.disabled = false; btn.textContent = label; return dlg.open && $("accMsg") ? accWrong(errText(error)) : toast(errText(error)); }
+  LNLook.keep(); LNDraft.forgetAll();
+  history.replaceState(null, "", guest ? location.pathname : "#login");
+  if (error) { A.leaving = false; return showAuth(guest ? "front" : "login", guest ? "" : LOGGED_OUT.local, "good"); }   // reloading would only show that there's no connection
+  try { if (!guest) sessionStorage.setItem("ln-out", scope); } catch {}
+  location.reload();
+}
 function goneDialog(){
   const n = S.entries.filter(e => e["Member"] === S.me).length, what = n === 1 ? "The title in your log" : n ? `All ${n} titles in your log` : "Your log";
   openDlg(`<form method="dialog" class="acc">${dlgHead(S.guest ? "Delete this log?" : "Delete your account?", "This can’t be undone.")}
@@ -2222,7 +2319,7 @@ async function deleteAccount(btn){
   const {error} = await SB.rpc("delete_my_account");
   if (error) { if (!btn.isConnected) return toast(errText(error)); btn.disabled = false; btn.textContent = label; return accWrong(errText(error)); }
   A.gone = S.guest ? "guest" : "account"; A.email = A.who = "";
-  closeDlg(); LNLook.keep(); try { localStorage.removeItem("ln-later"); } catch {}
+  closeDlg(); LNLook.keep(); LNDraft.forgetAll(); try { localStorage.removeItem("ln-later"); } catch {}
   await SB.auth.signOut({scope: "local"});   // the log-in is gone on the server, so only this browser has to forget it
 }
 dlg.addEventListener("input", ev => { if (ev.target.id === "g-name") $("saveGone").disabled = !nameTyped(); });
@@ -2277,7 +2374,7 @@ async function saveSettings(btn){
 function profileDialog(){
   const p = (S.profiles || []).find(x => x["Member"] === S.me) || {}, st = pageStyle(DB.prof.page_style, S.me);
   const pick = (k, title, sw) => `<fieldset class="vis"><legend>${title}</legend><div class="swt">${PAGE[k].map(([v, l]) => `<label><input type="radio" name="s-${k}" value="${v}"${st[k] === v ? " checked" : ""}>${sw(v)}${l}</label>`).join("")}</div></fieldset>`;
-  openDlg(`<form method="dialog">${dlgHead("Edit profile")}
+  openDlg(`<form method="dialog" data-keep="profile">${dlgHead("Edit profile")}
   <div class="db"><label class="f">About you<textarea id="p-bio" maxlength="240" placeholder="What you play, watch and read. It shows under your name." style="min-height:84px;font-family:var(--type)">${esc(p["Bio"] || "")}</textarea></label>
    <div class="looks"><div id="lookPrev" aria-hidden="true"></div>
     ${pick("tape", "Tape color", v => `<i class="tp" style="background:${TAPES[v] || "linear-gradient(90deg,#77A3D8 0 33%,#7964AE 33% 66%,#DE8F84 66%)"}"></i>`)}
@@ -2302,11 +2399,11 @@ function drawLook(){
 }
 dlg.addEventListener("change", ev => { if (/^s-/.test(ev.target.name)) drawLook(); });
 async function saveProfile(btn){
-  const bio = v("p-bio").replace(/\s+\n/g, "\n").trim();
+  const bio = v("p-bio").replace(/\s+\n/g, "\n").trim(), kept = LNDraft.key();
   btn.disabled = true; btn.textContent = "Saving…";
   try {
     await saveMember({"Bio": bio, "Page Style": lookChoices()});
-    closeDlg(); toast("Profile saved.");
+    LNDraft.forget(kept); closeDlg(); toast("Profile saved.");
   } catch (err) { toast(errText(err)); btn.disabled = false; btn.textContent = "Save profile"; }
 }
 
@@ -2847,7 +2944,7 @@ async function savePass(btn){
 function goalDialog(g){
   if (!S.set) return toast("The library is still loading.");
   const yr = g ? g["Year"] : new Date().getFullYear(), name = g && goalBrief(g).title, is = (k, val) => g && g[k] === val ? " selected" : "";
-  openDlg(`<form method="dialog">${g ? dlgHead("Edit goal", esc(name)) : dlgHead("New goal", "For " + esc(S.me) + ", saved on the Goals tab")}
+  openDlg(`<form method="dialog" data-keep="goal:${esc(g ? g["Goal ID"] : "new")}">${g ? dlgHead("Edit goal", esc(name)) : dlgHead("New goal", "For " + esc(S.me) + ", saved on the Goals tab")}
   <div class="db">
    ${g ? `<label class="f">Kind of goal<select id="g-type">${GOAL_TYPES.map(([k, l]) => `<option value="${esc(k)}"${is("Goal Type", k)}>${esc(l)}</option>`).join("")}</select></label>`
     : `<fieldset class="vis"><legend>Kind of goal</legend><div class="vis-row stack kinds">${GOAL_TYPES.map(([k, l, d], i) => `<label><input type="radio" name="g-kind" value="${esc(k)}"${i ? "" : " checked"}><span><b>${esc(l)}</b><span>${esc(d)}</span></span></label>`).join("")}</div></fieldset>`}
@@ -2906,12 +3003,12 @@ async function saveGoal(b){
   if (series && !details) return toast(NO_SERIES);
   if (NEEDS_NUMBER.includes(type) && !(target > 0)) return toast("The goal needs a number above zero.");
   if (type === "Challenge" && !details.trim()) return toast("Name at least one title for the challenge.");
-  const row = {"Year": year, "Goal Type": type, "Media Type": !series && v("g-media") || "All", "Target": type === "Challenge" ? (details.split(";").filter(x => x.trim()).length) : NEEDS_NUMBER.includes(type) ? target : null, "Details": details};
+  const row = {"Year": year, "Goal Type": type, "Media Type": !series && v("g-media") || "All", "Target": type === "Challenge" ? (details.split(";").filter(x => x.trim()).length) : NEEDS_NUMBER.includes(type) ? target : null, "Details": details}, kept = LNDraft.key();
   b.disabled = true; b.textContent = "Saving…";
   try {
     if (b.dataset.id) await updateRow("Goals", b.dataset.id, row);
     else await appendRow("Goals", {...row, "Goal ID": rid("g-", 6), "Member": S.me, "Visibility": "Private"});
-    S.goalYear = year; closeDlg(); S.view = "goals"; route(); render();
+    LNDraft.forget(kept); S.goalYear = year; closeDlg(); S.view = "goals"; route(); render();
     toast("Goal saved.");
   } catch (e) { toast(errText(e)); b.disabled = false; b.textContent = "Save goal"; }
 }
@@ -2933,7 +3030,8 @@ document.addEventListener("click", ev => {
   }
   if (d.media) { S.media = phone.matches && d.media === S.media ? "All" : d.media; try { localStorage.setItem("ln-media", S.media); } catch {} render(); return; }
   if (d.filter) { S.filter = d.filter; S.userFilter = true; renderLibrary(); return; }
-  if (d.see) { S.filter = (GROUPS.find(g => g[1].includes(d.see)) || ["All"])[0]; return setView("library"); }
+  if (d.see) { S.filter = (GROUPS.find(g => g[1].includes(d.see)) || ["All"])[0]; S.narrow = {}; S.q = ""; return setView("library"); }
+  if ("widen" in d) return widen(d.widen);
   if (d.tab) return setView(d.tab);
   if (d.year) { S.goalYear = d.year; renderGoals(); return; }
   if (d.recap) { S.recapYear = d.recap; if (S.view !== "recap") return setView("recap"); route(); return renderRecap(); }
@@ -3018,6 +3116,8 @@ document.addEventListener("click", ev => {
   if (t.id === "accMail") return S.needsPass ? toast("Set a password first.") : mailDialog();
   if (t.id === "accPass") return S.needsPass ? passDialog() : newPassDialog();
   if (t.id === "accGone") return goneDialog();
+  if (t.id === "outAll") return outDialog();
+  if (t.id === "yesOut") return logOut(t, "global");
   if (t.id === "saveMail" || t.id === "saveNewPass") return saveAccount(t);
   if (t.id === "saveGone") return deleteAccount(t);
   if (t.id === "setNote") {
@@ -3051,7 +3151,7 @@ document.addEventListener("click", ev => {
   }
 });
 dlg.addEventListener("change", ev => { const t = ev.target; if (t.id === "impFile" && t.files.length) importFiles(t.dataset.from, [...t.files]); if (t.dataset.item) importPick(t); if (t.id === "d-season") pickSeason(Number(t.value)); });
-document.addEventListener("change", ev => { if (ev.target.id === "sortSel" || ev.target.id === "phSort") { S.sort = ev.target.value; renderLibrary(); } if (ev.target.id === "phStatus") { S.filter = ev.target.value; S.userFilter = true; renderLibrary(); } if (ev.target.id === "g-type" || ev.target.name === "g-kind") goalTypeFields(true); if (["g-media", "g-series"].includes(ev.target.id)) goalTypeFields(); if (ev.target.name === "p-vis") $("visNotes").hidden = ev.target.value !== "public"; });
+document.addEventListener("change", ev => { if (ev.target.id === "sortSel" || ev.target.id === "phSort") { S.sort = ev.target.value; renderLibrary(); } if (ev.target.dataset.narrow) { S.narrow[ev.target.dataset.narrow] = ev.target.value; renderLibrary(); } if (ev.target.id === "phStatus") { S.filter = ev.target.value; S.userFilter = true; renderLibrary(); } if (ev.target.id === "g-type" || ev.target.name === "g-kind") goalTypeFields(true); if (["g-media", "g-series"].includes(ev.target.id)) goalTypeFields(); if (ev.target.name === "p-vis") $("visNotes").hidden = ev.target.value !== "public"; });
 dlg.addEventListener("submit", ev => { if (!ev.submitter || ev.submitter.value !== "cancel") ev.preventDefault(); });
 phone.addEventListener("change", () => { if (S.loaded) render(); });
 dlg.addEventListener("input", ev => { slideProgress(ev.target); if (ev.target.id === "d-ep") typeEpisode(ev.target); if (ev.target.id === "d-prog") autoFinish(); if (ev.target.id === "d-prog" || ev.target.id === "d-review") paintFinish(); if (ev.target.id === "favQ") drawFavGrid(); if (ev.target.id === "s-initials") drawLook(); if (ev.target.id === "g-year") goalTypeFields(); });
@@ -3108,7 +3208,7 @@ function goAuth(view){
 
 function showAuth(view, msg = "", kind = "bad"){
   A.view = view; A.msg = msg; A.kind = kind;
-  $("app").hidden = true; $("auth").hidden = false; LNLook.wear();   // the log-in pages keep the standard look
+  $("app").hidden = true; $("auth").hidden = false; namePage(); LNLook.wear();   // the log-in pages keep the standard look
   const sw = $("authSwitch"), body = $("authBody");
   /* A guest can go back to their log from here, and signing up keeps it. */
   const guest = S.guest && !!S.uid, newHere = `<button type="button" class="ghostbtn guestbtn" data-auth="signup">New here? Sign up</button>`;
@@ -3202,7 +3302,7 @@ function showAuth(view, msg = "", kind = "bad"){
   </div></div>`;
   const first = body.querySelector("input:not([type=radio])"); if (first && view !== "check") first.focus();
 }
-function hideAuth(){ $("auth").hidden = true; $("app").hidden = false; LNLook.wear(LNLook.keptMaterial()); }
+function hideAuth(){ $("auth").hidden = true; $("app").hidden = false; namePage(); LNLook.wear(LNLook.keptMaterial()); }
 
 function authErr(e){
   const m = String((e && e.message) || "");
@@ -3259,7 +3359,7 @@ document.addEventListener("click", async ev => {
   if (ev.target.id === "guestBack") { A.switching = false; return hideAuth(); }
   if (ev.target.closest("#logoutBtn")) {
     if (S.guest && !confirm("You’re using a guest log. If you log out, you can’t get back into it. Log out anyway?")) return;
-    LNLook.keep(); await SB.auth.signOut(); location.hash = ""; location.reload();
+    return logOut($("logoutBtn"), "local");
   }
 });
 document.addEventListener("change", ev => { if (ev.target.id === "agree") A.agreed = ev.target.checked; });
@@ -3407,12 +3507,14 @@ if (/type=recovery/.test(location.hash)) A.recovering = true;
 if (SHARED !== null) openShared();
 else SB.auth.onAuthStateChange((event, session) => {
   if (event === "PASSWORD_RECOVERY") { A.recovering = true; return setTimeout(() => showAuth("reset"), 0); }
-  if (event === "SIGNED_OUT") { S.uid = ""; return setTimeout(() => showAuth(A.gone ? "gone" : "login"), 0); }
+  if (event === "SIGNED_OUT") { LNDraft.forgetAll(); closeDlg(); S.uid = ""; if (A.leaving) return; return setTimeout(() => showAuth(A.gone ? "gone" : "login"), 0); }
   const half = event === "INITIAL_SESSION" && /(^|&)message=Confirmation/.test(h0) ? "That’s one of two. Now open the link we sent to your other address." : "";   // changing an email takes two links
   if (session && (event === "SIGNED_IN" || event === "INITIAL_SESSION")) setTimeout(() => { openNotebook(session); if (half) toast(half); }, 0);
   else if (event === "INITIAL_SESSION" && !session) setTimeout(() => {
     if (A.recovering) return showAuth("reset");
     if (half) return showAuth("login", half, "good");
+    let out = ""; try { out = sessionStorage.getItem("ln-out"); sessionStorage.removeItem("ln-out"); } catch {}
+    if (LOGGED_OUT[out]) return showAuth("login", LOGGED_OUT[out], "good");
     if (/(^|&)error=/.test(h0)) return showAuth("login", "That link has expired or was already used. Try logging in, or ask for a new one.");
     showAuth(viewIn(h0) || h0.startsWith("t/") ? "login" : authFromURL());   // a link to somewhere in the log asks for a log-in first
   }, 0);

@@ -24,11 +24,12 @@
 <meta name="twitter:card" content="summary_large_image">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Familjen+Grotesk:wght@400;500;600;700&family=Courier+Prime:ital,wght@0,400;0,700;1,400&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="dark.css?v=5">
+<link rel="stylesheet" href="dark.css?v=6">
 <link rel="stylesheet" href="front.css?v=1">
 <style>
 :root{color-scheme:light;--paper:#F1F6FD;--desk:#E8EDF5;--tab:#DCE3ED;--white:#FFFFFF;--ink:#091726;--muted:#5B6775;--line:#CFD5DE;
 --primary:#77A3D8;--ptext:#4973A5;--secondary:#A1CCDB;--accent:#7964AE;--atint:#E9E4F4;--good:#47935F;--gtint:#D6EADB;--warn:#D1A255;--wtint:#F3E3C3;--bad:#C25E55;--action:#2F5FA7;--danger:#9A2F2F;--caution:#8A5A00;--stamp:#7964AE;--pad:#E9E4F4;--grid:#D5DDE8;--dot:#A9B6C7;
+--down:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' fill='none' stroke='%23091726' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m1.5 1.5 4.5 4.5 4.5-4.5'/%3E%3C/svg%3E");
 --sans:"Familjen Grotesk",system-ui,sans-serif;--type:"Courier Prime",ui-monospace,Menlo,monospace;--r:14px}
 *{box-sizing:border-box;min-width:0}
 html{background:var(--desk)}
@@ -38,6 +39,10 @@ button{cursor:pointer}
 a{color:var(--ptext)}a:hover{color:var(--ink)}
 :focus-visible{outline:3px solid var(--primary);outline-offset:2px}
 [hidden]{display:none!important}
+/* the first press of Tab shows a way past the menu */
+.skip{position:fixed;left:16px;top:12px;z-index:70;min-height:48px;padding:0 20px;border:0;border-radius:10px;background:var(--ink);color:var(--paper);font:600 16px var(--sans)}
+.skip:not(:focus){width:1px;height:1px;min-height:0;padding:0;overflow:hidden;clip-path:inset(50%)}
+main:focus,.dsheet:focus,#authBody:focus{outline:none}
 h1,h2,h3{margin:0;color:var(--ink)}
 .type{font-family:var(--type)}
 .muted{color:var(--muted)}
@@ -45,6 +50,7 @@ h1,h2,h3{margin:0;color:var(--ink)}
 </style>
 </head>
 <body>
+<button type="button" class="skip" id="skip">Skip to the page</button>
 <!-- The LN stamp. The letters are outlines, so they look the same before the fonts load. -->
 <svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
  <filter id="lnink" x="0" y="0" width="100%" height="100%"><feTurbulence type="fractalNoise" baseFrequency="1.1" numOctaves="2" seed="12" result="n"/><feColorMatrix in="n" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 -16 11.9" result="m"/><feComposite in="SourceGraphic" in2="m" operator="in"/></filter>
@@ -377,7 +383,12 @@ h1,h2,h3{margin:0;color:var(--ink)}
 .seg2{display:flex;background:var(--desk);border-radius:10px;padding:3px}
 .seg2 button{border:0;border-radius:8px;min-height:36px;padding:0 14px;background:none;color:var(--muted);font:500 14px var(--sans)}
 .seg2 button[aria-pressed=true]{background:var(--white);color:var(--ink);font-weight:600}
-.filters{display:flex;gap:8px;flex-wrap:wrap;margin:26px 0 30px;padding-bottom:22px;border-bottom:1px solid var(--line)}
+.filters{display:flex;gap:8px;flex-wrap:wrap;margin:26px 0 0}
+.narrow{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:14px 0 30px;padding-bottom:22px;border-bottom:1px solid var(--line)}
+.narrow select{appearance:none;-webkit-appearance:none;min-height:42px;max-width:220px;padding:0 36px 0 14px;border-radius:10px;border:1px solid var(--line);background:var(--white) var(--down) no-repeat right 13px center;color:var(--ink);font:500 15px var(--sans);text-overflow:ellipsis;cursor:pointer}
+.narrow select[data-on]{background-color:var(--atint);border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent);font-weight:600}
+.narrow .said{margin:0 0 0 auto;color:var(--muted);font-size:15px}
+.none{padding:14px 0 30px;display:grid;gap:14px;justify-items:start}.none p{margin:0;font:400 17px/1.5 var(--type)}
 .shelf{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:34px 24px}
 .shelf .t{margin-top:10px;font-weight:600;font-size:16px;line-height:1.25}
 .shelf .by{font-size:13px;color:var(--muted);margin-top:2px}
@@ -604,6 +615,16 @@ details summary{cursor:pointer}
 .lnk.del,.btn.del{color:var(--danger)}
 .lnk.del,.btn.del{display:inline-flex;align-items:center;justify-content:center;gap:8px}
 .lnk.del:hover,.btn.del:hover{color:#6F1F1F}
+/* closing with something unsaved: the question takes the place of the buttons, and stays in view however long the window is */
+.ask{position:sticky;bottom:0;z-index:2;align-items:center;justify-content:space-between;background:var(--wtint);border-top:2px solid var(--warn);animation:askup .22s ease-out}
+.ask p{flex:1 1 220px;margin:0;line-height:1.4}.ask b{display:block}
+.ask>div{display:flex;gap:10px}
+.df.ask .btn.del{background:var(--paper);color:var(--danger);border-color:currentColor}
+@keyframes askup{from{transform:translateY(100%)}}
+.kept{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:4px 16px;border-radius:10px;background:var(--gtint);color:#1F4A31}
+.kept p{margin:0;padding:8px 0;font-size:15px;line-height:1.4}.kept .lnk{flex:none;min-height:44px;color:inherit;text-decoration:underline;text-underline-offset:3px}
+.pts{display:grid;gap:8px;margin:0;padding:0;list-style:none}
+.pts li{position:relative;padding-left:18px;line-height:1.45}.pts li::before{content:"";position:absolute;left:0;top:11px;width:8px;border-top:2px solid var(--accent)}
 .df .btn.stay{background:var(--paper);color:var(--ink);border-color:var(--line)}
 .df .btn.danger[type=button]{background:var(--danger);color:#FFFFFF;border-color:var(--ink)}
 .dh-logo{display:flex;align-items:center;gap:14px}
@@ -622,7 +643,7 @@ details summary{cursor:pointer}
 .hist .num{font-weight:700;color:var(--accent);white-space:nowrap}
 .suggest{background:var(--white);border:1.5px solid var(--accent);border-radius:12px;padding:14px 16px}
 .suggest b{font-size:20px}
-.justfin .db>:not(#dfWrap){display:none}
+.justfin .db>:not(#dfWrap,.kept){display:none}
 .toast button{border:0;background:none;color:inherit;font:inherit;min-height:44px;margin:-12px -8px -12px 6px;padding:0 8px;text-decoration:underline;text-underline-offset:4px}
 .toast{position:fixed;inset:auto auto 24px 50%;margin:0;border:0;transform:translateX(-50%);background:var(--ink);color:var(--paper);padding:12px 20px;border-radius:12px;z-index:99;max-width:calc(100vw - 30px);font-weight:600;font-size:14px;box-shadow:0 12px 30px -10px rgba(9,23,38,.6)}
 @media (max-width:520px){.lpick{grid-template-columns:76px minmax(0,1fr);gap:12px}.prev .pp{width:76px}.sugg{left:-88px}.db{padding:18px}.dh{padding:18px}.fin{padding:16px 14px}.score10{grid-template-columns:repeat(5,minmax(0,1fr))}}
@@ -858,7 +879,7 @@ dialog:has(.qlist)>form{display:flex;flex-direction:column;min-height:0}
 }
 </style>
 <link rel="stylesheet" href="recap.css?v=1">
-<link rel="stylesheet" href="phone.css?v=14">
+<link rel="stylesheet" href="phone.css?v=15">
 <link rel="stylesheet" href="looks.css?v=4">
 <div class="note-ov" id="post" hidden>
  <div class="note-wrap">
@@ -877,6 +898,7 @@ dialog:has(.qlist)>form{display:flex;flex-direction:column;min-height:0}
 <script src="download.js?v=3"></script>
 <script src="import.js?v=2"></script>
 <script src="front.js?v=1"></script>
-<script src="app.js?v=29"></script>
+<script src="draft.js?v=1"></script>
+<script src="app.js?v=30"></script>
 </body>
 </html>
