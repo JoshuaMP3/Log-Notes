@@ -150,6 +150,10 @@
  .ph-pick select{min-height:44px;max-width:50%;border:0;background:none;padding:0;font:600 15px var(--sans);color:var(--ink);text-overflow:ellipsis}
  .narrow{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:0 0 16px;padding-bottom:14px}
  .narrow select{width:100%;max-width:none;min-height:44px;padding:0 24px 0 10px;background-position:right 8px center;border-color:#AEB8C6}
+ .narrow.two{grid-template-columns:repeat(2,minmax(0,1fr));margin:14px 0 0;padding:0;width:100%}
+ .stot{gap:12px;margin-top:20px}.stot dd{font-size:34px}.stot dt{font-size:14px}
+ .sgrid{grid-template-columns:minmax(0,1fr);gap:36px;margin-top:28px}.sbars{height:190px}
+ .sgen li{grid-template-columns:86px minmax(0,1fr) 84px;gap:10px;font-size:15px}
  .narrow .lnk{grid-area:2/3;justify-self:end}
  .narrow .said{grid-area:2/1/auto/3;align-self:center;margin:0}
  .none{padding-top:4px}
