@@ -723,7 +723,7 @@ function renderLibrary(){
     <select id="phSort" aria-label="Sort by"><option value="added">Recently added</option><option value="title">Title A to Z</option><option value="score">Highest score</option><option value="progress">Most progress</option><option value="release">Release date</option></select></div>
    ${chips && `<div class="filters" role="group" aria-label="Status">${chips}</div>${narrowRow(all, narrowed() && rows.length ? plural(rows.length, "title") : "")}`}${body}</div>`;
   $("sortSel").value = $("phSort").value = S.sort; $("phStatus").value = S.filter;
-  if (used) $("nr-" + used).focus({preventScroll: true});   // the drop-down that was just used was drawn again
+  const again = used && $("nr-" + used); if (again) again.focus({preventScroll: true});   // the drop-down that was just used was drawn again
 }
 
 /* ---------- reviews ---------- */
@@ -1759,7 +1759,7 @@ async function saveAdd(){
   })();
   const kind = status === "Finished" ? "finished" : "logged";
   const [res] = await Promise.allSettled([save, postAnimation({t: ex, title, media, kind, status, score: entry["Rating"] ?? null})]);
-  if (res.status === "rejected") return toast(`“${title}” wasn’t saved, but we kept it in Log It. ${errText(res.reason)}`);
+  if (res.status === "rejected") return toast(`“${title}” wasn’t saved. We kept what you entered, so open Log It to try again. ${errText(res.reason)}`);
   LNDraft.forget(kept);
   toast(`“${title}” is in your library.`);
   S.filter = (GROUPS.find(g => g[1].includes(status)) || GROUPS[0])[0]; S.narrow = {}; S.q = ""; S.view = "library"; route(); S.userFilter = true;
@@ -2285,7 +2285,7 @@ async function saveAccount(btn){
 /* Deleting asks for the name of the log, so nobody does it by accident. */
 function outDialog(){
   openDlg(`<form method="dialog" class="acc">${dlgHead("Log out everywhere?", "This covers every phone and computer, including this one.")}
-  <div class="db"><ul class="pts"><li>This device logs out right away.</li><li>Others can take up to an hour.</li><li>Your log stays saved. Log in again any time.</li></ul>
+  <div class="db"><ul class="pts"><li>This device logs out right away.</li><li>Other devices log out within an hour.</li><li>Your log stays saved. Log in again any time.</li></ul>
    <p class="auth-msg bad" id="accMsg" role="alert" hidden></p></div>
   <div class="df"><button type="button" class="btn ghost" id="openAcc">Cancel</button><button type="button" class="btn" id="yesOut">Log out everywhere</button></div></form>`);
 }
