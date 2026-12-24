@@ -72,7 +72,7 @@ const T_MAP = [["Title ID","id"],["Title","title"],["Media Type","media_type"],[
 const E_MAP = [["Entry ID","id"],["Title ID","title_id"],["Status","status"],["Priority","priority"],["Progress","progress","num"],["Progress Unit","progress_unit"],["Up Next","up_next","int"],
   ["Started","started"],["Finished","finished"],["Format","format"],["Access","access"],["Copy","copy"],["Store","store"],["Tags","tags","list"],
   ["Notes","notes"],["DLC & Expansions","dlc_expansions"],["Rating","rating","num"],["Recommended","recommended"],["Review","review"],
-  ["Review Date","review_date"],["Added","added_at"],["Imported","imported_at","ro"],["Updated","updated_at","ro"]];
+  ["Review Date","review_date"],["Review Spoilers","review_spoilers","bool"],["Notes Spoilers","notes_spoilers","bool"],["Added","added_at"],["Imported","imported_at","ro"],["Updated","updated_at","ro"]];
 const R_MAP = [["Replay ID","id"],["Entry ID","entry_id"],["Run #","run_no","int"],["Status","status"],["Format","format"],["Started","started"],
   ["Finished","finished"],["How It's Going","how_its_going"],["Updated Rating","updated_rating","num"],["Added","added_at"]];
 const G_MAP = [["Goal ID","id"],["Year","year","int"],["Goal Type","goal_type"],["Media Type","media_type"],["Target","target","int"],["Details","details"],
@@ -1014,7 +1014,7 @@ function recapData(yr){
     top: best.slice(0, 3).map(e => { const t = titleOf(e); return {title: t["Title"], media: t["Media Type"], src: artSrc(t), score: sc(e), color: mcol(t["Media Type"])}; }),
     avg: scored.length ? (scored.reduce((a, e) => a + sc(e), 0) / scored.length).toFixed(1) : "",
     hours: Math.round(done.reduce((a, e) => a + (num(titleOf(e)["Hours (Main)"]) || 0), 0)),
-    genre: Object.entries(genres).sort((a, b) => b[1] - a[1])[0], quote: best.find(e => e["Review"])};
+    genre: Object.entries(genres).sort((a, b) => b[1] - a[1])[0], quote: best.find(e => e["Review"] && !e["Review Spoilers"])};   // the card may be shared
 }
 let recap = null;
 function renderRecap(){
@@ -1097,9 +1097,9 @@ function detailHTML(e){
     <p class="deck">${["Planned","Wishlist"].includes(e["Status"]) ? esc(label(e["Status"], media)) + ". " : ""}${esc(deckFor(e, t))}</p>
     ${pct != null && e["Status"] !== "Finished" ? `<div class="ruler"><div class="top"><span>Progress</span><span>${esc(progressText(e, t))}</span></div><div class="track" aria-hidden="true"><span class="bg"></span><span class="fill" style="width:${pct}%;background:${mcol(media)}"></span><span class="marks"></span></div></div>` : ""}
     <dl class="facts">${facts.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join("")}</dl>
-    <div class="notes"><h2>${own ? "Your notes" : "Notes"}</h2>${e["Notes"] ? `<div class="ruled">${esc(e["Notes"])}</div>` : `<p class="muted" style="margin:6px 0 0">No notes yet.</p>`}</div>
+    <div class="notes"><h2>${own ? "Your notes" : "Notes"}${spoilTag(e["Notes"] && e["Notes Spoilers"] && notesShared())}</h2>${e["Notes"] ? `<div class="ruled">${esc(e["Notes"])}</div>` : `<p class="muted" style="margin:6px 0 0">No notes yet.</p>`}</div>
     ${e["DLC & Expansions"] ? `<div class="notes"><h2>DLC and expansions</h2><div class="ruled">${esc(e["DLC & Expansions"])}</div></div>` : ""}
-    ${e["Review"] ? `<div class="notes"><h2>Review</h2><div class="ruled">${esc(e["Review"])}</div></div>` : ""}
+    ${e["Review"] ? `<div class="notes"><h2>Review${spoilTag(e["Review Spoilers"])}</h2><div class="ruled">${esc(e["Review"])}</div></div>` : ""}
    </div>
    <aside class="dside">
     <div class="scorecard"><h2>${own ? "Your score" : "Score"}</h2>
@@ -1406,7 +1406,18 @@ const dlg = $("dlg");
 /* A window someone writes in names itself with data-keep on its form, so draft.js asks before it closes with something unsaved in it. */
 const openDlg = h => { LNDraft.leave(); ["role", "aria-labelledby", "aria-describedby"].forEach(a => dlg.removeAttribute(a)); dlg.classList.remove("tall"); dlg.innerHTML = h; if (!dlg.open) { dlg.classList.remove("pulled"); dlg.showModal(); routeDlg(); } LNDraft.watch(dlg.querySelector("form[data-keep]")); };
 /* Notes sit right below the status in both forms, never folded away, so a note is quick to add. */
-const notesField = (id, val) => `<label class="f">Your notes<textarea class="grow" id="${id}" rows="2">${esc(val)}</textarea></label>`;
+/* "This has spoilers", under a review and under notes other people can read. The public page covers the words until a visitor asks for them.
+   quiet: the box only shows once something is written. */
+const notesShared = () => !!DB.prof && DB.prof.is_public && DB.prof.notes_public;
+const withSpoil = (field, id, on, label, quiet) => `<div class="spoils${quiet ? " quiet" : ""}">${field}<label class="spoil"><input type="checkbox" id="${id}"${on ? " checked" : ""}><span><b>${label}</b><span>${DB.prof && DB.prof.is_public ? "On your public log" : "If you make your log public"}, the words stay covered until someone chooses to read them.</span></span></label></div>`;
+const reviewField = (id, e, attrs) => withSpoil(`<label class="f">Your review<textarea id="${id}" ${attrs}>${esc(e ? e["Review"] : "")}</textarea></label>`, id + "-sp", e && e["Review Spoilers"], "This has spoilers", id !== "r-text");
+const notesField = (id, e) => {
+  const field = `<label class="f">Your notes<textarea class="grow" id="${id}" rows="2" placeholder=" ">${esc(e ? e["Notes"] : "")}</textarea></label>`;
+  return notesShared() ? withSpoil(field, id + "-sp", e && e["Notes Spoilers"], "These notes have spoilers", true) : field;
+};
+/* The mark for what was written in this field, or nothing if the window doesn't ask, so an old mark stays. */
+const spoilVal = (key, id) => { const box = dlg.querySelector(`#${id}-sp`); return box ? {[key]: box.checked && !!v(id)} : {}; };
+const spoilTag = on => on ? `<span class="spoil-tag">Has spoilers</span>` : "";
 /* The less-used fields of a long form start folded away: on every screen in Log It, and only on a phone when updating a title. */
 const more = (what, inner, always) => `<details class="more${always ? " always" : ""}" ${always || phone.matches ? "" : "open"}><summary>${esc(what)}</summary><div class="more-in">${inner}</div></details>`;
 const closeDlg = () => { if (dlg.open) dlg.close(); };
@@ -1727,14 +1738,14 @@ function addDialog(prefill){
     </div>
    </div>
    <div><p class="lab">Status</p><div id="stWrap">${statusSeg(media, "Planned")}</div></div>
-   ${notesField("a-notes", "")}
+   ${notesField("a-notes")}
    <div id="placeWrap"></div>
    <div id="doneExtra" hidden>
     <p class="empty-note" style="margin:0 0 8px">Already done? Add what you remember. Every field here is optional.</p>
     <div id="finWrap">${whenField("af", "", "unknown")}</div>
     <div style="margin-top:12px">${scoreField("")}</div>
     <div style="margin-top:12px"><p class="lab">Do you recommend it?</p>${seg("arec", [["Recommended","Recommended"],["Not Recommended","Not recommended"]], "")}</div>
-    <label class="f" style="margin-top:12px">Your review<textarea id="a-review"></textarea></label>
+    <div style="margin-top:12px">${reviewField("a-review", null, `placeholder=" "`)}</div>
    </div>
    ${more("Format, store and tags", `<div id="own">${ownershipFields({}, media, "Planned")}</div>
    ${tagsField([], media)}`, true)}
@@ -1834,7 +1845,7 @@ async function saveAdd(){
   if (ex && S.entries.some(e => e["Member"] === S.me && e["Title ID"] === ex["Title ID"])) return toast(`“${ex["Title"]}” is already in your library.`);
   const titleId = ex ? ex["Title ID"] : rid("", 16);
   const entry = {"Entry ID": rid("e-", 6), "Member": S.me, "Title ID": titleId, "Format": v("f-format"), "Access": v("f-access"), "Copy": v("f-copy"),
-    "Store": v("f-store"), "Target Price": num(v("f-target")), "Status": status, "Tags": tagsVal(), "Notes": v("a-notes"),
+    "Store": v("f-store"), "Target Price": num(v("f-target")), "Status": status, "Tags": tagsVal(), "Notes": v("a-notes"), ...spoilVal("Notes Spoilers", "a-notes"),
     "Added": new Date().toISOString(), "Started": status === "In Progress" ? today() : ""};
   const show = {"Media Type": media, ...(ex || S.lk)};
   if (status === "Caught Up" && outNow(show)) entry["Progress"] = outNow(show);
@@ -1843,7 +1854,7 @@ async function saveAdd(){
     const rating = scoreVal();
     const fin = status === "Finished" ? whenVal("af") : "", rec = segVal("arec"), review = v("a-review");
     const total = media === "Video Game" ? 100 : outNow(show) || (ex ? ex["Total"] : num(v("a-total")));
-    Object.assign(entry, {"Finished": fin, "Rating": rating, "Recommended": rec, "Review": review,
+    Object.assign(entry, {"Finished": fin, "Rating": rating, "Recommended": rec, "Review": review, ...spoilVal("Review Spoilers", "a-review"),
       "Review Date": rating != null || rec || review ? (fin || today()) : "", ...(status === "Finished" && total ? {"Progress": total} : {})});
   }
   if (!ex && S.guest) return toast("Guests can log titles already in the catalog. Pick one from the list, or sign up to add new titles.");
@@ -1994,12 +2005,12 @@ function editDialog(e, finishing){
   openDlg(`<form method="dialog" data-keep="edit:${esc(e["Entry ID"])}"${finishing ? ' class="justfin"' : ""}>${finishing ? dlgHead(esc(t["Title"])) : dlgHead("Update: " + esc(t["Title"]), "Progress, status and details")}
   <div class="db">
    <div><p class="lab">Status</p>${statusSeg(media, finishing ? "Finished" : e["Status"], t["Ended"])}</div>
-   ${notesField("d-notes", e["Notes"])}
+   ${notesField("d-notes", e)}
    ${was ? "" : `<section class="fin" id="dfWrap" aria-labelledby="finHead" hidden>
     <div><h4 id="finHead">Finished! How was it?</h4><p class="empty-note" style="margin:4px 0 0">All optional. Leave it blank to rate it later.</p></div>
     ${scoreField(e["Rating"])}
     <div><p class="lab">Do you recommend it?</p>${seg("frec", [["Recommended","Recommended"],["Not Recommended","Not recommended"]], e["Recommended"], false, true)}</div>
-    <label class="f">Your review<textarea id="d-review" placeholder="A few words, if you like">${esc(e["Review"])}</textarea></label>
+    ${reviewField("d-review", e, `placeholder="A few words, if you like"`)}
     ${when}</section>`}
    ${game ? `<div><p class="lab">Track progress by</p>${seg("punit", [["%","Percentage"],["hours","Hours played"]], hrs ? "hours" : "%")}</div>` : ""}
    ${show ? `${placeField(t, e["Progress"], p => { dlg.querySelector("#d-prog").value = p; autoFinish(); paintFinish(); })}<input type="hidden" id="d-prog" value="${esc(e["Progress"] ?? "")}">
@@ -2058,11 +2069,11 @@ async function saveEdit(e){
   const t = titleOf(e), pu = t["Media Type"] === "Video Game" ? {"Progress Unit": segVal("punit") === "hours" ? "hours" : ""} : {}, total = endOf(pu, t);
   const after = applyRules(e, {...pu, "Status": segVal("status"), "Progress": num(v("d-prog")), "Started": v("d-start"), "Finished": segVal("status") === "Finished" || (num(v("d-prog")) != null && num(v("d-prog")) >= (total || Infinity)) ? whenVal("df") : e["Finished"],
     "Format": v("f-format"), "Access": v("f-access"), "Copy": v("f-copy"), "Store": v("f-store"), "Target Price": num(v("f-target")),
-    "Tags": tagsVal(), "Notes": v("d-notes"), ...(dlg.querySelector("#d-dlc") ? {"DLC & Expansions": v("d-dlc")} : {})}, t);
+    "Tags": tagsVal(), "Notes": v("d-notes"), ...spoilVal("Notes Spoilers", "d-notes"), ...(dlg.querySelector("#d-dlc") ? {"DLC & Expansions": v("d-dlc")} : {})}, t);
   const done = after["Status"] === "Finished" && e["Status"] !== "Finished";
   if (done) {
     const rating = scoreVal(), rec = segVal("frec"), review = v("d-review");
-    Object.assign(after, {"Rating": rating, "Recommended": rec, "Review": review, "Review Date": rating != null || rec || review ? (e["Review Date"] || after["Finished"] || today()) : ""});
+    Object.assign(after, {"Rating": rating, "Recommended": rec, "Review": review, ...spoilVal("Review Spoilers", "d-review"), "Review Date": rating != null || rec || review ? (e["Review Date"] || after["Finished"] || today()) : ""});
   }
   const b = dlg.querySelector("#saveEdit"), waited = done && inBacklog(e), kept = LNDraft.key(); b.disabled = true; b.textContent = "Saving…";
   if (done && onDesk(e)) sendoff = {id: e["Entry ID"], before: backlogNow(mine()), landed: false, slam: true};
@@ -2086,18 +2097,18 @@ function reviewDialog(e){
    ${scoreField(e["Rating"], runsOf(e).length ? "Score out of 10 (original run)" : undefined)}
    <div><p class="lab">Do you recommend it?</p>${seg("rec", [["Recommended","Recommended"],["Not Recommended","Not recommended"]], e["Recommended"])}</div>
    <label class="f">Date filed<input id="r-date" type="date" value="${esc(String(e["Review Date"] || today()).slice(0,10))}"></label>
-   <label class="f">Your review<textarea id="r-text" style="min-height:140px">${esc(e["Review"])}</textarea></label>
+   ${reviewField("r-text", e, `style="min-height:140px"`)}
    ${tagsField(list(e["Tags"]), titleOf(e)["Media Type"])}
    <label style="display:flex;gap:10px;align-items:center;min-height:44px"><input type="checkbox" id="r-fin" style="width:20px;height:20px" ${e["Status"] === "Finished" ? "checked" : ""}> Mark as finished</label>
   </div>
   <div class="df">${written ? `<button type="button" class="lnk del first" data-delreview="${esc(e["Entry ID"])}">${TRASH}Remove review</button>` : ""}<button class="btn ghost" value="cancel">Cancel</button><button type="button" class="btn" id="saveRev">Save review</button></div></form>`);
-  if (pick) { const sel = dlg.querySelector("#r-entry"); sel.onchange = () => { const o = S.entries.find(i => i["Entry ID"] === sel.value); dlg.querySelector("#scoreBox").dataset.value = o["Rating"] ?? ""; paintScore(); dlg.querySelector("#r-text").value = o["Review"]; refreshTags(titleOf(o)["Media Type"], list(o["Tags"])); }; }
+  if (pick) { const sel = dlg.querySelector("#r-entry"); sel.onchange = () => { const o = S.entries.find(i => i["Entry ID"] === sel.value); dlg.querySelector("#scoreBox").dataset.value = o["Rating"] ?? ""; paintScore(); dlg.querySelector("#r-text").value = o["Review"]; dlg.querySelector("#r-text-sp").checked = !!o["Review Spoilers"]; refreshTags(titleOf(o)["Media Type"], list(o["Tags"])); }; }
 }
 async function saveReview(btn){
   const e = S.entries.find(i => i["Entry ID"] === v("r-entry")); if (!e) return;
   const rec = segVal("rec"), rating = scoreVal();
   if (!rec && rating == null && !v("r-text")) return toast("Give a verdict, a score or a few words.");
-  let fields = {"Recommended": rec, "Rating": rating, "Review": v("r-text"), "Review Date": v("r-date") || today(), "Tags": tagsVal()};
+  let fields = {"Recommended": rec, "Rating": rating, "Review": v("r-text"), ...spoilVal("Review Spoilers", "r-text"), "Review Date": v("r-date") || today(), "Tags": tagsVal()};
   const finishing = dlg.querySelector("#r-fin").checked && e["Status"] !== "Finished";
   const waited = finishing && inBacklog(e), kept = LNDraft.key();
   if (finishing) {
@@ -3654,25 +3665,42 @@ function sharedMeta(e, t){
   if (ns) return stamp(ns.score);
   return `<span class="muted">${esc((st === "In Progress" || st === "On Hold") && p !== "—" ? p : label(st, t["Media Type"]))}</span>`;
 }
+/* A review or a note on the public page. If it's marked, the words aren't on the page at all until the visitor asks for them. */
+const uncovered = new Set();
+function saidHTML(e, what){
+  const text = e[what], key = what + ":" + e["Title ID"], open = uncovered.has(key), notes = what === "Notes", name = esc(titleOf(e)["Title"]);
+  if (!text) return "";
+  const words = `<p class="txt">${esc(text)}</p>`;
+  if (!e[what + " Spoilers"]) return words;
+  const say = open ? "Cover them" : notes ? "Read them anyway" : "Read it anyway";
+  return `<div class="said">${open ? words : `<div class="hid" aria-hidden="true">${"<i></i>".repeat(Math.min(3, Math.ceil(text.length / 60)))}</div>`}
+   <div class="hidrow"><span class="muted">${open ? "Spoilers are showing." : notes ? "These notes have spoilers." : "This review has spoilers."}</span><button class="lnk" data-uncover="${esc(key)}" aria-label="${say}: ${name}">${say}</button></div></div>`;
+}
 function renderShared(){
   const all = mineAll().sort((a, b) => SHARED_ORDER.indexOf(a["Status"]) - SHARED_ORDER.indexOf(b["Status"]) || b["Added"].localeCompare(a["Added"]));
   const kindOf = e => titleOf(e)["Media Type"], kinds = MEDIA.filter(([k]) => k !== "All" && all.some(e => kindOf(e) === k));
   const shown = all.filter(e => S.media === "All" || kindOf(e) === S.media), count = mediaCount(all);
   const notes = shown.filter(e => e["Notes"]), reviews = shown.filter(e => e["Review"] || e["Recommended"]).sort((a, b) => b["Review Date"].localeCompare(a["Review Date"]));
   const favs = favEntries(S.sharedFavs), st = S.sharedStyle;
-  const row = (e, text, extra) => { const t = titleOf(e); return `<article class="srow">${coverBox(t)}<div><h3>${esc(t["Title"])}</h3>${text ? `<p class="txt">${esc(text)}</p>` : ""}${extra}</div></article>`; };
+  const row = (e, what, extra) => { const t = titleOf(e); return `<article class="srow">${coverBox(t)}<div><h3>${esc(t["Title"])}</h3>${saidHTML(e, what)}${extra}</div></article>`; };
   $("sharedBody").innerHTML = `<div class="plate"><div class="plate-in paper-${st.paper}">${monoHTML(st)}
     <div class="plate-tx"><h1 class="h1"><span class="hi">${esc(S.viewing)}’s log</span></h1>
      <p class="lede"><span class="hi">${esc(sinceText({"Since": S.sharedSince}, all))}${all.length ? " " + esc(count[0].toUpperCase() + count.slice(1)) + "." : ""}</span></p>${S.sharedBio ? `<p class="sbio"><span class="hi">${esc(S.sharedBio)}</span></p>` : ""}</div>
     ${favs.length ? `<section class="favs"><h2><span class="hi">Favorites</span></h2><ul class="favrow">${favs.map((e, i) => `<li>${taped(titleOf(e), i, st)}<span class="t"><span class="hi">${esc(titleOf(e)["Title"])}</span></span></li>`).join("")}</ul></section>` : ""}</div></div>
    ${kinds.length > 1 ? `<div class="schips" role="group" aria-label="Show one medium">${[["All", "All"], ...kinds].map(([k, l]) => `<button class="chip" data-shared="${esc(k)}" aria-pressed="${S.media === k}">${esc(l)}<span class="n">${k === "All" ? all.length : all.filter(e => kindOf(e) === k).length}</span></button>`).join("")}</div>` : ""}
    ${shown.length ? `<ul class="sshelf" aria-label="Library">${shown.map(e => { const t = titleOf(e); return `<li>${coverBox(t)}<span class="t">${esc(t["Title"])}</span>${sharedMeta(e, t)}</li>`; }).join("")}</ul>` : `<p class="empty">Nothing logged yet.</p>`}
-   ${notes.length ? `<h2>Notes</h2>${notes.map(e => row(e, e["Notes"], "")).join("")}` : ""}
-   ${reviews.length ? `<h2>Reviews</h2>${reviews.map(e => { const ns = newestScore(e); return row(e, e["Review"], `<p class="smeta">${ns ? stamp(ns.score) : ""}${e["Recommended"] ? `<span class="badge ${e["Recommended"] === "Recommended" ? "b-good" : "b-plain"}">${e["Recommended"] === "Recommended" ? "Recommended" : "Not recommended"}</span>` : ""}</p>`); }).join("")}` : ""}`;
+   ${notes.length ? `<h2>Notes</h2>${notes.map(e => row(e, "Notes", "")).join("")}` : ""}
+   ${reviews.length ? `<h2>Reviews</h2>${reviews.map(e => { const ns = newestScore(e); return row(e, "Review", `<p class="smeta">${ns ? stamp(ns.score) : ""}${e["Recommended"] ? `<span class="badge ${e["Recommended"] === "Recommended" ? "b-good" : "b-plain"}">${e["Recommended"] === "Recommended" ? "Recommended" : "Not recommended"}</span>` : ""}</p>`); }).join("")}` : ""}`;
 }
 $("sharedBody").addEventListener("click", ev => {
   const chip = ev.target.closest("[data-shared]");
   if (chip) { S.media = chip.dataset.shared; renderShared(); $("sharedBody").querySelector(`[data-shared="${S.media}"]`).focus(); }
+  const cover = ev.target.closest("[data-uncover]");
+  if (cover) {
+    const key = cover.dataset.uncover, at = key.indexOf(":"), e = S.entries.find(x => x["Title ID"] === key.slice(at + 1));
+    if (!uncovered.delete(key)) uncovered.add(key);
+    cover.closest(".said").outerHTML = saidHTML(e, key.slice(0, at)); $("sharedBody").querySelector(`[data-uncover="${CSS.escape(key)}"]`).focus();
+  }
   if (ev.target.id === "sharedRetry") location.reload();
 });
 
