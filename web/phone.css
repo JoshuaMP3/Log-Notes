@@ -118,7 +118,14 @@
  #v-library .ctl>label{flex:1}
  .libtabs{gap:0;margin-top:-6px}
  .libtabs button{flex:1}
+ .libtabs button{padding:0 4px}
  #v-lists .headrow>.btn{display:none}
+ .narrow.four{grid-template-columns:repeat(2,minmax(0,1fr));margin-top:16px;padding:0}
+ .brshelf h2{margin-top:26px;font-size:19px}
+ .strips{grid-auto-columns:116px;gap:14px;margin:0 calc(var(--edge)*-1);padding:10px var(--edge) 12px;scroll-padding:0 var(--edge)}
+ #v-browse .t{font-size:15px;line-height:1.2;margin-top:8px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+ .own{font-size:12px;padding:6px 7px 5px}
+ #brMore{width:100%;min-height:48px}
  #v-lists .btn.ph-only{display:flex!important;width:100%;min-height:48px;margin-top:28px}
  .lcards{grid-template-columns:minmax(0,1fr);gap:28px;margin-top:20px}
  .fan,.fan .pp{height:144px}.fan .pp,.fan .blank{width:96px}.fan .pp{margin-right:-42px}
@@ -244,6 +251,8 @@
  .dposter .tagrow{margin-top:0!important}
  .dmain{display:flex;flex-direction:column;order:1}
  .dmain .deck{margin:0;font-size:16px}
+ .dmain .about{margin:0 0 16px;font-size:16px;line-height:1.5}
+ .dnew .deck,.dnew .newside{display:none}.newacts{display:grid!important;grid-template-columns:1fr 1fr;gap:10px;order:2;margin-top:2px}.newacts .btn{min-height:48px;padding:0 10px}
  .ruler,.notes{margin-top:22px}
  .dmain .ruled{font-size:16px;line-height:30px;min-height:30px;background-image:repeating-linear-gradient(to bottom,transparent 0,transparent 29px,var(--line) 29px,var(--line) 30px)}
  .facts{order:5;gap:14px 16px;margin-top:22px;border-top:1px solid var(--line);padding-top:16px}

@@ -231,7 +231,7 @@ h1,h2,h3{margin:0;color:var(--ink)}
  </div>
  <div class="tools">
   <span class="sync" id="syncLine" role="status">Loading…</span>
-  <button class="sbtn" id="findBtn" data-find aria-label="Search your log" title="Search your log" hidden><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 5 5"/></svg></button>
+  <button class="sbtn" id="findBtn" data-find aria-label="Search" title="Search" hidden><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 5 5"/></svg></button>
   <button class="btn logit" id="addBtn"><svg class="pencil" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L8 18l-4 1 1-4Z"/><path d="M14.5 5.5l3 3"/></svg><span>Log It</span></button>
   <button class="pbtn" id="pBtn" aria-label="Your profile" title="Your profile"><span aria-hidden="true">?</span></button>
  </div>
@@ -372,6 +372,7 @@ h1,h2,h3{margin:0;color:var(--ink)}
  <div class="sidetabs" id="mediaBar" role="group" aria-label="Show one medium"></div>
  <section id="v-home"></section>
  <section id="v-library" hidden></section>
+ <section id="v-browse" hidden></section>
  <section id="v-reviews" hidden></section>
  <section id="v-goals" hidden></section>
  <section id="v-profile" hidden></section>
@@ -391,12 +392,21 @@ h1,h2,h3{margin:0;color:var(--ink)}
 .ctl{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
 .ctl input,.ctl select{min-height:42px;padding:0 12px;border-radius:10px;border:1px solid var(--line);background:var(--white);color:var(--ink);font:500 15px var(--sans)}
 .ctl input{width:260px}
-/* the library's two halves, Titles and Lists */
+/* the library's three parts: Titles, Browse and Lists */
 .libtabs{flex:1 0 100%;order:1;display:flex;gap:26px;border-bottom:1px solid var(--line)}
 .libtabs button{border:0;background:none;padding:0;min-height:48px;font:500 18px var(--sans);color:var(--muted)}
 .headrow:has(.libtabs)>.ctl{order:2;flex:1 0 100%}
 .libtabs button:hover{color:var(--ink)}
 .libtabs button[aria-pressed=true]{color:var(--ink);font-weight:700;box-shadow:inset 0 -3px 0 var(--ink)}
+/* the catalog: shelves that scroll sideways, or one grid */
+.brshelf h2{font-size:21px;margin-top:34px}.narrow.four{margin-bottom:0;padding-bottom:0;border:0}
+.strips{display:grid;grid-auto-flow:column;grid-auto-columns:148px;justify-content:start;gap:22px;overflow-x:auto;margin:0 -44px;padding:14px 44px 16px;scroll-snap-type:x proximity;scroll-padding:0 44px}
+.strips .pc{scroll-snap-align:start}
+#v-browse .t{margin-top:10px;font-weight:600;font-size:16px;line-height:1.25;overflow-wrap:anywhere}#v-browse .pc:hover .t{text-decoration:underline}
+#v-browse .kind{margin-top:2px;font-size:14px;color:var(--muted)}
+.own{position:absolute;left:0;bottom:0;z-index:1;background:var(--paper);color:var(--ink);font-size:13px;font-weight:700;line-height:1;padding:7px 9px 6px;border-radius:0 8px 0 0}
+.brsay{display:flex;align-items:center;gap:16px;margin:16px 0 14px}.brsay p{margin:0;color:var(--muted)}.brsay .lnk{min-height:44px;font-size:15px;text-decoration:underline;text-underline-offset:3px}
+#brMore{margin-top:32px}.shelf[aria-busy=true]{opacity:.5}
 .lcards{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:36px 32px;margin-top:28px;align-items:start}
 .lcard{display:block;border:0;background:none;padding:0;font:inherit;color:var(--ink);text-align:left;text-decoration:none}
 .lcard>b{display:block;margin-top:14px;font-size:20px;line-height:1.25;overflow-wrap:anywhere}.lcard:hover>b{text-decoration:underline}
@@ -545,6 +555,9 @@ h1,h2,h3{margin:0;color:var(--ink)}
 .dmain .by{margin:0;color:var(--muted);font-size:16px}
 .dmain h1{margin:6px 0 0;font-size:clamp(38px,4.6vw,64px);line-height:1;letter-spacing:-.035em}
 .dmain .deck{margin:18px 0 0;font-size:20px;line-height:1.5;max-width:46ch}
+.about{margin-top:18px;max-width:62ch;font-size:17px;line-height:1.55}.about p{margin:0;white-space:pre-line;overflow-wrap:anywhere}
+.about .lnk{min-height:40px;font-size:15px;text-decoration:underline;text-underline-offset:3px}
+.newside{display:grid;gap:12px}.newside .btn{min-height:48px}
 .ruler{margin-top:30px}
 .ruler .top{display:flex;justify-content:space-between;font-size:14px;color:var(--muted);margin-bottom:8px;font-family:var(--type)}
 .ruler .track{position:relative;height:40px}
@@ -957,7 +970,7 @@ dialog:has(.qlist)>form{display:flex;flex-direction:column;min-height:0}
 </style>
 <link rel="stylesheet" href="recap.css?v=1">
 <link rel="stylesheet" href="tour.css?v=1">
-<link rel="stylesheet" href="phone.css?v=21">
+<link rel="stylesheet" href="phone.css?v=22">
 <link rel="stylesheet" href="looks.css?v=4">
 <div class="note-ov" id="post" hidden>
  <div class="note-wrap">
@@ -978,6 +991,6 @@ dialog:has(.qlist)>form{display:flex;flex-direction:column;min-height:0}
 <script src="front.js?v=1"></script>
 <script src="draft.js?v=2"></script>
 <script src="tour.js?v=1"></script>
-<script src="app.js?v=36"></script>
+<script src="app.js?v=37"></script>
 </body>
 </html>

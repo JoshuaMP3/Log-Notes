@@ -201,6 +201,7 @@ function liveLine(){
 async function afterLoad(){
   if (!S.me) joinDialog();
   if (S.pendingOpen && byId(S.pendingOpen)) openEntry(S.pendingOpen);
+  else if (S.pendingOpen.startsWith(NEW)) openNew(S.pendingOpen);
   else if (spot.t && !S.cur) route(true);   // the title in the address isn't in this log
   S.pendingOpen = "";
   if (S.wantSet && S.me && canEdit()) settingsDialog();
@@ -386,6 +387,11 @@ function ribbonCover(e, extra, over = ""){
 }
 const setCtx = arr => { S.ctx = arr.map(e => e["Entry ID"]); };
 const byId = id => S.entries.find(e => e["Entry ID"] === id);
+/* A title from the catalog has a page too, before it's in the log. There it goes by "new:" and its title id, in the place of an entry's id,
+   and gets a stand-in for the entry. Once it's logged, the same id leads to the real one. */
+const NEW = "new:";
+const asEntry = titleId => mineAll().find(e => e["Title ID"] === titleId) || {"Entry ID": NEW + titleId, "Title ID": titleId, New: true};
+const pageOf = id => byId(id) || (String(id).startsWith(NEW) && S.titles.has(id.slice(NEW.length)) ? asEntry(id.slice(NEW.length)) : undefined);
 const thisYear = () => String(new Date().getFullYear());
 const finishedIn = (e, yr) => e["Status"] === "Finished" && String(e["Finished"] || "").startsWith(yr);
 /* The backlog is everything someone has but hasn't finished: planned, on the desk or on hold. A wishlist title isn't theirs yet, one that's
@@ -402,10 +408,10 @@ function renderHeader(){
   pb.setAttribute("aria-label", S.me ? "Your profile" : S.canWrite === false ? "About this page" : "Start your log"); pb.title = pb.getAttribute("aria-label");
   if (S.view === "profile" && S.me) pb.setAttribute("aria-current", "page"); else pb.removeAttribute("aria-current");
   $("addBtn").hidden = $("findBtn").hidden = !canEdit();
-  ["home","library","reviews","goals"].forEach(k => $("t-" + k).setAttribute("aria-selected", S.view === k || (k === "goals" && S.view === "recap") || (k === "home" && S.view === "history" && !HIST.from) || (k === "library" && ["lists", "list"].includes(S.view))));
+  ["home","library","reviews","goals"].forEach(k => $("t-" + k).setAttribute("aria-selected", S.view === k || (k === "goals" && S.view === "recap") || (k === "home" && S.view === "history" && !HIST.from) || (k === "library" && ["browse", "lists", "list"].includes(S.view))));
   VIEWS.forEach(k => { $("v-" + k).hidden = S.view !== k; });
   $("main").classList.toggle("first", S.view === "home" || (S.view === "history" && !HIST.from));
-  $("mediaBar").hidden = ["goals", "profile", "recap", "lists", "list"].includes(S.view) || !S.me;
+  $("mediaBar").hidden = ["goals", "profile", "recap", "browse", "lists", "list"].includes(S.view) || !S.me;
   $("mediaBar").innerHTML = mediaButtons();
 }
 const mediaButtons = (all = "Everything") => MEDIA.map(([k, l]) => `<button class="m-${MKEY[k]}" data-media="${esc(k)}" aria-pressed="${S.media === k}">${esc(k === "All" ? all : l)}</button>`).join("");
@@ -734,23 +740,42 @@ function bitOf(text, folded, f){
 }
 const GLASS = `<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 5 5"/></svg>`;
 function findDialog(){
-  openDlg(`<form method="dialog" class="finder"><h3 class="sr" id="findH">Search your log</h3>
-   <div class="find">${GLASS}<input id="findQ" type="text" inputmode="search" enterkeyhint="search" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" aria-label="Search your log" placeholder="Search your log"><button class="x" value="cancel" aria-label="Close">×</button></div>
+  openDlg(`<form method="dialog" class="finder"><h3 class="sr" id="findH">Search</h3>
+   <div class="find">${GLASS}<input id="findQ" type="text" inputmode="search" enterkeyhint="search" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" aria-label="Search" placeholder="Search"><button class="x" value="cancel" aria-label="Close">×</button></div>
    <div class="res" id="findRes" role="region" aria-label="Results"></div><p class="sr" id="findSay" role="status"></p></form>`);
   dlg.setAttribute("aria-labelledby", "findH"); drawFound(); $("findQ").focus();
 }
 const whatIs = e => { const m = titleOf(e)["Media Type"], n = m === "Video Game" ? "game" : NOUN[m] || "title"; return n[0].toUpperCase() + n.slice(1) + ", " + label(e["Status"], m).toLowerCase(); };
-function drawFound(){
-  const q = $("findQ").value.trim(), {titles, said, lists} = findIn(q), any = titles.length || said.length || lists.length; S.found = titles;
-  const row = (e, sub, end = "") => { const t = titleOf(e); return `<button type="button" class="fr" data-open="${esc(e["Entry ID"])}" data-shut data-row-key="found"><span class="th" style="--m:${mcol(t["Media Type"])}">${thumbHTML(t)}</span><span><b>${esc(t["Title"])}</b>${sub}</span>${end}</button>`; };
-  $("findRes").innerHTML = !q ? `<p class="hint">Titles, creators and tags, plus the words in your notes, reviews and lists.</p>`
-    : `${titles.length ? `<h4>Titles</h4>${titles.slice(0, FOUND).map(e => { const n = newestScore(e); return row(e, `<small>${esc(whatIs(e))}</small>`, n ? stamp(n.score) : ""); }).join("")}${titles.length > FOUND ? `<button type="button" class="lnk under" id="findAll">See all ${titles.length} in your library</button>` : ""}` : ""}
+/* The catalog is searched while someone types, and its matches come in under the ones from the log. */
+let CAT = {q: "", ids: []}, catT = 0;
+function searchAll(q){
+  clearTimeout(catT); if (fold(q) === fold(CAT.q) || q.length < 2) return;
+  catT = setTimeout(async () => {
+    let ids = [];
+    try { ids = rowsOf(await catalog().ilike("title", "%" + q.replace(/[^\p{L}\p{N}]+/gu, "%") + "%").order("popular_rank", {nullsFirst: false}).order("id").limit(40)); }
+    catch (err) { console.warn("catalog search", err); }
+    const box = $("findQ"); if (!box || box.value.trim() !== q) return;
+    CAT = {q, ids}; drawFound(true);
+  }, 220);
+}
+/* later: the catalog has answered. The rest stays as it was, so nobody loses their place. */
+function drawFound(later){
+  const q = $("findQ").value.trim(), f = fold(q), {titles, said, lists} = findIn(q), any = titles.length || said.length || lists.length, asked = q.length < 2 || fold(CAT.q) === f; S.found = titles;
+  const near = id => { const n = fold(DB.tit.get(id)["Title"]); return n.startsWith(f) ? 0 : (" " + n).includes(" " + f) ? 1 : 2; };
+  const others = q && asked && q.length > 1 ? CAT.ids.map(asEntry).filter(e => e.New).sort((a, b) => near(a["Title ID"]) - near(b["Title ID"])).slice(0, FOUND) : []; S.rows = {...S.rows, others};
+  const row = (e, sub, end = "", key = "found") => { const t = titleOf(e); return `<button type="button" class="fr" data-open="${esc(e["Entry ID"])}" data-shut data-row-key="${key}"><span class="th" style="--m:${mcol(t["Media Type"])}">${thumbHTML(t)}</span><span><b>${esc(t["Title"])}</b>${sub}</span>${end}</button>`; };
+  const more = others.length ? `<h4>In the catalog</h4>${others.map(e => row(e, `<small>${esc(kindYear(titleOf(e)))}</small>`, "", "others")).join("")}` : "";
+  $("findSay").textContent = !q || !asked && !any ? "" : any || others.length ? [titles.length && plural(titles.length, "title") + " in your log", said.length && plural(said.length, "review or note", "reviews or notes"), lists.length && plural(lists.length, "list"), others.length && others.length + " in the catalog"].filter(Boolean).join(", ") : "Nothing found";
+  if (!later) searchAll(q);
+  if (later && any) { $("findCat").innerHTML = more; return; }
+  $("findRes").innerHTML = !q ? `<p class="hint">Your log first, with your notes, reviews and lists. Then everything in the catalog.</p>`
+    : `${titles.length ? `<h4>In your log</h4>${titles.slice(0, FOUND).map(e => { const n = newestScore(e); return row(e, `<small>${esc(whatIs(e))}</small>`, n ? stamp(n.score) : ""); }).join("")}${titles.length > FOUND ? `<button type="button" class="lnk under" id="findAll">See all ${titles.length} in your library</button>` : ""}` : ""}
      ${said.length ? `<h4>In your reviews and notes</h4>${said.slice(0, FOUND).map(x => row(x.e, `<small class="typ">${esc(x.bit[0])}<mark>${esc(x.bit[1])}</mark>${esc(x.bit[2])}</small>`)).join("")}` : ""}
      ${lists.length ? `<h4>Lists</h4>${lists.slice(0, FOUND).map(l => `<button type="button" class="fr wide" data-list="${esc(l.id)}" data-shut><span><b>${esc(l.name)}</b><small>${listSays(l)}</small></span></button>`).join("")}` : ""}
-     ${any ? "" : `<p class="hint">Nothing in your log matches “${esc(q)}”.</p>`}
+     <div id="findCat">${more}</div>
+     ${any || others.length ? "" : `<p class="hint">${asked ? `Nothing matches “${esc(q)}”. Log It can still look it up online.` : "Looking in the catalog…"}</p>`}
      <div class="notyet"><span>Not in your log yet?</span><button type="button" class="btn act" id="findLog">Log “${esc(q.length > 18 ? q.slice(0, 17).trim() + "…" : q)}”</button></div>`;
   $("findRes").scrollTop = 0;
-  $("findSay").textContent = !q ? "" : any ? [titles.length && plural(titles.length, "title"), said.length && plural(said.length, "review or note", "reviews or notes"), lists.length && plural(lists.length, "list")].filter(Boolean).join(", ") : "Nothing found";
 }
 
 /* ---------- library ---------- */
@@ -825,6 +850,107 @@ function renderLibrary(){
   const again = used && $("nr-" + used); if (again) again.focus({preventScroll: true});   // the drop-down that was just used was drawn again
 }
 
+/* ---------- browse: the whole catalog ---------- */
+/* With nothing picked there are a few shelves. A pick turns them into one grid of everything that fits, some rows at a time. */
+const BR_ANY = {medium: "All", genre: "", decade: "", sort: "popular"}, BR_ROWS = 48, BR_SHELF = 18, BR_LEAST = 4;   // a shelf with fewer titles is left out
+const BR = {...BR_ANY, choices: null, shelves: null, grid: null, wrong: false};
+const BR_SORTS = [["popular", "Popular first"], ["newest", "Newest first"], ["title", "A to Z"]];
+const catalog = more => SB.from("titles").select("*", more);
+const rowsOf = r => { if (r.error) throw r.error; return r.data.map(row => { if (!DB.tit.has(row.id)) DB.tit.set(row.id, fromRow(T_MAP, row)); return row.id; }); };
+/* The names a genre goes by in the catalog, so picking "Science Fiction" also finds "Sci-Fi": the other way around from genresOf. */
+const genreNames = (genre, medium) => [...new Set(BR.choices.genres.filter(([m, g]) => (medium === "All" || m === medium) && genresOf({"Genres": g}).includes(genre)).map(x => x[1]))];
+const anyGenre = names => `{${names.map(g => `"${g.replace(/["\\]/g, "\\$&")}"`).join(",")}}`;
+function browseRows(from){
+  let q = catalog({count: "exact"});
+  if (BR.medium !== "All") q = q.eq("media_type", BR.medium);
+  if (BR.genre) q = q.filter("genres", "ov", anyGenre(genreNames(BR.genre, BR.medium)));
+  if (BR.decade) q = q.gte("year", Number(BR.decade)).lte("year", Number(BR.decade) + 9);
+  if (BR.sort === "popular") q = q.order("popular_rank", {nullsFirst: false}).order("year", {ascending: false, nullsFirst: false});
+  if (BR.sort === "newest") q = q.or(`release_date.is.null,release_date.lte.${today()}`).order("year", {ascending: false, nullsFirst: false}).order("release_date", {ascending: false, nullsFirst: false});
+  if (BR.sort === "title") q = q.order("title");
+  return q.order("id").range(from, from + BR_ROWS - 1);
+}
+/* Something like the last title they loved: the same medium, sharing its genres, and not in the log yet. */
+async function likedShelf(){
+  const liked = mineAll().filter(e => scoreOf(e) >= 8 || e["Recommended"] === "Recommended").filter(e => list(titleOf(e)["Genres"]).length)
+    .sort((a, b) => String(b["Finished"] || b["Review Date"] || b["Added"]).localeCompare(String(a["Finished"] || a["Review Date"] || a["Added"])));
+  for (const e of liked.slice(0, 3)) {
+    const t = titleOf(e), genres = list(t["Genres"]), ids = rowsOf(await catalog().eq("media_type", t["Media Type"]).filter("genres", "ov", anyGenre(genres)).order("popular_rank", {nullsFirst: false}).order("id").limit(120));
+    const shared = id => list(DB.tit.get(id)["Genres"]).filter(g => genres.includes(g)).length;
+    const like = ids.filter(id => asEntry(id).New && !notOut(DB.tit.get(id))).map((id, i) => [id, shared(id), i]).sort((a, b) => b[1] - a[1] || a[2] - b[2]).slice(0, BR_SHELF).map(x => x[0]);
+    if (like.length >= BR_LEAST) return {name: `Because you liked ${t["Title"]}`, ids: like};
+  }
+  return null;
+}
+async function browseShelves(){
+  const since = new Date(); since.setMonth(since.getMonth() - 6);
+  const [popular, fresh, liked] = await Promise.all([
+    catalog().not("popular_rank", "is", null).order("popular_rank").order("id").limit(BR_SHELF).then(rowsOf),
+    catalog().gte("release_date", dayOf(since)).lte("release_date", today()).order("release_date", {ascending: false}).order("id").limit(BR_SHELF).then(rowsOf),
+    likedShelf()]);
+  return [{name: "Popular right now", ids: popular}, {name: "New", ids: fresh}, liked].filter(s => s && s.ids.length >= BR_LEAST);
+}
+const browsing = () => Object.keys(BR_ANY).some(k => BR[k] !== BR_ANY[k]), picksOf = () => Object.keys(BR_ANY).map(k => BR[k]).join("|");
+/* Loads whatever the page needs next, then draws it again. */
+let brBusy = false;
+async function loadBrowse(){
+  if (brBusy || BR.wrong) return;
+  const picks = picksOf();
+  brBusy = true;
+  try {
+    if (!BR.choices) { const {data, error} = await SB.rpc("catalog_choices"); if (error) throw error; BR.choices = data; }
+    if (browsing()) { if (!BR.grid || BR.grid.picks !== picks) { const r = await browseRows(0); BR.grid = {picks, ids: rowsOf(r), count: r.count}; } }
+    else if (!BR.shelves) BR.shelves = await browseShelves();
+  } catch (err) { console.warn("browse", err); BR.wrong = true; }
+  brBusy = false;
+  if (S.view === "browse") renderBrowse();
+}
+async function browseMore(btn){
+  const g = BR.grid, from = g.ids.length; btn.disabled = true; btn.textContent = "Loading…";
+  try { const got = rowsOf(await browseRows(from)); if (BR.grid === g) g.ids.push(...got.filter(id => !g.ids.includes(id))); }
+  catch (err) { toast(errText(err)); }
+  if (S.view !== "browse" || BR.grid !== g) return;
+  renderBrowse(); const next = $("v-browse").querySelectorAll(".shelf .pc")[from]; if (next) next.focus({preventScroll: true});
+}
+/* What the drop-downs offer. A genre or decade with a single title isn't worth a line, except the one that's picked. */
+function browseOptions(){
+  const c = BR.choices || {media: [], genres: [], decades: []}, has = m => c.media.some(x => x[0] === m), here = ([m]) => BR.medium === "All" || m === BR.medium;
+  const tally = (rows, name) => { const n = new Map(); rows.filter(here).forEach(x => name(x).forEach(k => n.set(k, (n.get(k) || 0) + x[2]))); return n; };
+  const some = (n, on) => [...n.keys()].filter(k => n.get(k) > 1 || String(k) === on), genres = some(tally(c.genres, x => genresOf({"Genres": x[1]})), BR.genre).sort((a, b) => a.localeCompare(b));
+  if (BR.genre && !genres.includes(BR.genre)) genres.push(BR.genre);
+  const decades = some(tally(c.decades, x => [x[1]]), BR.decade).sort((a, b) => b - a); if (BR.decade && !decades.includes(Number(BR.decade))) decades.push(Number(BR.decade));
+  return {medium: ["Medium", [["All", "Everything"], ...MEDIA.slice(1).filter(([m]) => has(m) || m === BR.medium)]], genre: ["Genre", [["", "Any genre"], ...genres.map(g => [g, g])]],
+    decade: ["Year", [["", "Any year"], ...decades.map(y => [String(y), y + "s"])]], sort: ["Sort by", BR_SORTS]};
+}
+const kindYear = t => { const m = t["Media Type"], n = m === "Video Game" ? "game" : NOUN[m] || "title"; return [n[0].toUpperCase() + n.slice(1), t["Year"]].filter(Boolean).join(", "); };
+function catalogCard(e){
+  const t = titleOf(e);
+  return `<button class="pc" data-open="${esc(e["Entry ID"])}">${coverBox(t, `<span class="strip" style="background:${mcol(t["Media Type"])}"></span>${e.New ? "" : `<span class="own">In your log</span>`}`)}<span class="t">${esc(t["Title"])}</span><span class="kind">${esc(kindYear(t))}</span></button>`;
+}
+function renderBrowse(){
+  const at = document.activeElement, used = !at ? "" : at.dataset.browse ? "#br-" + at.dataset.browse : at.closest("#v-browse .libtabs") ? "#v-browse .libtabs [aria-pressed=true]" : "", picked = browsing(), grid = picked ? BR.grid : null, late = grid && grid.picks !== picksOf(), total = BR.choices && BR.choices.media.reduce((n, x) => n + x[1], 0);
+  let body;
+  if (BR.wrong) body = `<div class="none"><p>The catalog didn’t load. Check your connection and try again.</p><button class="btn" id="brRetry">Try again</button></div>`;
+  else if (picked ? !grid : !BR.shelves) { body = `<p class="empty">Looking through the catalog…</p>`; loadBrowse(); }
+  else if (picked) {
+    if (late) loadBrowse();   // the last answer stays up until the new one is here
+    const rows = grid.ids.map(asEntry); setCtx(rows);
+    body = `<div class="brsay"><p role="status">${plural(grid.count, "title").replace(/^\d+/, n => Number(n).toLocaleString())}</p><button class="lnk" id="brClear">Clear</button></div>
+     ${rows.length ? `<div class="shelf"${late ? ` aria-busy="true"` : ""}>${rows.map(catalogCard).join("")}</div>${rows.length < grid.count ? `<button class="btn" id="brMore">Show more</button>` : ""}` : `<p class="empty">Nothing in the catalog matches that yet.</p>`}`;
+  } else {
+    S.rows = {}; setCtx([]);
+    body = BR.shelves.map((s, i) => { S.rows["shelf" + i] = s.ids.map(asEntry);
+      return `<section class="brshelf"><h2 id="brs${i}">${esc(s.name)}</h2><div class="strips" role="group" aria-labelledby="brs${i}" data-row-key="shelf${i}">${S.rows["shelf" + i].map(catalogCard).join("")}</div></section>`; }).join("") || `<p class="empty">Pick a medium, a genre or a year to look around.</p>`;
+  }
+  const were = [...$("v-browse").querySelectorAll(".strips")].map(x => x.scrollLeft);
+  $("v-browse").innerHTML = `<div class="pad">
+   <div class="headrow"><div><h1 class="h1">Library</h1><p class="lede">${total ? `${total.toLocaleString()} titles in the catalog.` : "Everything in the catalog."}</p></div>${libTabs("browse")}</div>
+   <div class="narrow four" role="group" aria-label="Filters">${Object.entries(browseOptions()).map(([k, [name, opts]]) => `<select id="br-${k}" data-browse="${k}" aria-label="${name}"${BR[k] !== BR_ANY[k] && k !== "sort" ? " data-on" : ""}>${opts.map(([val, l]) => `<option value="${esc(val)}"${val === BR[k] ? " selected" : ""}>${esc(l)}</option>`).join("")}</select>`).join("")}</div>
+   ${body}</div>`;
+  $("v-browse").querySelectorAll(".strips").forEach((x, i) => { x.scrollLeft = were[i] || 0; });
+  if (used) document.querySelector(used).focus({preventScroll: true});   // it was drawn again
+}
+
 /* ---------- lists ---------- */
 /* A list has its titles as title ids, in order. One that isn't in the log right now doesn't show, but keeps its place for when it's back. */
 const LIST_MOST = 1000;   // the database takes no more
@@ -833,7 +959,7 @@ const logByTitle = () => new Map(mineAll().map(e => [e["Title ID"], e]));
 const onList = (l, log = logByTitle()) => l.titles.map(id => log.get(id)).filter(Boolean);
 const listsWith = id => S.lists.filter(l => l.titles.includes(id));
 const listSays = l => `${plural(onList(l).length, "title")}, ${!l.is_public ? "only you" : DB.prof.is_public ? "on your public log" : "hidden while your log is private"}`;
-const libTabs = on => `<div class="libtabs" role="group" aria-label="Library view">${[["library", "Titles"], ["lists", "Lists"]].map(([k, l]) => `<button data-tab="${k}" aria-pressed="${k === on}">${l}</button>`).join("")}</div>`;
+const libTabs = on => `<div class="libtabs" role="group" aria-label="Library view">${[["library", "Titles"], ["browse", "Browse"], ["lists", "Lists"]].map(([k, l]) => `<button data-tab="${k}" aria-pressed="${k === on}">${l}</button>`).join("")}</div>`;
 /* The first few covers of a list, fanned out like cards. */
 const fanHTML = titles => `<span class="fan" aria-hidden="true">${titles.slice(0, 5).map(t => coverBox(t)).join("") || `<span class="blank"></span>`}</span>`;
 const placeOn = (l, i) => l.numbered ? `<span class="lno">${i + 1}</span>` : "";
@@ -1097,44 +1223,120 @@ async function saveCard(btn){
 }
 
 /* ---------- title page ---------- */
-function detailHTML(e){
-  const t = titleOf(e), media = t["Media Type"], own = canEdit(), ns = newestScore(e), runs = runsOf(e), pct = progressPct(e, t);
-  const tags = list(t["Genres"]).map(g => `<span>${esc(g)}</span>`).join("");
-  const facts = [];
-  if (inHours(e, t) && e["Progress"] != null && (pct == null || e["Status"] === "Finished")) facts.push(["You played", hoursText(e["Progress"])]);
+/* What a title is about, from the database, or from the site the title came from when nobody has opened it before.
+   It loads after the page has opened, and stays until the website is closed. */
+const ABOUT = new Map();   // title id -> {about, people, plays_on}, or null while it loads
+const TELLS = ["TMDB", "IGDB", "Open Library"], ABOUT_DAYS = 30, ABOUT_LONG = 300;
+async function loadAbout(t){
+  const id = t["Title ID"]; if (ABOUT.has(id) || !t["Source ID"] || !TELLS.includes(t["Source"])) return;
+  ABOUT.set(id, null);
+  let got = null;
+  try {
+    const {data} = await SB.from("title_details").select("*").eq("title_id", id).maybeSingle(); got = data;
+    if (!got || Date.now() - Date.parse(got.checked_at) > ABOUT_DAYS * 864e5) { const r = await SB.functions.invoke("lookup", {body: {about: id}}); got = r.data && r.data.details || got; }
+  } catch (err) { console.warn("about", err); }
+  if (!got) return ABOUT.delete(id);   // asked again the next time the page opens
+  ABOUT.set(id, got);
+  const e = S.cur && pageOf(S.cur); if (!e || e["Title ID"] !== id) return;
+  $("aboutBox").outerHTML = aboutHTML(t); $("whoBox").outerHTML = whoHTML(t);
+}
+let aboutOpen = "";   // the title whose long description is open
+function aboutHTML(t){
+  const x = ABOUT.get(t["Title ID"]), s = x && x.about || "", open = aboutOpen === t["Title ID"], long = s.length > ABOUT_LONG + 60;
+  return `<div class="about" id="aboutBox"${s ? "" : " hidden"}><p>${esc(!long || open ? s : s.slice(0, ABOUT_LONG).replace(/[\s,.;:–—-]+\S*$/, "") + "…")}</p>${long ? `<button type="button" class="lnk" id="aboutMore" aria-expanded="${open}">${open ? "Show less" : "Read more"}</button>` : ""}</div>`;
+}
+/* The main cast of a movie or show, or what a game can be played on. */
+function whoHTML(t){
+  const x = ABOUT.get(t["Title ID"]), game = t["Media Type"] === "Video Game", all = x && (game ? x.plays_on : x.people) || [];
+  return `<div class="wide" id="whoBox"${all.length ? "" : " hidden"}><dt>${game ? "Plays on" : "With"}</dt><dd>${esc(all.join(", "))}</dd></div>`;
+}
+/* How long a title is: the facts that are the same for everyone. */
+function lengthFacts(t){
+  const media = t["Media Type"], facts = [];
   if (media === "Video Game") { if (t["Hours (Main)"]) facts.push(["Main story", t["Hours (Main)"] + " hours"]); if (t["Hours (100%)"]) facts.push(["Everything", t["Hours (100%)"] + " hours"]); }
   else if (media === "Movie") { if (t["Total"]) facts.push(["Runtime", runtime(t["Total"])]); }
   else if (seasonsOf(t).length) facts.push(["Length", lengthText(t)], ["New episodes", stillOn(t) ? `Still coming, ${t["Aired"]} out so far` : "None, the show has ended"]);
   else if (t["Total"]) facts.push(["Length", t["Total"] + " " + (t["Unit"] || "")]);
   if (t["Length"] && !isTV(t)) facts.push(["Length", t["Length"]]);
   facts.push(["Released", t["Release Date"] ? fmtDate(t["Release Date"]) : (t["Year"] || "Unknown")]);
+  return facts;
+}
+const factsHTML = (t, facts, more = "") => `<dl class="facts">${facts.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join("")}${whoHTML(t)}${more}</dl>`;
+const seriesFact = t => t["Series"] ? [["Series", t["Series"] + (t["Series Order"] ? ", no. " + t["Series Order"] : "")]] : [];
+const byLine = t => [t["Creator"] && ({"Movie":"Directed by ","TV Series":"Created by ","Book":"By ","Manga":"By "}[t["Media Type"]] || "") + t["Creator"], t["Year"]].filter(Boolean).join(", ");
+const arrow = to => `<svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="${to < 0 ? "M10 3 5 8l5 5" : "m6 3 5 5-5 5"}" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+function topHTML(e){
+  const i = S.ctx.indexOf(e["Entry ID"]), n = S.ctx.length;
+  return `<div class="dtop"><div class="dback"><button class="logo" data-tab="home" aria-label="Log Notes home" title="Log Notes home">${LN(46)}</button><button class="btn plain" id="dClose">Back to ${S.view === "list" ? "the list" : esc(S.view)}</button></div>
+   <div class="dright">${n > 1 && i >= 0 ? `<div class="dnav"><button class="sq" id="dPrev" ${i <= 0 ? "disabled" : ""} aria-label="Previous title">${arrow(-1)}</button><span class="type">${i + 1} of ${n}</span><button class="sq" id="dNext" ${i >= n - 1 ? "disabled" : ""} aria-label="Next title">${arrow(1)}</button></div>` : ""}${canEdit() ? `<button class="sbtn" data-find aria-label="Search" title="Search">${GLASS}</button>` : ""}</div></div>`;
+}
+/* The cover with the medium and genres under it. links: what can be done about them. */
+function posterHTML(t, links){
+  const media = t["Media Type"];
+  return `<div class="dposter" style="--m:${mcol(media)}">${coverBox(t, `<span class="strip" style="background:${mcol(media)}"></span>`, 300)}
+    <div class="tagrow" style="margin-top:14px"><span style="background:${mcol(media)};color:${media === "Movie" ? "#fff" : "#091726"};font-weight:600">${esc(mediaName(media).replace(/s$/, ""))}</span>${list(t["Genres"]).map(g => `<span>${esc(g)}</span>`).join("")}</div>
+    ${links}<button class="lnk wrong" data-wrong="${esc(t["Title ID"])}">Something wrong?</button></div>`;
+}
+const phoneHead = (t, under) => `<div class="ph-only ph-head">${coverBox(t, "", 191)}<div><p>${esc([t["Creator"], t["Year"]].filter(Boolean).join(", "))}</p><h1>${esc(t["Title"])}</h1>${under}</div></div>`;
+const timesFrom = t => t["Length Source"] && t["Media Type"] === "Video Game" && /IGDB/.test(t["Length Source"]) ? `<p class="muted" style="margin:6px 0 0;font-size:13px;line-height:1.5">Play times come from ${esc(t["Length Source"])}.</p>` : "";
+/* A title that isn't in the log yet. On a phone the buttons are right under the description. */
+const notOut = t => t["Release Date"] === "TBA" || daysUntil(t["Release Date"]) > 0;
+function newHTML(e){
+  const t = titleOf(e), id = esc(t["Title ID"]), acts = !canEdit() ? "" : `<button class="btn act" data-lognew="${id}">Log It</button><button class="btn" data-waitnew="${id}">Add to ${notOut(t) ? "Coming soon" : "Up next"}</button>`;
+  return `<div class="wrap" style="padding-right:28px">
+  ${topHTML(e)}
+  <div class="dsheet dnew dstep ${S.dir < 0 ? "back" : ""}">
+   ${phoneHead(t, "<p>Not in your log yet</p>")}
+   ${posterHTML(t, "")}
+   <div class="dmain">
+    <p class="by">${esc(byLine(t))}</p>
+    <h1>${esc(t["Title"])}</h1>
+    <p class="deck">Not in your log yet.</p>
+    ${aboutHTML(t)}
+    ${acts && `<div class="ph-only newacts">${acts}</div>`}
+    ${factsHTML(t, [...lengthFacts(t), ...seriesFact(t)])}
+   </div>
+   <aside class="dside">${acts && `<div class="newside">${acts}</div>`}${timesFrom(t)}</aside>
+  </div></div>`;
+}
+/* Puts a title at the end of the queue without opening Log It. One that isn't out yet waits under Coming soon instead. */
+async function waitFor(btn){
+  const t = S.titles.get(btn.dataset.waitnew), soon = notOut(t), said = btn.textContent;
+  btn.disabled = true; btn.textContent = "Adding…";
+  try {
+    await appendRow("Library", {"Entry ID": rid("e-", 6), "Member": S.me, "Title ID": t["Title ID"], "Status": soon ? "Coming Soon" : "Planned", "Added": new Date().toISOString()});
+    toast(`“${t["Title"]}” is in your log, under ${soon ? "Coming soon" : "Up next"}.`);
+  } catch (err) { toast(errText(err)); btn.disabled = false; btn.textContent = said; }
+}
+function detailHTML(e){
+  if (e.New) return newHTML(e);
+  const t = titleOf(e), media = t["Media Type"], own = canEdit(), ns = newestScore(e), runs = runsOf(e), pct = progressPct(e, t);
+  const facts = lengthFacts(t);
+  if (inHours(e, t) && e["Progress"] != null && (pct == null || e["Status"] === "Finished")) facts.unshift(["You played", hoursText(e["Progress"])]);
   const copy = [e["Copy"], e["Format"], e["Store"]].filter(Boolean).join(", "); if (copy) facts.push(["Copy", copy]);
   if (e["Access"]) facts.push(["Access", e["Access"]]);
   if (e["Started"]) facts.push(["Started", fmtDate(e["Started"])]);
   if (e["Status"] === "Finished" && !e["Finished"]) facts.push(["Finished", "Date not noted"]);   // the date itself is in the line under the title
-  if (t["Series"]) facts.push(["Series", t["Series"] + (t["Series Order"] ? ", no. " + t["Series Order"] : "")]);
+  facts.push(...seriesFact(t));
   if (e["Tags"]) facts.push(["Tags", list(e["Tags"]).join(", ")]);
   if (e["Status"] === "Wishlist" && own && e["Target Price"] != null) facts.push(["Target price", money(e["Target Price"]) + ", private"]);
   /* The likely next step goes first. A finished title has no progress left to update, so its review or its replay does. */
   const act = (kind, text) => `<button class="btn" data-${kind}="${esc(e["Entry ID"])}">${text}</button>`, done = e["Status"] === "Finished", replaying = runs.some(r => r["Status"] === "In Progress");
   const review = act("review", e["Rating"] != null || e["Review"] ? "Edit review" : "Write a review"), replay = act("replay", replaying ? "Update replay" : "Start a replay");
   const acts = seasonsOf(t).length && ["In Progress", "On Hold", "Caught Up"].includes(e["Status"]) ? [act("where", "Set episode"), review, act("edit", "Edit details")] : !done ? [act("edit", "Update progress"), review] : [...(replaying ? [replay, review] : [review, replay]), act("edit", "Edit details")];
-  const i = S.ctx.indexOf(e["Entry ID"]), n = S.ctx.length, on = own ? listsWith(e["Title ID"]) : [];
-  const by = {"Movie":"Directed by ","TV Series":"Created by ","Video Game":"","Book":"By ","Manga":"By ","Anime":""}[media] ?? "";
+  const on = own ? listsWith(e["Title ID"]) : [];
   return `<div class="wrap" style="padding-right:28px">
-  <div class="dtop"><div class="dback"><button class="logo" data-tab="home" aria-label="Log Notes home" title="Log Notes home">${LN(46)}</button><button class="btn plain" id="dClose">Back to ${S.view === "list" ? "the list" : esc(S.view)}</button></div>
-   <div class="dright">${n > 1 && i >= 0 ? `<div class="dnav"><button class="sq" id="dPrev" ${i <= 0 ? "disabled" : ""} aria-label="Previous title"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M10 3 5 8l5 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button><span class="type">${i + 1} of ${n}</span><button class="sq" id="dNext" ${i >= n - 1 ? "disabled" : ""} aria-label="Next title"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="m6 3 5 5-5 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button></div>` : ""}${own ? `<button class="sbtn" data-find aria-label="Search your log" title="Search your log">${GLASS}</button>` : ""}</div></div>
+  ${topHTML(e)}
   <div class="dsheet dstep ${S.dir < 0 ? "back" : ""}">
-   <div class="ph-only ph-head">${coverBox(t, "", 191)}<div><p>${esc([t["Creator"], t["Year"]].filter(Boolean).join(", "))}</p><h1>${esc(t["Title"])}</h1>${ns ? `<span class="ph-score" aria-label="${esc(ns.score)} out of 10">${esc(ns.score)}/10</span>` : `<p>Not scored yet</p>`}</div></div>
-   <div class="dposter" style="--m:${mcol(media)}">${coverBox(t, `<span class="strip" style="background:${mcol(media)}"></span>`, 300)}
-    <div class="tagrow" style="margin-top:14px"><span style="background:${mcol(media)};color:${media === "Movie" ? "#fff" : "#091726"};font-weight:600">${esc(mediaName(media).replace(/s$/, ""))}</span>${tags}</div>
-    ${own ? `<button class="lnk" data-pic="${esc(e["Entry ID"])}" style="margin-top:10px">Change cover</button>` : ""}<button class="lnk wrong" data-wrong="${esc(t["Title ID"])}">Something wrong?</button></div>
+   ${phoneHead(t, ns ? `<span class="ph-score" aria-label="${esc(ns.score)} out of 10">${esc(ns.score)}/10</span>` : `<p>Not scored yet</p>`)}
+   ${posterHTML(t, own ? `<button class="lnk" data-pic="${esc(e["Entry ID"])}" style="margin-top:10px">Change cover</button>` : "")}
    <div class="dmain">
-    <p class="by">${esc([t["Creator"] && by + t["Creator"], t["Year"]].filter(Boolean).join(", "))}</p>
+    <p class="by">${esc(byLine(t))}</p>
     <h1>${esc(t["Title"])}</h1>
+    ${aboutHTML(t)}
     <p class="deck">${["Planned","Wishlist"].includes(e["Status"]) ? esc(label(e["Status"], media)) + ". " : ""}${esc(deckFor(e, t))}</p>
     ${pct != null && e["Status"] !== "Finished" ? `<div class="ruler"><div class="top"><span>Progress</span><span>${esc(progressText(e, t))}</span></div><div class="track" aria-hidden="true"><span class="bg"></span><span class="fill" style="width:${pct}%;background:${mcol(media)}"></span><span class="marks"></span></div></div>` : ""}
-    <dl class="facts">${facts.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join("")}${on.length ? `<div class="wide"><dt>On your lists</dt><dd>${on.map(l => `<button class="lnk" data-list="${esc(l.id)}">${esc(l.name)}</button>`).join(", ")}</dd></div>` : ""}</dl>
+    ${factsHTML(t, facts, on.length ? `<div class="wide"><dt>On your lists</dt><dd>${on.map(l => `<button class="lnk" data-list="${esc(l.id)}">${esc(l.name)}</button>`).join(", ")}</dd></div>` : "")}
     <div class="notes"><h2>${own ? "Your notes" : "Notes"}${spoilTag(e["Notes"] && e["Notes Spoilers"] && notesShared())}</h2>${e["Notes"] ? `<div class="ruled">${esc(e["Notes"])}</div>` : `<p class="muted" style="margin:6px 0 0">No notes yet.</p>`}</div>
     ${e["DLC & Expansions"] ? `<div class="notes"><h2>DLC and expansions</h2><div class="ruled">${esc(e["DLC & Expansions"])}</div></div>` : ""}
     ${e["Review"] ? `<div class="notes"><h2>Review${spoilTag(e["Review Spoilers"])}</h2><div class="ruled">${esc(e["Review"])}</div></div>` : ""}
@@ -1147,7 +1349,7 @@ function detailHTML(e){
      ${runs.length || (ns && ns.from !== "Original") ? `<button class="lnk" data-hist="${esc(e["Entry ID"])}" style="margin-top:8px">Score history${runs.length ? ", " + plural(runs.length, "replay") : ""}</button>` : ""}</div>
     ${own ? `<div class="upbar">${acts[0].replace('class="btn"', 'class="btn ink"')}</div>${acts.slice(1).join("")}${act("pick", "Add to a list")}
      <div class="delrow"><button class="btn del" data-delentry="${esc(e["Entry ID"])}">${TRASH}Remove from library</button></div>` : `<p class="ro">You’re looking at ${esc(S.viewing)}’s library.</p>`}
-    ${t["Length Source"] && media === "Video Game" && /IGDB/.test(t["Length Source"]) ? `<p class="muted" style="margin:6px 0 0;font-size:13px;line-height:1.5">Play times come from ${esc(t["Length Source"])}.</p>` : ""}
+    ${timesFrom(t)}
    </aside>
   </div></div>`;
 }
@@ -1156,15 +1358,17 @@ function detailHTML(e){
    Here: v is the view, t the open title, y the recap year, the open list or where the full history was opened from, i the step's number, b the step a title was opened from,
    d a step made for a window, and s how far down the page was. */
 let spot = {i: 0, v: "home", t: null, y: ""};
-const VIEWS = ["home","library","reviews","goals","profile","recap","history","lists","list"];
+const VIEWS = ["home","library","browse","reviews","goals","profile","recap","history","lists","list"];
 const part = () => S.view === "recap" ? S.recapYear || "" : S.view === "list" ? S.list : S.view === "history" ? HIST.from : "";
 const setPart = y => { if (S.view === "recap") S.recapYear = y; if (S.view === "list") S.list = y; if (S.view === "history") HIST.from = y; };
-const pageURL = () => "#" + (spot.t ? "t/" + spot.t : spot.v === "list" ? "list/" + spot.y : spot.v);
+const pageURL = () => "#" + (spot.t ? spot.t.startsWith(NEW) ? "title/" + spot.t.slice(NEW.length) : "t/" + spot.t : spot.v === "list" ? "list/" + spot.y : spot.v);
+/* The title an address asks for: #t/ and an entry's id, or #title/ and a title's id for one that isn't in the log. */
+const titleIn = h => h.startsWith("t/") ? h.slice(2) : h.startsWith("title/") ? NEW + h.slice(6) : null;
 /* The name on the browser's tab, so open tabs, bookmarks and the browser's own history can be told apart. */
-const PAGE_NAMES = {home: "Home", library: "Library", reviews: "Reviews", goals: "Goals", profile: "Profile", recap: "Recap", history: "History", lists: "Lists", list: "List",
+const PAGE_NAMES = {home: "Home", library: "Library", browse: "Browse", reviews: "Reviews", goals: "Goals", profile: "Profile", recap: "Recap", history: "History", lists: "Lists", list: "List",
   login: "Log in", signup: "Sign up", guest: "Try it as a guest", check: "Check your email", forgot: "Forgot password", reset: "New password"};
 function namePage(){
-  const e = S.cur && byId(S.cur), out = !$("auth").hidden, l = !out && S.view === "list" && listById(S.list), n = !out && e ? titleOf(e)["Title"] : l ? l.name : PAGE_NAMES[out ? A.view : S.view];
+  const e = S.cur && pageOf(S.cur), out = !$("auth").hidden, l = !out && S.view === "list" && listById(S.list), n = !out && e ? titleOf(e)["Title"] : l ? l.name : PAGE_NAMES[out ? A.view : S.view];
   document.title = n ? n + ": Log Notes" : "Log Notes";
 }
 /* The view an address asks for, such as #library. #settings is the profile with its Settings window open. */
@@ -1210,17 +1414,20 @@ window.addEventListener("popstate", ev => {
   if (st) spot = {...st};
   else {   // an address typed or pasted while the page was open
     const h = location.hash.slice(1);
-    spot = {i: was.i + 1, ...(viewIn(h) || {v: S.view, y: part()}), t: h.startsWith("t/") ? h.slice(2) : null}; putState("replaceState", pageURL());
+    spot = {i: was.i + 1, ...(viewIn(h) || {v: S.view, y: part()}), t: titleIn(h)}; putState("replaceState", pageURL());
   }
   if (open) closeDlg();
   else if (was.d && spot.i === was.i - 1) return history.back();   // that window was already closed, so keep going
   const moved = S.view !== spot.v || spot.y !== part();
   S.view = spot.v; setPart(spot.y);
   let back = () => {};
-  if (!spot.t || !byId(spot.t)) { if (spot.t && !S.loaded) S.pendingOpen = spot.t; back = leaveEntry(); }
+  const page = spot.t && pageOf(spot.t);
+  if (page) { if (spot.t !== page["Entry ID"]) { spot.t = page["Entry ID"]; putState("replaceState", pageURL()); } }   // it has been logged since then
+  else { if (spot.t && !S.loaded) S.pendingOpen = spot.t; back = leaveEntry(); }
   if (moved) { render(); window.scrollTo(0, spot.s || 0); }
   back();
-  if (spot.t && S.cur !== spot.t) showEntry(spot.t);
+  if (page && S.cur !== spot.t) showEntry(spot.t);
+  else if (!page && S.loaded && spot.t && spot.t.startsWith(NEW)) openNew(spot.t);
   if (!st && asked === "#settings" && S.me && canEdit()) settingsDialog();
 });
 
@@ -1253,13 +1460,21 @@ function paintTint(t){
 function clearTint(){ const box = $("tint"); box.hidden = true; box.dataset.of = ""; box.replaceChildren(); }
 /* from: what was tapped on the page. Its cover travels to the title page. */
 function openEntry(id, dir = 0, from){
-  if (!byId(id)) return;
+  const e = pageOf(id); if (!e) return;
+  id = e["Entry ID"];
   LNMove.land();
   const at = from && $("detail").hidden ? LNMove.spot(LNMove.coverOf(id, from)) : null;
   showEntry(id, dir); route(dir !== 0);
   if (at) { tapped = from; LNMove.fly(at, LNMove.openCover($("detail")), 420); }
 }
 let tapped = null;
+/* The page of a catalog title that hasn't been loaded yet, from an address. It takes the place of the current step. */
+async function openNew(id){
+  await loadTitle(id.slice(NEW.length));
+  const e = pageOf(id); if (spot.t !== id) return;
+  if (e) showEntry(e["Entry ID"]);
+  route(true);
+}
 /* Closes the title page. The function it gives back lands the cover on the page behind, once that page is drawn. */
 function leaveEntry(){
   const d = $("detail"), id = S.cur; if (d.hidden) return () => {};
@@ -1270,12 +1485,12 @@ function leaveEntry(){
   return () => { if (at && !S.cur && !dlg.open && LNMove.fly(at, LNMove.coverOf(id, near), 380)) LNMove.lift(page); markGoals(); };
 }
 function showEntry(id, dir = 0){
-  const e = byId(id); if (!e) return;
+  const e = pageOf(id); if (!e) return;
   if (!S.ctx.includes(id)) S.ctx = [id];
   const d = $("detail");
   if (d.hidden) lastFocus = document.activeElement;
   S.cur = id; S.dir = dir; namePage(); paintTint(titleOf(e));
-  d.innerHTML = detailHTML(e); d.hidden = false; d.scrollTop = 0;
+  d.innerHTML = detailHTML(e); d.hidden = false; d.scrollTop = 0; loadAbout(titleOf(e));
   document.body.style.overflow = "hidden";
   $("dClose").focus({preventScroll:true});
 }
@@ -1435,9 +1650,13 @@ function render(){
   renderHeader(); namePage();
   if (!S.me) { VIEWS.forEach(k => { $("v-" + k).innerHTML = ""; }); $("v-" + S.view).innerHTML = welcomeHTML(); $("main").classList.remove("first"); return; }
   if (S.view !== "home") { sendoff = null; NUDGE.thanks = ""; }
-  if (S.view === "home") renderHome(); else if (S.view === "library") renderLibrary(); else if (S.view === "reviews") renderReviews(); else if (S.view === "profile") renderProfile(); else if (S.view === "recap") renderRecap(); else if (S.view === "history") renderHistory(); else if (S.view === "lists") renderLists(); else if (S.view === "list") renderList(); else renderGoals();
+  if (S.view === "home") renderHome(); else if (S.view === "library") renderLibrary(); else if (S.view === "browse") renderBrowse(); else if (S.view === "reviews") renderReviews(); else if (S.view === "profile") renderProfile(); else if (S.view === "recap") renderRecap(); else if (S.view === "history") renderHistory(); else if (S.view === "lists") renderLists(); else if (S.view === "list") renderList(); else renderGoals();
   slideRibbons(had);
-  if (S.cur) { const e = byId(S.cur); if (e) { const d = $("detail"), y = d.scrollTop; paintTint(titleOf(e)); d.innerHTML = detailHTML(e); d.querySelector(".dsheet").classList.remove("dstep"); d.scrollTop = y; } }
+  if (S.cur) { const e = pageOf(S.cur); if (e) {
+    const d = $("detail"), y = d.scrollTop, id = e["Entry ID"];
+    if (id !== S.cur) { S.ctx = S.ctx.map(x => x === S.cur ? id : x); S.cur = id; route(true); }   // it's in the log now
+    paintTint(titleOf(e)); d.innerHTML = detailHTML(e); d.querySelector(".dsheet").classList.remove("dstep"); d.scrollTop = y;
+  } }
 }
 /* ---------- forms ---------- */
 const dlg = $("dlg");
@@ -1762,8 +1981,8 @@ function pickTitle(id){
 function addDialog(prefill){
   if (!S.set) return toast("The library is still loading.");
   found = picked = null; sugg = {}; soonFrom = ""; S.lk = null;
-  const media = prefill && prefill.media || (S.media === "All" ? "Video Game" : S.media);
-  openDlg(`<form method="dialog" data-keep="add"${prefill && prefill.title ? " data-fresh" : ""}><div class="dh dh-logo">${LN(52)}<div><h3>Add a title to your log</h3><p>Adds to ${esc(S.me)}'s library</p></div><button class="x" value="cancel" aria-label="Close">×</button></div>
+  const pick = prefill && prefill.pick && S.titles.get(prefill.pick), media = pick ? pick["Media Type"] : prefill && prefill.media || (S.media === "All" ? "Video Game" : S.media);
+  openDlg(`<form method="dialog" data-keep="add"${prefill && (prefill.title || pick) ? " data-fresh" : ""}><div class="dh dh-logo">${LN(52)}<div><h3>Add a title to your log</h3><p>Adds to ${esc(S.me)}'s library</p></div><button class="x" value="cancel" aria-label="Close">×</button></div>
   <div class="db">
    <div><p class="lab">Medium</p>${seg("media", MEDIA.slice(1), media)}</div>
    <div class="lpick">
@@ -1822,6 +2041,7 @@ function addDialog(prefill){
   const box = dlg.querySelector("#suggBox");
   box.addEventListener("mousedown", ev => ev.preventDefault());   // typing can go on after scrolling the list with a mouse
   dlg.querySelector("form").addEventListener("pointerdown", ev => { if (sugg.open && !ev.target.closest(".combo")) hideSugg(); });
+  if (pick) { pickTitle(pick["Title ID"]); return dlg.querySelector('[data-seg="status"] [aria-pressed=true]').focus(); }
   inp.focus();
   if (prefill && prefill.title) showSugg();
 }
@@ -1913,6 +2133,7 @@ async function saveAdd(){
   if (res.status === "rejected") return toast(`“${title}” wasn’t saved. We kept what you entered, so open Log It to try again. ${errText(res.reason)}`);
   LNDraft.forget(kept);
   toast(`“${title}” is in your library.`);
+  if (S.cur && pageOf(S.cur)["Title ID"] === titleId) return load();   // it was logged from its own page, which stays open
   S.filter = (GROUPS.find(g => g[1].includes(status)) || GROUPS[0])[0]; S.narrow = {}; S.q = ""; S.view = "library"; route(); S.userFilter = true;
   await load();
 }
@@ -3375,6 +3596,15 @@ document.addEventListener("click", ev => {
   if (d.editgoal) { const g = S.goals.find(g => g["Goal ID"] === d.editgoal); if (g) goalDialog(g); return; }
   if (t.id === "allNotes") { S.allNotes = true; renderProfile(); document.querySelectorAll(".pnotes h3 button")[NOTES_SHOWN].focus(); return; }
   if (t.id === "saveGoal") return saveGoal(t);
+  if (d.lognew) return addDialog({pick: d.lognew});
+  if (d.waitnew) return waitFor(t);
+  if (t.id === "aboutMore") {
+    const x = titleOf(pageOf(S.cur)); aboutOpen = aboutOpen === x["Title ID"] ? "" : x["Title ID"];
+    $("aboutBox").outerHTML = aboutHTML(x); return $("aboutMore").focus({preventScroll: true});
+  }
+  if (t.id === "brClear") { Object.assign(BR, BR_ANY, {grid: null}); renderBrowse(); return $("br-medium").focus({preventScroll: true}); }
+  if (t.id === "brMore") return browseMore(t);
+  if (t.id === "brRetry") { BR.wrong = false; return renderBrowse(); }
   if (d.edit) { const e = byId(d.edit); if (e) editDialog(e); return; }
   if (d.where) { const e = byId(d.where); if (e) whereDialog(e); return; }
   if (d.ep) return pickEpisode(Number(d.ep));
@@ -3498,7 +3728,7 @@ document.addEventListener("click", ev => {
   }
 });
 dlg.addEventListener("change", ev => { const t = ev.target; if (t.id === "impFile" && t.files.length) importFiles(t.dataset.from, [...t.files]); if (t.dataset.item) importPick(t); if (t.dataset.onlist) tickList(t); if (t.id === "d-season") pickSeason(Number(t.value)); });
-document.addEventListener("change", ev => { if (ev.target.id === "sortSel" || ev.target.id === "phSort") { S.sort = ev.target.value; renderLibrary(); } if (ev.target.dataset.narrow) { S.narrow[ev.target.dataset.narrow] = ev.target.value; renderLibrary(); } if (ev.target.id === "h-year" || ev.target.id === "h-kind") { HIST[ev.target.id.slice(2)] = ev.target.value; HIST.most = 0; renderHistory(); } if (ev.target.id === "phStatus") { S.filter = ev.target.value; S.userFilter = true; renderLibrary(); } if (ev.target.id === "g-type" || ev.target.name === "g-kind") goalTypeFields(true); if (["g-media", "g-series"].includes(ev.target.id)) goalTypeFields(); if (ev.target.name === "p-vis") $("visNotes").hidden = ev.target.value !== "public"; });
+document.addEventListener("change", ev => { if (ev.target.id === "sortSel" || ev.target.id === "phSort") { S.sort = ev.target.value; renderLibrary(); } if (ev.target.dataset.browse) { BR[ev.target.dataset.browse] = ev.target.value; renderBrowse(); } if (ev.target.dataset.narrow) { S.narrow[ev.target.dataset.narrow] = ev.target.value; renderLibrary(); } if (ev.target.id === "h-year" || ev.target.id === "h-kind") { HIST[ev.target.id.slice(2)] = ev.target.value; HIST.most = 0; renderHistory(); } if (ev.target.id === "phStatus") { S.filter = ev.target.value; S.userFilter = true; renderLibrary(); } if (ev.target.id === "g-type" || ev.target.name === "g-kind") goalTypeFields(true); if (["g-media", "g-series"].includes(ev.target.id)) goalTypeFields(); if (ev.target.name === "p-vis") $("visNotes").hidden = ev.target.value !== "public"; });
 /* In the search window, the arrow keys go through what was found, and Enter opens the first one. */
 dlg.addEventListener("keydown", ev => {
   if (!dlg.querySelector(".finder")) return;
@@ -3787,7 +4017,7 @@ async function openNotebook(session){
   const firstTime = S.uid !== session.user.id;
   if (A.switching && !firstTime && session.user.is_anonymous) return;   // a guest is on the log-in page; coming back to the tab shouldn't close it, unless the email was confirmed in another one
   A.switching = false;
-  if (firstTime && S.uid) { DB.prof = null; DB.ent = []; DB.rep = []; DB.goa = []; DB.lis = []; S.loaded = false; S.view = "home"; S.list = ""; S.pendingOpen = ""; hideEntry(); routeStart(true); rebuild(); }   // someone else's log was open here
+  if (firstTime && S.uid) { DB.prof = null; DB.ent = []; DB.rep = []; DB.goa = []; DB.lis = []; S.loaded = false; S.view = "home"; S.list = ""; S.pendingOpen = ""; Object.assign(BR, BR_ANY, {shelves: null, grid: null}); hideEntry(); routeStart(true); rebuild(); }   // someone else's log was open here
   S.session = session; S.uid = session.user.id; S.canWrite = true; S.sample = true;
   S.guest = !!session.user.is_anonymous;
   S.needsPass = !S.guest && !!(session.user.user_metadata && session.user.user_metadata.needs_password);
@@ -3886,7 +4116,7 @@ $("sharedBody").addEventListener("click", ev => {
 
 const h0 = location.hash.slice(1);
 if (viewIn(h0)) { S.view = viewIn(h0).v; setPart(viewIn(h0).y); S.wantSet = h0 === "settings"; }
-if (h0.startsWith("t/")) S.pendingOpen = h0.slice(2);
+S.pendingOpen = titleIn(h0) || "";
 if (history.state && VIEWS.includes(history.state.v) && (S.pendingOpen || history.state.v === S.view)) { S.view = history.state.v; if (history.state.y) setPart(history.state.y); }   // after a reload
 if (/type=recovery/.test(location.hash)) A.recovering = true;
 if (SHARED !== null) openShared();
@@ -3901,7 +4131,7 @@ else SB.auth.onAuthStateChange((event, session) => {
     let out = ""; try { out = sessionStorage.getItem("ln-out"); sessionStorage.removeItem("ln-out"); } catch {}
     if (LOGGED_OUT[out]) return showAuth("login", LOGGED_OUT[out], "good");
     if (/(^|&)error=/.test(h0)) return showAuth("login", "That link has expired or was already used. Try logging in, or ask for a new one.");
-    showAuth(viewIn(h0) || h0.startsWith("t/") ? "login" : authFromURL());   // a link to somewhere in the log asks for a log-in first
+    showAuth(viewIn(h0) || titleIn(h0) ? "login" : authFromURL());   // a link to somewhere in the log asks for a log-in first
   }, 0);
 });
 document.addEventListener("visibilitychange", () => { if (!document.hidden && S.loaded && !document.querySelector("dialog[open]")) refresh().then(() => render()).catch(() => {}); });
