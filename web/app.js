@@ -2189,7 +2189,7 @@ function goneDialog(){
   openDlg(`<form method="dialog" class="acc">${dlgHead(S.guest ? "Delete this log?" : "Delete your account?", "This can’t be undone.")}
   <div class="db"><div class="goes"><div><h4>What goes</h4><ul><li>${what}, with your scores, reviews, notes and goals</li>${S.guest ? "" : "<li>Your public page and its link</li><li>Your email and password</li>"}</ul></div>
     <div><h4>What stays</h4><ul>${S.guest ? "" : "<li>Titles you added to the shared catalog, without your name</li>"}<li>Notes you sent us, without your name</li></ul></div></div>
-   <div>${setRow("<b>Want a copy first?</b>You can bring it back in later.", "getData", "Download")}</div>
+   <div>${setRow("<b>Want a copy first?</b>You can add it to a new log later.", "getData", "Download")}</div>
    <label class="f">Type ${esc(S.me)} to confirm<input id="g-name" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" maxlength="40"></label>
    <p class="auth-msg bad" id="accMsg" role="alert" hidden></p></div>
   <div class="df"><button type="button" class="btn ghost" id="openAcc">${S.guest ? "Keep this log" : "Keep my account"}</button><button type="button" class="btn danger" id="saveGone" disabled>${S.guest ? "Delete this log" : "Delete my account"}</button></div></form>`);
@@ -3090,7 +3090,7 @@ function showAuth(view, msg = "", kind = "bad"){
     <div class="row"><button class="go" type="submit">Start my guest log</button><button type="button" class="ghostbtn" data-auth="signup">Sign up instead</button></div></form></div></main>`;
   else if (view === "gone") body.innerHTML = `<main class="auth-solo"><div class="auth-note"><span class="tape" aria-hidden="true"></span>
    <h1>${A.gone === "guest" ? "Your guest log is deleted" : "Your account is deleted"}</h1>
-   <p>${A.gone === "guest" ? "Everything in it is gone. Thanks for trying Log Notes." : "Your log, email and password are gone. Thanks for keeping your log here."}</p>
+   <p>${A.gone === "guest" ? "Everything in it is gone. Thanks for trying Log Notes." : "Your log, email and password are gone. Thanks for using Log Notes."}</p>
    <div class="row"><a class="ghostbtn" style="text-decoration:none" href="./">Go to the front page</a></div></div></main>`;
   else if (view === "signup" && guest) body.innerHTML = `<main class="auth-sheet"><section class="auth-form"><div class="margin"></div><div class="auth-body">
    <p class="auth-kick">Page 1</p><h1>Sign up and keep your log</h1>
