@@ -22,7 +22,7 @@ window.LNTour = (() => {
 
   /* ----- the words ----- */
   const STOPS = () => [null,
-    {of: "desk", page: "home", h: "What you’re in the middle of", p: "Anything you mark In Progress sits on your desk. Update it from here, or press Finish when you’re done." + (ex ? " Examples go away after the tour." : "")},
+    {of: "desk", page: "home", h: "What you’re in the middle of", p: "Anything you mark In Progress sits on your desk. Update it from here, or press Finish when you’re done." + (ex ? " The example titles go away after the tour." : "")},
     {of: "lib", page: "library", h: "Everything you’ve logged", p: "Your Library keeps every title and score. Search it, or show only games, movies, TV, books, manga or anime."},
     {of: "pro", page: "library", h: "Your profile and settings", p: app.guest() ? "Change how the site looks here. When you want to keep your log, press Sign up at the top and it comes with you." : "Change how the site looks, bring in a log from another app, or share yours with a link."},
     {of: "log", page: "library", ...(app.guest() || ex ? {h: "Now log your first title", p: app.guest() ? "Type a title and pick it from the list. The cover and details fill in for you." : "Pick a game, movie, TV show, book, manga or anime. The cover and details fill in for you."}
@@ -36,7 +36,7 @@ window.LNTour = (() => {
     const s = STOPS()[at];
     box.className = at ? "at-" + s.of : "asks";
     box.innerHTML = at === 0 ? `<section class="tr-card"><span class="tr-tape" aria-hidden="true"></span><svg class="lnmark" width="56" height="56" aria-hidden="true"><use href="#lnmark"/></svg>
-      <h2 id="trH"></h2><p id="trP">Want a quick look around? It’s four short stops, and the last one logs your first title.</p>
+      <h2 id="trH"></h2><p id="trP">Want a quick look around? It’s four short stops, and the last one helps you log your first title.</p>
       <div class="tr-row"><button type="button" class="btn act tr-go" data-go="next">Show me around</button><button type="button" class="btn stay" data-go="stop">Not now</button></div></section>`
      : `<div class="tr-lit"></div><section class="tr-note"><span class="tr-tape" aria-hidden="true"></span><i class="tr-arr" aria-hidden="true"></i><h2 id="trH">${s.h}</h2><p id="trP">${s.p}</p>
       <div class="tr-ft"><span class="tr-n">${at} of ${LAST}</span>${at > 1 ? `<button type="button" class="btn stay" data-go="back">Back</button>` : ""}<button type="button" class="btn act tr-go" data-go="next" aria-describedby="trH trP">${at < LAST ? "Next" : "Log a title"}</button></div>
