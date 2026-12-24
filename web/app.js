@@ -1441,11 +1441,11 @@ function renderStats(){
     ${bars.length ? `<section><h2>Finished by ${inYear ? "month" : "year"}</h2><p>${[busy, rest].filter(Boolean).join(" ")}</p>
      <ol class="sbars">${bars.map(b => { const n = b.all.length, say = `${b.name}: ${n ? spellOut(b.all) : "nothing finished"}`; return `<li aria-label="${esc(say)}" title="${esc(say)}"><b>${n || ""}</b>${n ? `<span style="height:${Math.round(n / most * 82)}%">${segments(b.all)}</span>` : ""}</li>`; }).join("")}</ol>
      <ol class="sxs" aria-hidden="true">${bars.map(b => `<li>${b.x}</li>`).join("")}</ol></section>` : ""}
-    ${topG.length ? `<section><h2>Genres you finish most</h2><p>With the average score you gave</p>
+    ${topG.length ? `<section><h2>Genres you finish most</h2><p>How many, and the average score you gave</p>
      <ul class="sgen">${topG.map(([g, l]) => { const a = avgScore(l); return `<li><span>${esc(g)}</span><span class="tr" title="${esc(`${g}: ${spellOut(l)}`)}"><span style="width:${Math.round(l.length / gmax * 100)}%">${segments(l)}</span></span><small><b>${l.length}</b>${a ? `, ${a}/10` : ""}</small></li>`; }).join("")}</ul></section>` : ""}
     <section><h2>By medium</h2><table class="stbl"><thead><tr><th scope="col">Medium</th><th scope="col">Finished</th><th scope="col">Average</th><th scope="col">Time</th></tr></thead>
      <tbody>${table.map(([m, l]) => `<tr><th scope="row"><i style="background:${mcol(m)}" aria-hidden="true"></i>${esc(mediaName(m))}</th><td>${l.length}</td><td>${avgScore(l) || "–"}</td><td>${timeSpent(m, l) || "–"}</td></tr>`).join("")}</tbody></table>${foot ? `<p class="sfoot">${foot}</p>` : ""}</section>
-    ${who.length ? `<section><h2>Who you come back to</h2><ul class="swho">${who.map(x => { const a = avgScore(x.all), n = byMedium(x.all).length > 2 ? plural(x.all.length, "title", "titles") : spellOut(x.all); return `<li><b>${esc(x.name)}</b><span>${n}${a ? `, ${a}/10` : ""}</span></li>`; }).join("")}</ul></section>` : ""}
+    ${who.length ? `<section><h2>Creators you come back to most</h2><ul class="swho">${who.map(x => { const a = avgScore(x.all), n = byMedium(x.all).length > 2 ? plural(x.all.length, "title", "titles") : spellOut(x.all); return `<li><b>${esc(x.name)}</b><span>${n}${a ? `, ${a}/10` : ""}</span></li>`; }).join("")}</ul></section>` : ""}
    </div>`}</div>`;
   if (["st-y", "st-m"].includes(used)) $(used).focus({preventScroll: true});
 }
@@ -1476,7 +1476,7 @@ function aboutHTML(t){
 /* The main cast of a movie or show, or what a game can be played on. */
 function whoHTML(t){
   const x = ABOUT.get(t["Title ID"]), game = t["Media Type"] === "Video Game", all = x && (game ? x.plays_on : x.people) || [];
-  return `<div class="wide" id="whoBox"${all.length ? "" : " hidden"}><dt>${game ? "Plays on" : "With"}</dt><dd>${esc(all.join(", "))}</dd></div>`;
+  return `<div class="wide" id="whoBox"${all.length ? "" : " hidden"}><dt>${game ? "Plays on" : "Starring"}</dt><dd>${esc(all.join(", "))}</dd></div>`;
 }
 /* Where a movie or show can be watched in this person's country. TMDB has it from JustWatch, which has to be named with it.
    Services someone has come first, with a check mark. Until they pick a country, it's the one the browser is set to. */
@@ -1504,7 +1504,7 @@ function watchHTML(t){
   const row = (name, all) => all.length ? `<div class="wrow"><h3>${name}</h3><ul>${all.map(n => name === "Stream" && mine(n) ? `<li class="mine">${TICK}<span class="sr">You have </span>${esc(n)}</li>` : `<li>${esc(n)}</li>`).join("")}</ul></div>` : "";
   const said = !stream.length ? (x.rent.length ? `Not streaming ${when}.` : `Not on any service ${when}.`) : have.length && !stream.some(mine) ? "Not on the services you have." : "";
   return `<section class="watch" id="watchBox"><h2>Where to watch</h2>${row("Stream", stream.slice(0, Math.max(STREAM_ROW, stream.filter(mine).length)))}${said ? `<p>${said}</p>` : ""}${row("Rent or buy", x.rent.slice(0, RENT_ROW))}
-   <div class="wfoot"><button type="button" class="lnk" id="openServices">${have.length ? "Change your services" : "Pick your services"}</button><span>${esc(countryName(myCountry()))}. From JustWatch${x.link ? `, <a href="${esc(x.link)}" target="_blank" rel="noopener">links and prices on TMDB</a>` : ""}.</span></div></section>`;
+   <div class="wfoot"><button type="button" class="lnk" id="openServices">${have.length ? "Change your services" : "Pick your services"}</button><span>Country: ${esc(countryName(myCountry()))}. Data from JustWatch${x.link ? `, <a href="${esc(x.link)}" target="_blank" rel="noopener">links and prices on TMDB</a>` : ""}.</span></div></section>`;
 }
 /* The window where someone picks their country and services. d.all: what the country has, once it's known. */
 let SVC = null;
