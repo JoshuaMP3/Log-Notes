@@ -10,9 +10,22 @@
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <script src="look.js?v=3"></script>
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="manifest" href="manifest.webmanifest">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Log Notes">
+<meta property="og:title" content="Log Notes">
+<meta property="og:description" content="One log for everything you play, watch and read.">
+<meta property="og:url" content="https://joshuamp3.github.io/Log-Notes/">
+<meta property="og:image" content="https://joshuamp3.github.io/Log-Notes/share-card.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Log Notes: one log for everything you play, watch and read. Games, movies, TV, books, manga, anime.">
+<meta name="twitter:card" content="summary_large_image">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Familjen+Grotesk:wght@400;500;600;700&family=Courier+Prime:ital,wght@0,400;0,700;1,400&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="dark.css?v=5">
+<link rel="stylesheet" href="front.css?v=1">
 <style>
 :root{color-scheme:light;--paper:#F1F6FD;--desk:#E8EDF5;--tab:#DCE3ED;--white:#FFFFFF;--ink:#091726;--muted:#5B6775;--line:#CFD5DE;
 --primary:#77A3D8;--ptext:#4973A5;--secondary:#A1CCDB;--accent:#7964AE;--atint:#E9E4F4;--good:#47935F;--gtint:#D6EADB;--warn:#D1A255;--wtint:#F3E3C3;--bad:#C25E55;--action:#2F5FA7;--danger:#9A2F2F;--caution:#8A5A00;--stamp:#7964AE;--pad:#E9E4F4;--grid:#D5DDE8;--dot:#A9B6C7;
@@ -94,7 +107,7 @@ h1,h2,h3{margin:0;color:var(--ink)}
 .auth{min-height:100vh;padding:28px 28px 40px}
 .auth-in{max-width:1120px;margin:0 auto}
 .auth-top{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap;padding-bottom:20px}
-.auth-top .logo{padding:0}
+.auth-top .logo{padding:0;text-decoration:none}
 .auth-top p{margin:0;font-size:15px;color:var(--muted)}
 .auth-link{background:none;border:0;padding:0;font:600 15px var(--sans);color:var(--ptext);text-decoration:underline;text-underline-offset:3px;min-height:40px}
 .auth-link:hover{color:var(--ink)}
@@ -179,11 +192,12 @@ h1,h2,h3{margin:0;color:var(--ink)}
 <div class="auth" id="auth">
  <div class="auth-in">
   <header class="auth-top">
-   <span class="logo"><svg class="lnmark" width="46" height="46" aria-hidden="true"><use href="#lnmark"/></svg>Log Notes</span>
+   <a class="logo" href="./"><svg class="lnmark" width="46" height="46" aria-hidden="true"><use href="#lnmark"/></svg>Log Notes</a>
    <p id="authSwitch"></p>
   </header>
   <div id="authBody"><p class="muted" style="padding:40px 0">Opening Log Notes…</p></div>
-  <p class="foot">Movie and TV details and posters from <a href="https://www.themoviedb.org" target="_blank" rel="noopener">TMDB</a>. This product uses the TMDB API but is not endorsed or certified by TMDB.</p>
+  <p class="foot"><span class="foot-links"><a href="help.html">Help</a><a href="privacy.html">Privacy</a><a href="terms.html">Terms</a></span>
+   Movie and TV details and posters from <a href="https://www.themoviedb.org" target="_blank" rel="noopener">TMDB</a>. This product uses the TMDB API but is not endorsed or certified by TMDB. Game data from IGDB, anime and manga from AniList, books from Open Library.</p>
  </div>
 </div>
 <div class="shared" id="shared" hidden>
@@ -194,7 +208,8 @@ h1,h2,h3{margin:0;color:var(--ink)}
  </header>
  <main class="sheet" id="sharedBody"><p class="muted">Opening the log…</p></main>
  <section class="shared-ask"><p id="sharedAsk">Keep your own log of what you play, watch and read.</p><a class="btn act" href="./#signup">Start your own log</a></section>
- <p class="foot">Movie and TV details and posters from <a href="https://www.themoviedb.org" target="_blank" rel="noopener">TMDB</a>. This product uses the TMDB API but is not endorsed or certified by TMDB. Game data from IGDB, anime and manga from AniList, books from Open Library.</p>
+ <p class="foot"><span class="foot-links"><a href="help.html">Help</a><a href="privacy.html">Privacy</a><a href="terms.html">Terms</a></span>
+  Movie and TV details and posters from <a href="https://www.themoviedb.org" target="_blank" rel="noopener">TMDB</a>. This product uses the TMDB API but is not endorsed or certified by TMDB. Game data from IGDB, anime and manga from AniList, books from Open Library.</p>
 </div>
 <div class="wrap" id="app" hidden>
 <div class="guestbar" id="guestBar" role="status" hidden></div>
@@ -348,8 +363,8 @@ h1,h2,h3{margin:0;color:var(--ink)}
  <section id="v-profile" hidden></section>
  <section id="v-recap" hidden></section>
 </main>
-<p class="foot">Movie and TV details and posters from <a href="https://www.themoviedb.org" target="_blank" rel="noopener">TMDB</a>. This product uses the TMDB API but is not endorsed or certified by TMDB. Game data from IGDB, anime and manga from AniList, books from Open Library.
- <button class="lnk" id="footNote">Leave a note</button></p>
+<p class="foot"><span class="foot-links"><button class="lnk" id="footNote">Leave a note</button><a href="help.html">Help</a><a href="privacy.html">Privacy</a><a href="terms.html">Terms</a></span>
+ Movie and TV details and posters from <a href="https://www.themoviedb.org" target="_blank" rel="noopener">TMDB</a>. This product uses the TMDB API but is not endorsed or certified by TMDB. Game data from IGDB, anime and manga from AniList, books from Open Library.</p>
 </div>
 
 <style>
@@ -669,6 +684,13 @@ details summary{cursor:pointer}
 .set-row p{margin:0;min-width:0;font-size:15px;color:var(--muted);overflow-wrap:anywhere}
 .set-row b{display:block;font-size:16px;font-weight:600;color:var(--ink)}
 .set-row .btn{flex:none;min-width:116px;border-color:var(--line)}
+/* deleting an account: what goes and what stays */
+.goes{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px 28px}
+.goes h4{margin:0 0 6px;font-size:16px;font-weight:600}
+.goes ul{list-style:none;margin:0;padding:0}
+.goes li{position:relative;padding:5px 0 5px 16px;font-size:15px;line-height:1.4}
+.goes li::before{content:"";position:absolute;left:0;top:14px;width:7px;border-top:2px solid var(--accent)}
+@media (max-width:700px){.goes{grid-template-columns:minmax(0,1fr)}}
 /* what's next: an index card */
 dialog:has(.wn){background:var(--white);border-top:8px solid var(--bad);border-radius:8px 8px 16px 16px}
 .wn .dh h3{font:700 30px/1.15 var(--type);letter-spacing:0;color:var(--accent)}
@@ -854,6 +876,7 @@ dialog:has(.qlist)>form{display:flex;flex-direction:column;min-height:0}
 <script src="recap.js?v=2"></script>
 <script src="download.js?v=3"></script>
 <script src="import.js?v=2"></script>
-<script src="app.js?v=27"></script>
+<script src="front.js?v=1"></script>
+<script src="app.js?v=28"></script>
 </body>
 </html>

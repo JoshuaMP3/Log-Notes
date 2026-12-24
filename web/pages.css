@@ -1,0 +1,26 @@
+/* Help, Privacy, Terms and "not found" stand on their own, so they bring the basics that index.html has built in. dark.css changes the colors. */
+:root{color-scheme:light;--paper:#F1F6FD;--desk:#E8EDF5;--tab:#DCE3ED;--white:#FFFFFF;--ink:#091726;--muted:#5B6775;--line:#CFD5DE;
+--primary:#77A3D8;--ptext:#4973A5;--accent:#7964AE;--gtint:#D6EADB;--wtint:#F3E3C3;--bad:#C25E55;--action:#2F5FA7;--stamp:#7964AE;--pad:#E9E4F4;
+--sans:"Familjen Grotesk",system-ui,sans-serif;--type:"Courier Prime",ui-monospace,Menlo,monospace}
+*{box-sizing:border-box;min-width:0}
+html{background:var(--desk)}
+body{margin:0;padding:28px 28px 40px;background:var(--desk);color:var(--ink);font:16px/1.5 var(--sans);-webkit-font-smoothing:antialiased;overflow-x:clip}
+body>*{max-width:1120px;margin-left:auto;margin-right:auto}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+a{color:var(--ptext)}a:hover{color:var(--ink)}
+:focus-visible{outline:3px solid var(--primary);outline-offset:2px}
+[hidden]{display:none!important}
+h1,h2,h3{margin:0;color:var(--ink)}
+.top{display:flex;align-items:center;justify-content:space-between;gap:16px;padding-bottom:20px}
+.logo{display:flex;align-items:center;gap:10px;color:var(--ink);font:700 24px var(--sans);letter-spacing:-.02em;text-decoration:none;min-height:46px}
+.lnmark{display:block;flex:none}.lnmark .pad{fill:var(--pad)}.lnmark .line{stroke:var(--stamp)}.lnmark .ink{fill:var(--stamp)}
+.top>a:last-child{display:inline-flex;align-items:center;min-height:44px;font-weight:600;font-size:15px;text-underline-offset:3px}
+.btn{display:inline-flex;align-items:center;justify-content:center;border:1.5px solid var(--ink);background:var(--paper);color:var(--ink);border-radius:10px;min-height:44px;padding:0 18px;font:600 15px var(--sans)}
+.btn.act{background:var(--action);color:#fff}
+.btn:active{transform:translateY(1px)}
+.btn:disabled{opacity:.5;cursor:default}
+.foot{font-size:13px;color:var(--muted);margin-top:18px}
+.foot a{color:var(--muted)}
+@media (max-width:700px){body{padding:16px 0 32px;background:var(--desk)}.top,.foot{padding-left:16px;padding-right:16px}}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
