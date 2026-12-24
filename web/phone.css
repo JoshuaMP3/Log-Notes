@@ -117,6 +117,11 @@
  .ph-meds.one .m-Anime[aria-pressed=true]{background:#D1A255;color:#091726}
  .ph-pick{display:flex!important;justify-content:space-between;gap:12px;margin:8px 0 10px}
  .ph-pick select{min-height:44px;max-width:50%;border:0;background:none;padding:0;font:600 15px var(--sans);color:var(--ink);text-overflow:ellipsis}
+ .narrow{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:0 0 16px;padding-bottom:14px}
+ .narrow select{width:100%;max-width:none;min-height:44px;padding:0 24px 0 10px;background-position:right 8px center;border-color:#AEB8C6}
+ .narrow .lnk{grid-area:2/3;justify-self:end}
+ .narrow .said{grid-area:2/1/auto/3;align-self:center;margin:0}
+ .none{padding-top:4px}
  .shelf{grid-template-columns:repeat(3,minmax(0,1fr));gap:18px 12px}
  .shelf .t{font-size:15px;line-height:1.2;margin-top:8px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
  .shelf .by{display:none}
@@ -240,6 +245,7 @@
  .df .btn.ghost[value=cancel]{display:none}
  .df .lnk.del{order:1;margin:0}
  .df:has(.stay) .danger{order:-1}
+ .ask>div{display:grid;grid-template-columns:1fr 1.4fr;gap:8px}
  .seg button,.halfrow button{min-height:44px;font-size:15px}
  .seg button[aria-pressed=false]{border-color:#AEB8C6;background:var(--white)}
  [data-seg=media]{gap:5px}

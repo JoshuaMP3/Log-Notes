@@ -5,7 +5,9 @@
  --ink:#E9F0F9;--muted:#A3B2C5;--line:#34475C;
  --primary:#77A3D8;--ptext:#94BDEB;--secondary:#A1CCDB;--accent:#B3A2E6;--atint:#2B2A4C;
  --good:#86C79A;--gtint:#1D3B2E;--warn:#DDB26C;--caution:#DDB26C;--wtint:#40331C;--bad:#E58A80;--action:#3A6DB8;--danger:#B5433F;
- --stamp:#B3A2E6;--pad:#2B2A4C;--grid:#25384C;--dot:#4B6079}
+ --stamp:#B3A2E6;--pad:#2B2A4C;--grid:#25384C;--dot:#4B6079;
+ --down:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' fill='none' stroke='%23E9F0F9' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m1.5 1.5 4.5 4.5 4.5-4.5'/%3E%3C/svg%3E")}
+[data-theme=dark] .kept{color:#CDEBD5}[data-theme=dark] .df.ask .btn.del{color:#F0A29A}
 [data-theme=dark] :focus-visible{outline-color:#94BDEB}
 /* do-something buttons: still the action blue, with a quieter edge */
 [data-theme=dark] .btn.act,[data-theme=dark] .df .btn[type=button]:not(.ghost):not(.stay){border-color:#6C98D6}
@@ -43,7 +45,7 @@
  [data-theme=dark] .btn.logit{box-shadow:none}
  [data-theme=dark] .plate-act .btn.ink{border-color:#5C7089;background:var(--paper);color:var(--ink)}
  [data-theme=dark] .upbar .btn{background:var(--action);border-color:var(--action);color:#fff}
- [data-theme=dark] .ctl input,[data-theme=dark] .seg button[aria-pressed=false],[data-theme=dark] .more select{border-color:#5C7089}
+ [data-theme=dark] :is(.ctl input,.seg button[aria-pressed=false],.more select,.narrow select:not([data-on])){border-color:#5C7089}
  [data-theme=dark] .ph-meds.one button[aria-pressed=false]{color:#A3B2C5}
 }
 [data-theme=dark] .queue .th,[data-theme=dark] .wn-l .th,[data-theme=dark] .qlist .th{background:#24384E}
