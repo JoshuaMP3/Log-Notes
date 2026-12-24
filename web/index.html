@@ -595,22 +595,6 @@ h1,h2,h3{margin:0;color:var(--ink)}
 .facts dd{margin:2px 0 0;font-size:17px;font-weight:600}
 .notes{margin-top:34px}
 .notes h2{font-size:18px;font-weight:600}
-/* margin notes: where they were on the left of a red line, what they thought on the right, on ruled paper. Every row is 32px, like the rules. */
-.f .typ,.typ{font-family:var(--type)}
-.addline{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:0 8px;margin-top:10px}
-.addline input:not([type=checkbox]){min-height:46px;min-width:0;padding:8px 12px;border:1px solid var(--line);border-radius:10px;background:var(--white);color:var(--ink);font-size:16px}
-.addline input:not([type=checkbox]):focus{border-color:var(--primary);outline:2px solid var(--primary);outline-offset:0}
-.sptick{grid-column:1/-1}.addline:has(.typ:placeholder-shown) .sptick{display:none}
-.mlines{list-style:none;margin:12px 0 0;padding:6px 0 7px;border-radius:6px;background:repeating-linear-gradient(to bottom,transparent 0,transparent 31px,var(--line) 31px,var(--line) 32px) 0 6px,var(--white);box-shadow:0 2px 10px rgba(9,23,38,.09)}
-.mlines li>*{display:grid;grid-template-columns:84px minmax(0,1fr);width:100%;padding:0;border:0;background:none;color:var(--ink);font:16px/32px var(--type);text-align:left}
-.mlines .at{grid-row:1/3;padding:0 10px 0 6px;border-right:2px solid var(--bad);font-weight:700;font-size:14px;text-align:right;overflow-wrap:anywhere;color:color-mix(in srgb,var(--accent) 70%,var(--ink))}
-.mlines .tx{padding:0 12px;white-space:pre-wrap;overflow-wrap:anywhere}
-.mlines small{display:flex;gap:12px;padding:0 12px;font:14px/32px var(--sans);color:var(--muted)}
-.mlines small b{font-weight:600}.mlines small u{margin-left:auto;text-underline-offset:3px}
-.mlines button:hover{background:color-mix(in srgb,var(--atint) 55%,transparent)}
-.mlines button:focus-visible{outline-offset:-2px}
-.mlines .txt{margin:0;font:inherit;max-width:none}.mlines .hid{margin:0;padding:8px 0 7px;gap:15px}.mlines .said{white-space:normal}.mlines .hidrow{margin:0;gap:0 12px;font:14px/32px var(--sans)}.mlines .hidrow .lnk{min-height:32px;font-size:14px}
-#lines .empty-note{margin:10px 0 0}#allLines,[data-morelines]{min-height:44px;margin-top:4px}
 /* spoilers: the mark in a window, the tag on a title page, and the cover on the public page */
 .chk{display:flex;gap:12px;align-items:center;min-height:44px;font-size:15px;cursor:pointer}
 .chk input{flex:none;width:22px;height:22px;margin:0;accent-color:var(--action)}
@@ -619,7 +603,7 @@ h1,h2,h3{margin:0;color:var(--ink)}
 .spoil input{width:22px;height:22px;margin:1px 0 0;accent-color:var(--action)}
 .spoil b{display:block;font-weight:600}
 .spoil span span{display:block;font-size:15px;line-height:1.4;color:var(--muted)}
-.spoils.quiet:has(:placeholder-shown) .spoil{display:none}
+.spoils.quiet:has(textarea:placeholder-shown) .spoil{display:none}
 .spoil-tag{display:inline-block;background:var(--atint);color:color-mix(in srgb,var(--accent) 70%,var(--ink));border-radius:5px;padding:2px 9px;font-size:14px;line-height:1.5;font-weight:600;margin-left:10px;vertical-align:1px}
 .hid{display:grid;gap:9px;max-width:520px;margin-top:14px}
 .hid i{height:17px;border-radius:2px;background:var(--ink)}
@@ -769,19 +753,9 @@ details summary{cursor:pointer}
 .justfin .db>:not(#dfWrap,.kept){display:none}
 .toast button{border:0;background:none;color:inherit;font:inherit;min-height:44px;margin:-12px -8px -12px 6px;padding:0 8px;text-decoration:underline;text-underline-offset:4px}
 .toast{position:fixed;inset:auto auto 24px 50%;margin:0;border:0;transform:translateX(-50%);background:var(--ink);color:var(--paper);padding:12px 20px;border-radius:12px;z-index:99;max-width:calc(100vw - 30px);font-weight:600;font-size:14px;box-shadow:0 12px 30px -10px rgba(9,23,38,.6)}
-/* a line written right after a step. A message that comes in meanwhile goes to the top. */
-.toast.jot{width:min(440px,calc(100vw - 30px));padding:12px 16px 10px}.jot label{display:block;font-size:15px}
-.jot .typ{width:100%;min-height:44px;margin-top:6px;padding:0 10px;border:0;border-radius:8px;background:var(--white);color:var(--ink);font-size:16px;font-weight:400}
-.jot .sptick{display:flex;margin:2px 0 -4px}
-.jot div{display:flex;justify-content:flex-end;gap:14px;margin-top:8px}.jot div button{margin:0;font-size:15px;font-weight:600}
-.toast button.keep{padding:0 16px;font-weight:600;border-radius:10px;background:var(--paper);color:var(--ink);text-decoration:none}
-#toast:has(.keep):not([hidden]){display:flex;align-items:center;gap:12px}#toast:has(.keep) button{flex:none;margin:-2px 0}
-.jot:not([hidden])~.toast{inset:16px auto auto 50%}
-@media (max-width:700px){body:has(#detail:not([hidden]) .upbar) .toast:not([popover]){bottom:calc(var(--bar) + 86px)}}   /* above the button at the bottom of a title page */
 @media (max-width:520px){.lpick{grid-template-columns:76px minmax(0,1fr);gap:12px}.prev .pp{width:76px}.sugg{left:-88px}.db{padding:18px}.dh{padding:18px}.fin{padding:16px 14px}.score10{grid-template-columns:repeat(5,minmax(0,1fr))}}
 </style>
 <dialog id="dlg"></dialog>
-<div class="toast jot" id="jot" hidden></div>
 <div class="toast" id="toast" role="status" hidden></div>
 
 <style>
@@ -1011,7 +985,6 @@ dialog:has(.qlist)>form{display:flex;flex-direction:column;min-height:0}
 .pnotes h3{margin:0;font-size:18px;font-weight:700;overflow-wrap:anywhere}
 .pnotes h3 button{background:none;border:0;padding:0;font:inherit;color:inherit;text-align:left}
 .pnotes h3 button:hover{text-decoration:underline}
-.pnotes small{display:block;margin-top:4px;font-size:14px;color:var(--muted)}
 .pnotes p{margin:6px 0 0;font:400 16px/1.6 var(--type);white-space:pre-line;overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical;overflow:hidden}
 #allNotes{min-height:44px;margin-top:6px}
 .nums{background:var(--desk);border-radius:12px;padding:22px 24px}
@@ -1053,11 +1026,11 @@ dialog:has(.qlist)>form{display:flex;flex-direction:column;min-height:0}
 <script src="config.js"></script>
 <script src="motion.js?v=2"></script>
 <script src="recap.js?v=2"></script>
-<script src="download.js?v=6"></script>
-<script src="import.js?v=5"></script>
+<script src="download.js?v=5"></script>
+<script src="import.js?v=4"></script>
 <script src="front.js?v=1"></script>
-<script src="draft.js?v=3"></script>
+<script src="draft.js?v=2"></script>
 <script src="tour.js?v=1"></script>
-<script src="app.js?v=42"></script>
+<script src="app.js?v=41"></script>
 </body>
 </html>
