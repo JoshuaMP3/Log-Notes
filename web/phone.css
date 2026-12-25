@@ -24,13 +24,17 @@
  .sidetabs{display:none}
 
  /* index tabs hang from the bottom of the page, with Log It in the middle */
- .tabs{position:fixed;left:0;right:0;bottom:0;z-index:45;width:auto;height:var(--bar);overflow:visible;display:grid;grid-template-columns:repeat(2,minmax(0,1fr)) 92px repeat(2,minmax(0,1fr));gap:4px;padding:0 6px;align-items:start;background:var(--strip)}
+ .tabs{position:fixed;left:0;right:0;bottom:0;z-index:45;width:auto;height:var(--bar);overflow:visible;display:grid;--tw:calc((100vw - 28px)/5);grid-template-columns:repeat(2,minmax(0,1fr)) var(--tw) repeat(2,minmax(0,1fr));gap:4px;padding:0 6px;align-items:start;background:var(--strip)}
  .tabs button,.tabs button[aria-selected=true]{padding:0;border-radius:0 0 12px 12px;font-size:15px}
  .tabs button{min-height:48px;color:#46515F;box-shadow:inset 0 5px 5px -5px rgba(9,23,38,.35)}
  .tabs button[aria-selected=true]{min-height:56px;font-weight:700;box-shadow:none}
  #t-reviews{grid-column:4}
  .tabs button:focus-visible,.btn.logit:focus-visible{outline-color:var(--ink);outline-offset:-4px}
- .btn.logit,.btn.logit:hover,.btn.logit:active{position:fixed;left:50%;bottom:calc(var(--bar) - 64px);z-index:46;width:92px;height:64px;margin-left:-46px;padding:0;flex-direction:column;gap:3px;border:0;border-radius:0 0 14px 14px;box-shadow:none;transform:none}
+ .btn.logit,.btn.logit:hover,.btn.logit:active{position:fixed;left:50%;bottom:calc(var(--bar) - 48px);z-index:46;--w:calc((100vw - 28px)/5);width:var(--w);height:48px;margin-left:calc(var(--w)/-2);padding:0;border:0;border-radius:0 0 12px 12px;box-shadow:none;transform:none}
+ .btn.logit>span{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}   /* the pen says it; screen readers still get the words */
+ .btn.logit .pencil{width:24px;height:24px}
+ [data-look=print] .tabs{--tw:calc((100vw - 12px)/5)}
+ [data-look=print] #addBtn{--w:calc((100vw - 12px)/5)!important}   /* Print has no gaps between its tabs */
  .btn.logit:active{background:#264E8A}
  .btn.logit:focus-visible{outline-color:#FFFFFF}
  .toast{bottom:calc(var(--bar) + 14px);width:max-content}
@@ -330,7 +334,7 @@
  .qlist li{gap:8px}
 }
 @keyframes phrise{from{transform:translateY(100%)}}
-@media (max-width:350px){.tabs{grid-template-columns:repeat(2,minmax(0,1fr)) 74px repeat(2,minmax(0,1fr))!important;gap:3px!important;padding:0 4px!important}.tabs button,.tabs button[aria-selected=true]{font-size:14px!important}.btn.logit,.btn.logit:hover{width:74px!important;margin-left:-37px!important}.ph-lead,.ph-head{grid-template-columns:104px minmax(0,1fr)!important}}
+@media (max-width:350px){.tabs{--tw:calc((100vw - 24px)/5);padding:0 4px!important}.tabs button,.tabs button[aria-selected=true]{font-size:14px!important}.btn.logit,.btn.logit:hover{--w:calc((100vw - 24px)/5)}.ph-lead,.ph-head{grid-template-columns:104px minmax(0,1fr)!important}}
 /* the media in one row get too tight on narrow phones */
 @media (max-width:379px){.dnav .type{display:none}.ph-meds{display:grid!important;grid-template-columns:repeat(4,minmax(0,1fr))}.ph-meds button,[data-seg=media] button,.mcounts span{font-size:13px!important}}
 @media (max-width:379px){.lib .ph.card,.ph.card{padding-left:8px;padding-right:6px;font-size:12px;letter-spacing:-.02em}}
@@ -338,3 +342,4 @@
 @media (max-width:350px){.home-in{--cv:80px!important}.going li,.ph-going{column-gap:12px!important}.ph-going .ph-row{gap:12px!important}:is(.going,.ph-going) .quick .btn{padding:0 2px;font-size:14px!important}}
 @media (max-width:350px){.fan .pp{margin-right:-51px}.lrows li{grid-template-columns:24px minmax(0,1fr) auto;gap:8px}.lrows .th{display:none}.mv button{width:40px}}
 @media (max-width:350px){.plate-act .btn{padding:0 6px}}
+@media (max-width:350px){[data-look=print] .tabs{--tw:calc((100vw - 8px)/5)}[data-look=print] #addBtn{--w:calc((100vw - 8px)/5)!important}}
