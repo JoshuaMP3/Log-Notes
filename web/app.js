@@ -42,7 +42,8 @@ function overWindow(t){
   t.removeAttribute("popover");
   if (t.showPopover && document.querySelector("dialog[open]")) { t.popover = "manual"; t.showPopover(); }
 }
-let tT; function toast(m, undo, ms = 6500){ const t = $("toast"); t.textContent = m; if (undo) { const b = document.createElement("button"); b.type = "button"; b.textContent = "Undo"; b.onclick = () => { t.hidden = true; undo(); }; t.append(" ", b); } t.hidden = false; overWindow(t); clearTimeout(tT); tT = setTimeout(() => t.hidden = true, ms); }
+/* also: a second button, as [its text, what it does] */
+let tT; function toast(m, undo, ms = 6500, also){ const t = $("toast"); t.textContent = m; [undo && ["Undo", undo], also].filter(Boolean).forEach(([text, act]) => { const b = document.createElement("button"); b.type = "button"; b.textContent = text; if (act !== undo) b.className = "keep"; b.onclick = () => { t.hidden = true; act(); }; t.append(" ", b); }); t.hidden = false; overWindow(t); clearTimeout(tT); tT = setTimeout(() => t.hidden = true, ms); }
 function errText(e){
   if (!e) return "Something went wrong. Please try again.";
   const m = String(e.message || e.error_description || "");
@@ -71,8 +72,8 @@ const T_MAP = [["Title ID","id"],["Title","title"],["Media Type","media_type"],[
   ["Seasons","seasons","ints"],["Aired","aired","int"],["Ended","ended","bool"],["Next Episode","next_episode","json"]];   // TV only: see "TV shows" below
 const E_MAP = [["Entry ID","id"],["Title ID","title_id"],["Status","status"],["Priority","priority"],["Progress","progress","num"],["Progress Unit","progress_unit"],["Up Next","up_next","int"],
   ["Started","started"],["Finished","finished"],["Format","format"],["Access","access"],["Copy","copy"],["Store","store"],["Tags","tags","list"],
-  ["Notes","notes"],["DLC & Expansions","dlc_expansions"],["Rating","rating","num"],["Recommended","recommended"],["Review","review"],
-  ["Review Date","review_date"],["Review Spoilers","review_spoilers","bool"],["Notes Spoilers","notes_spoilers","bool"],["Added","added_at"],["Imported","imported_at","ro"],["Updated","updated_at","ro"]];
+  ["DLC & Expansions","dlc_expansions"],["Rating","rating","num"],["Recommended","recommended"],["Review","review"],
+  ["Review Date","review_date"],["Review Spoilers","review_spoilers","bool"],["Added","added_at"],["Imported","imported_at","ro"],["Updated","updated_at","ro"]];
 const R_MAP = [["Replay ID","id"],["Entry ID","entry_id"],["Run #","run_no","int"],["Status","status"],["Format","format"],["Started","started"],
   ["Finished","finished"],["How It's Going","how_its_going"],["Updated Rating","updated_rating","num"],["Added","added_at"]];
 const G_MAP = [["Goal ID","id"],["Year","year","int"],["Goal Type","goal_type"],["Media Type","media_type"],["Target","target","int"],["Details","details"],
@@ -120,7 +121,13 @@ function buildSet(kv){
     formats: kv.formats || {}, labels, tagFor: Object.fromEntries(tags.map(t => [t.tag, t.for && t.for.length ? t.for : ["All"]])) };
 }
 
-const DB = {tit: new Map(), ent: [], rep: [], goa: [], lis: [], prof: null};
+/* Margin notes by the entry they belong to, the newest first. The ones without a date are the oldest. */
+function byEntry(rows){
+  const out = new Map();
+  [...rows].sort((a, b) => String(b.written_at || "").localeCompare(String(a.written_at || "")) || a.id.localeCompare(b.id)).forEach(n => out.set(n.entry_id, [...out.get(n.entry_id) || [], n]));
+  return out;
+}
+const DB = {tit: new Map(), ent: [], rep: [], goa: [], lis: [], lin: [], prof: null};
 function rebuild(){
   const ex = LNTour.examples();   // the tour of an empty log shows titles that aren't really there
   S.titles = ex ? new Map([...DB.tit, ...ex.titles.map(t => [t["Title ID"], t])]) : DB.tit;
@@ -128,6 +135,7 @@ function rebuild(){
   S.viewing = S.me;   // everyone sees only their own notebook
   S.entries = (ex ? ex.entries : DB.ent).map(e => ({...e, "Member": S.me}));
   S.replays = DB.rep.map(r => ({...r}));
+  S.lines = byEntry(DB.lin);
   S.members = DB.prof ? [{"Member": DB.prof.username, "Bio": DB.prof.bio || "", "Since": DB.prof.since || "", "Updated": DB.prof.updated_at || "", uid: S.uid, _id: DB.prof.id, owner: true}] : [];
   S.profiles = S.members.map(m => ({"Member": m["Member"], "Bio": m["Bio"], "Since": m["Since"]}));
   if (S.set) S.set.members = S.members.map(m => m["Member"]);
@@ -158,11 +166,12 @@ async function refresh(){
   LNLook.keep(prof && prof.page_style);
   if (!dlg.querySelector("[name=p-mat]")) LNLook.wear(LNLook.keptMaterial());   // the Settings window is showing a choice of its own
   if (prof) {
-    const [ents, gls, lis, reps] = await Promise.all([
+    const [ents, gls, lis, reps, lins] = await Promise.all([
       allRows(() => SB.from("entries").select("*, titles(*), entry_private(target_price)", EXACT).eq("profile_id", prof.id).order("id")),
       allRows(() => SB.from("goals").select("*", EXACT).eq("profile_id", prof.id).order("id")),
       allRows(() => SB.from("lists").select("*", EXACT).eq("profile_id", prof.id).order("added_at").order("id")),
-      allRows(() => SB.from("replays").select("*, entries!inner(profile_id)", EXACT).eq("entries.profile_id", prof.id).order("id"))]);
+      allRows(() => SB.from("replays").select("*, entries!inner(profile_id)", EXACT).eq("entries.profile_id", prof.id).order("id")),
+      allRows(() => SB.from("margin_notes").select("*, entries!inner(profile_id)", EXACT).eq("entries.profile_id", prof.id).order("id"))]);
     DB.ent = ents.map(row => {
       const t = one(row.titles); if (t) DB.tit.set(t.id, fromRow(T_MAP, t));
       const p = one(row.entry_private);
@@ -171,7 +180,8 @@ async function refresh(){
     DB.goa = gls.map(row => fromRow(G_MAP, row));
     DB.lis = lis;
     DB.rep = reps.map(row => fromRow(R_MAP, row));
-  } else { DB.ent = []; DB.goa = []; DB.lis = []; DB.rep = []; }
+    DB.lin = lins;
+  } else { DB.ent = []; DB.goa = []; DB.lis = []; DB.rep = []; DB.lin = []; }
   rebuild();
   stepping.forEach((q, id) => { const e = byId(id); if (e) Object.assign(e, q.want); });   // quick taps still being saved
 }
@@ -219,7 +229,8 @@ async function setPrivate(entryId, price){
   const {error} = await SB.from("entry_private").upsert({entry_id: entryId, target_price: num(price)}, {onConflict: "entry_id"});
   if (error) throw error;
 }
-async function appendRow(tab, fields){
+/* line: a margin note to save along with it (see lineRow). */
+async function appendRow(tab, fields, line){
   if (!S.uid) throw {code:"tool_error", message:"Log in to save changes."};
   const [table, map] = MAPS[tab], row = toRow(map, fields);
   if (tab === "Titles") row.created_by = S.uid;
@@ -228,10 +239,11 @@ async function appendRow(tab, fields){
   const {error} = await SB.from(table).insert(row);
   if (error) throw error;
   if (tab === "Library" && fields["Target Price"] != null && fields["Target Price"] !== "") await setPrivate(fields["Entry ID"], fields["Target Price"]);
+  if (line) try { await keepLine(line); } catch { typed.set(line.entry_id, line.line); }   // the title is in by now. Its page has the words, ready to try again.
   if (tab === "Titles") DB.tit.set(fields["Title ID"], {...fromRow(T_MAP, {...row, id: fields["Title ID"]})});
   else await saved();
 }
-async function updateRow(tab, id, fields){
+async function updateRow(tab, id, fields, line){
   if (!S.uid) throw {code:"tool_error", message:"Log in to save changes."};
   const [table, map] = MAPS[tab], row = toRow(map, fields);
   if (tab === "Library" && "Target Price" in fields) await setPrivate(id, fields["Target Price"]);
@@ -241,7 +253,13 @@ async function updateRow(tab, id, fields){
     if (!data || !data.length) throw {code:"tool_error", message: tab === "Titles" ? "This title is shared with everyone, so only the person who added it can change its details." : "That couldn't be saved. Try reloading the page."};
   }
   if (tab === "Titles") { const t = DB.tit.get(id); if (t) Object.assign(t, fields); }
+  if (line) await keepLine(line);
   await saved();
+}
+/* Saving the same line again, after a save that stopped halfway, doesn't make a second one. */
+async function keepLine(row){
+  const {error} = await SB.from("margin_notes").upsert(row, {onConflict: "id"});
+  if (error) throw error;
 }
 /* Takes something out of the log and keeps a copy for 30 days. what: title, review, goal or list. Gives back the copy's id, for putBack. */
 async function removeRow(what, id){
@@ -361,6 +379,115 @@ function progressText(e, t){
   return `${short} ${p ?? 0}${tot ? " of " + tot : ""}`;
 }
 function progressPct(e, t){ const p = e["Progress"], tot = inHours(e, t) ? t["Hours (Main)"] : endOf(e, t) || outNow(t); return p != null && tot ? Math.max(0, Math.min(100, p / tot * 100)) : null; }
+/* ----- margin notes: short, dated lines about a title, each with where the person was when they wrote it ----- */
+const linesOf = e => S.lines.get(e["Entry ID"]) || [];
+const LINE_MOST = 280;   // characters in a quick line. The window for changing one takes more.
+/* Where someone is, short enough for the margin: "41%", "S2 E5", "Ch. 12". */
+function placeOf(e, t = titleOf(e)){
+  const st = e["Status"], p = e["Progress"], unit = t["Unit"] || S.set.units[t["Media Type"]] || "";
+  if (st === "Finished") return runsOf(e).some(r => r["Status"] === "In Progress") ? againWords(t["Media Type"])[0] : "Done";
+  if (!p) return st === "Dropped" ? label(st, t["Media Type"]) : "Start";
+  if (seasonsOf(t).length) { const at = showAt(t, p); return `S${at.season} E${at.episode}`; }
+  if (inHours(e, t)) return p + (p === 1 ? " hr" : " hrs");
+  if (unit === "%") return p + "%";
+  return `${{chapters: "Ch.", episodes: "Ep.", minutes: "Min.", pages: "p."}[unit] || unit} ${p}`.trim();
+}
+/* The same place in a sentence: " at 41%". Nothing for the ones that aren't a number. */
+function atPlace(e){
+  const t = titleOf(e), p = e["Progress"], unit = t["Unit"] || S.set.units[t["Media Type"]] || "";
+  if (e["Status"] === "Finished" || !p) return "";
+  if (seasonsOf(t).length) { const at = showAt(t, p); return ` at season ${at.season}, episode ${at.episode}`; }
+  if (inHours(e, t)) return " at " + hoursText(p);
+  return unit === "%" ? ` at ${p}%` : ` at ${({chapters: "chapter", episodes: "episode", minutes: "minute", pages: "page"}[unit] || unit)} ${p}`;
+}
+const lineRow = (e, box, t) => box && box.value.trim() ? {id: box.dataset.id = box.dataset.id || rid("n-", 6), entry_id: e["Entry ID"], place: placeOf(e, t), line: box.value.trim(), spoilers: !!($(box.id + "-sp") || {}).checked, written_at: new Date().toISOString()} : null;
+const lineDay = n => { const d = n.written_at && dayOf(new Date(n.written_at)); return !d ? "Earlier note" : d === today() ? "Today" : d.slice(0, 4) === today().slice(0, 4) ? shortDate(d) : fmtDate(d); };
+/* What's typed in a line box and not saved yet, by entry. Every box for that title starts with it, so it isn't lost on the way from one to the other. */
+const typed = new Map();
+const LINES_SHOWN = 5;   // on a title page, until "Show all" is chosen
+let allLines = "";   // the entry whose lines are all showing
+const lineHTML = (n, own) => { const words = `<span class="at">${esc(n.place || "")}</span> <span class="tx">${esc(n.line)}</span> <small>${esc(lineDay(n))}${n.spoilers && notesShared() ? `<b>Has spoilers</b>` : ""}${own ? `<u>Edit</u>` : ""}</small>`; return `<li>${own ? `<button type="button" data-line="${esc(n.id)}">${words}</button>` : `<div>${words}</div>`}</li>`; };
+function linesHTML(e){
+  const own = canEdit(), id = e["Entry ID"], all = linesOf(e), few = allLines === id ? all : all.slice(0, LINES_SHOWN), at = atPlace(e);
+  const box = `<input class="typ" id="lineNew" maxlength="${LINE_MOST}" autocomplete="off" enterkeyhint="done" aria-label="Add a line${esc(at)}" placeholder="Add a line${at ? " at " + esc(placeOf(e)) : ""}" value="${esc(typed.get(id) || "")}">`;
+  return `<section class="notes" id="lines"><h2>Margin notes</h2>
+   ${own ? `<form class="addline" data-addline="${esc(id)}">${box}<button class="btn act">Add</button>${notesShared() ? spoilTick("lineNew") : ""}</form>` : ""}
+   ${all.length ? `<ul class="mlines">${few.map(n => lineHTML(n, own)).join("")}</ul>${few.length < all.length ? `<button class="lnk" id="allLines">Show all ${all.length} lines</button>` : ""}` : own ? "" : `<p class="muted" style="margin:6px 0 0">No notes yet.</p>`}
+   ${own ? `<p class="empty-note">${all.length ? "" : "Each line is kept with the date and where you were. "}${notesShared() ? "Anyone who opens your log can read these." : "Only you can see these."}</p>` : ""}</section>`;
+}
+const spoilTick = id => `<label class="chk sptick"><input type="checkbox" id="${id}-sp">This line has spoilers</label>`;
+/* Saves what's in a line box on its own. place: the entry as it is or will be, for the margin. */
+async function saveLine(e, row, said = "Written in the margin."){
+  typed.set(e["Entry ID"], row.line);   // still there if it doesn't save
+  try { await keepLine(row); if (typed.get(e["Entry ID"]) === row.line) typed.delete(e["Entry ID"]); await saved(); render(); if (said) toast(said); return true; }
+  catch (err) { toast("Your line didn’t save: " + errText(err)); return false; }
+}
+async function addLine(form){
+  const e = byId(form.dataset.addline), box = $("lineNew"), row = lineRow(e, box), b = form.querySelector("button"); if (!row) return box.focus();
+  b.disabled = true; b.textContent = "Adding…";
+  if (await saveLine(e, row)) { if ($("lineNew")) $("lineNew").focus({preventScroll: true}); }
+  else { b.disabled = false; b.textContent = "Add"; }
+}
+/* "Add a line", next to Undo after a step on Home. Its box stays at the bottom of the page until the line is saved, also if the person steps again. */
+let jotFor = "";
+const lineButton = id => jotFor === id ? null : ["Add a line", () => openJot(id)];
+function openJot(id){
+  const box = S.cur === id && $("lineNew"); if (box) { box.scrollIntoView({block: "center"}); return box.focus({preventScroll: true}); }
+  const e = byId(id); if (!e) return;
+  jotFor = id;
+  $("jot").innerHTML = `<form aria-label="A margin note about ${esc(titleOf(e)["Title"])}"><label for="jotIn" id="jotSay"></label><input class="typ" id="jotIn" maxlength="${LINE_MOST}" autocomplete="off" enterkeyhint="done" value="${esc(typed.get(id) || "")}">${notesShared() ? spoilTick("jotIn") : ""}<div><button type="button" id="jotNo">Cancel</button><button class="keep">Save line</button></div></form>`;
+  $("jot").hidden = false; paintJot(); $("jotIn").focus({preventScroll: true});
+}
+function closeJot(){ jotFor = ""; $("jot").hidden = true; $("jot").innerHTML = ""; }
+/* On the title's own page there's a box already, and what was typed is in it. */
+function paintJot(){
+  const e = jotFor && byId(jotFor); if (jotFor && (!e || S.cur === jotFor)) return closeJot();
+  if (e) $("jotSay").textContent = `How’s it going${atPlace(e)}?`;
+}
+async function saveJot(){
+  const e = byId(jotFor), row = lineRow(e, $("jotIn")), b = $("jot").querySelector(".keep"); if (!row) return $("jotIn").focus();
+  b.disabled = true; b.textContent = "Saving…";
+  if (await saveLine(e, row)) return closeJot();
+  if (jotFor) { b.disabled = false; b.textContent = "Save line"; }
+}
+$("jot").addEventListener("submit", ev => { ev.preventDefault(); saveJot(); });
+$("jot").addEventListener("input", ev => { if (ev.target.id === "jotIn") typed.set(jotFor, ev.target.value); });
+$("jot").addEventListener("click", ev => { if (ev.target.id === "jotNo") { typed.delete(jotFor); closeJot(); } });
+$("jot").addEventListener("keydown", ev => { if (ev.key === "Escape") { ev.stopPropagation(); typed.delete(jotFor); closeJot(); } });
+$("detail").addEventListener("submit", ev => { ev.preventDefault(); if (ev.target.dataset.addline) addLine(ev.target); });
+$("detail").addEventListener("input", ev => { if (ev.target.id === "lineNew") typed.set(S.cur, ev.target.value); });
+/* Changing a line: its words, where they were, and the spoiler mark. The date stays. */
+const lineById = id => DB.lin.find(n => n.id === id);
+function lineDialog(n){
+  const e = byId(n.entry_id); if (!e) return;
+  openDlg(`<form method="dialog" data-keep="line:${esc(n.id)}">${dlgHead("Edit your line", `${esc(titleOf(e)["Title"])}. ${n.written_at ? "Written " + esc(fmtDate(dayOf(new Date(n.written_at)))) : "Earlier note"}`)}
+  <div class="db">${lineSpoil(`<label class="f">Your line<textarea class="typ" id="m-text" rows="3" placeholder=" ">${esc(n.line)}</textarea></label>`, "m-text", n.spoilers)}
+   <label class="f">Where you were<input id="m-place" maxlength="20" autocomplete="off" value="${esc(n.place || "")}"></label></div>
+  <div class="df"><button type="button" class="lnk del first" data-delline="${esc(n.id)}">${TRASH}Remove line</button><button class="btn ghost" value="cancel">Cancel</button><button type="button" class="btn" id="saveLine" data-id="${esc(n.id)}">Save line</button></div></form>`);
+}
+const lineSpoil = (field, id, on) => notesShared() ? withSpoil(field, id + "-sp", on, "This line has spoilers", true) : field;
+async function saveLineEdit(btn){
+  const n = lineById(btn.dataset.id), text = v("m-text"), sp = $("m-text-sp"); if (!n) return closeDlg();
+  if (!text) { toast("Write something, or remove the line."); return $("m-text").focus(); }
+  btn.disabled = true; btn.textContent = "Saving…";
+  try {
+    const {data, error} = await SB.from("margin_notes").update({line: text, place: v("m-place") || null, ...(sp ? {spoilers: sp.checked} : {})}).eq("id", n.id).select("id");
+    if (error) throw error;
+    if (!data.length) throw {code:"tool_error", message:"That line isn’t there anymore. Try reloading the page."};
+    LNDraft.forget("line:" + n.id); await saved(); render(); closeDlg(); toast("Saved.");
+  } catch (err) { toast(errText(err)); btn.disabled = false; btn.textContent = "Save"; }
+}
+/* One line goes without a question, because Undo brings it back the same. */
+async function removeLine(btn){
+  const n = lineById(btn.dataset.delline); if (!n) return closeDlg();
+  btn.disabled = true;
+  try {
+    const {error} = await SB.from("margin_notes").delete().eq("id", n.id); if (error) throw error;
+    LNDraft.forget("line:" + n.id); await saved(); render(); closeDlg();
+    const {entries: _, ...row} = n;
+    toast("Line removed.", async () => { try { await keepLine(row); await saved(); render(); toast("Your line is back."); } catch (err) { toast(errText(err)); } }, 20000);
+  } catch (err) { toast(errText(err)); btn.disabled = false; }
+}
 const runtime = m => m >= 60 ? `${Math.floor(m / 60)} h${m % 60 ? " " + (m % 60) + " min" : ""}` : `${m} min`;
 function lengthText(t){
   if (t["Media Type"] === "Movie") return t["Total"] ? `${t["Length"] ? t["Length"] + ", " : ""}${runtime(t["Total"])}` : (t["Length"] || "—");
@@ -497,7 +624,7 @@ const daysAgo = s => s ? Math.floor((Date.now() - new Date(/^\d{4}-\d\d-\d\d$/.t
 const deskDays = e => daysAgo(dateOnly(e["Started"]) || e["Added"]);
 const quietFor = k => (NUDGE.later[k] || 0) > Date.now();
 function pickNudge(desk){
-  const due = canEdit() && !quietFor("any") ? desk.filter(e => e["Status"] === "In Progress" && deskDays(e) >= 30 && daysAgo(e["Updated"]) >= 7 && !quietFor(e["Entry ID"])) : [];
+  const due = canEdit() && !quietFor("any") ? desk.filter(e => e["Status"] === "In Progress" && deskDays(e) >= 30 && daysAgo(e["Updated"]) >= 7 && !linesOf(e).some(n => n.written_at && daysAgo(n.written_at) < 7) && !quietFor(e["Entry ID"])) : [];
   NUDGE.id = due.length ? due.reduce((a, e) => deskDays(e) > deskDays(a) ? e : a)["Entry ID"] : "";
 }
 const ONE_MORE = {"%": "One more session?", minutes: "Finish it tonight?", chapters: "One more chapter?", episodes: "One more episode?", pages: "A few more pages?"};
@@ -550,6 +677,7 @@ function paintDesk(e){
   const at = ribbonAt(e, titleOf(e)), of = k => document.querySelectorAll(`#v-home [data-${k}="${CSS.escape(e["Entry ID"])}"]`);
   if (at != null) of("rib").forEach(x => x.style.setProperty("--p", at));
   of("said").forEach(x => { x.textContent = x.dataset.kind === "line" ? deskLine(e) : deskSaid(e); });
+  paintJot();
   if (NUDGE.thanks === e["Entry ID"]) { of("nudge").forEach(x => { x.outerHTML = nudgeHTML(e); }); of("later").forEach(x => x.remove()); }
 }
 /* With the Cloth look on, a cover on the desk turns toward the mouse or finger, and lies flat again after. looks.css does the drawing. */
@@ -601,25 +729,26 @@ function stepProgress(e){
   if (outNow(t) && to >= outNow(t)) return catchUp(e, to);
   if (NUDGE.id === id) { NUDGE.thanks = id; quietNudges({any: 7}); }
   setProgress(id, to);
-  toast(`${t["Title"]}: ${deskSaid(byId(id))}`, () => { if (NUDGE.thanks === id) { NUDGE.thanks = ""; quietNudges({any: 0}); } setProgress(id, was); });
+  toast(`${t["Title"]}: ${deskSaid(byId(id))}`, () => { if (NUDGE.thanks === id) { NUDGE.thanks = ""; quietNudges({any: 0}); } setProgress(id, was); }, 8000, lineButton(id));
 }
-/* A show's episode, picked in its own window. It saves at once, and "Undo" puts the last one back. */
-function setEpisode(e, to){
+/* A show's episode, picked in its own window. It saves at once, and "Undo" puts the last one back. line: what was written in the same window. */
+function setEpisode(e, to, line){
   const t = titleOf(e), id = e["Entry ID"], was = e["Progress"], st = e["Status"], end = num(endOf(e, t));
+  if (line) { LNDraft.forget("where:" + id); typed.delete(id); saveLine(e, line, to === was && st === "In Progress" ? undefined : ""); }
   if (end && to >= end) return editDialog(e, true);
   closeDlg();
   if (to === was && st === "In Progress") return;
-  if (outNow(t) && to >= outNow(t)) return catchUp(e, to);
+  if (outNow(t) && to >= outNow(t)) return catchUp(e, to, line);
   const cheer = NUDGE.id === id && to > (was || 0), put = (p, status) => { setProgress(id, p, status); if (S.cur) render(); };
   if (cheer) { NUDGE.thanks = id; quietNudges({any: 7}); }
   put(to, st === "In Progress" ? "" : "In Progress");
-  toast(`${t["Title"]}: ${deskSaid(byId(id))}`, () => { if (cheer) { NUDGE.thanks = ""; quietNudges({any: 0}); } put(was, st === "In Progress" ? "" : st); });
+  toast(`${t["Title"]}: ${deskSaid(byId(id))}`, () => { if (cheer) { NUDGE.thanks = ""; quietNudges({any: 0}); } put(was, st === "In Progress" ? "" : st); }, 8000, line ? null : lineButton(id));
 }
 /* The newest episode of a show that's still running: it leaves the desk until more come out. */
-function catchUp(e, to){
+function catchUp(e, to, line){
   const t = titleOf(e), id = e["Entry ID"], was = e["Progress"], st = e["Status"];
   setProgress(id, to || Math.max(outNow(t), was || 0), "Caught Up");
-  toast(`You’re caught up on ${t["Title"]}. It’s under On Hold & Caught Up in your library.`, () => setProgress(id, was, st));
+  toast(`You’re caught up on ${t["Title"]}. It’s under On Hold & Caught Up in your library.`, () => setProgress(id, was, st), 8000, line ? null : lineButton(id));
 }
 /* Nothing in progress. Up next is only suggested when there's something in it. */
 function emptyDesk(queued){
@@ -749,7 +878,7 @@ const fold = s => { const x = String(s || ""); return /^[\x00-\x7f]*$/.test(x) ?
 /* What each title can be found by. Every save makes new entries, so these never go out of date. */
 const FOLDED = new WeakMap();
 function wordsOf(e){
-  if (!FOLDED.has(e)) { const t = titleOf(e); FOLDED.set(e, {name: fold(t["Title"]), all: fold([t["Title"], t["Creator"], t["Genres"], t["Series"], e["Format"], e["Tags"]].join(" ")), said: [e["Review"], e["Notes"]].filter(Boolean).map(x => [x, fold(x)])}); }
+  if (!FOLDED.has(e)) { const t = titleOf(e); FOLDED.set(e, {name: fold(t["Title"]), all: fold([t["Title"], t["Creator"], t["Genres"], t["Series"], e["Format"], e["Tags"]].join(" ")), said: [e["Review"], ...linesOf(e).map(n => n.line)].filter(Boolean).map(x => [x, fold(x)])}); }
   return FOLDED.get(e);
 }
 /* A title fits when every word is somewhere in its name, creator, genres, series, format or tags. */
@@ -1312,11 +1441,11 @@ function renderStats(){
     ${bars.length ? `<section><h2>Finished by ${inYear ? "month" : "year"}</h2><p>${[busy, rest].filter(Boolean).join(" ")}</p>
      <ol class="sbars">${bars.map(b => { const n = b.all.length, say = `${b.name}: ${n ? spellOut(b.all) : "nothing finished"}`; return `<li aria-label="${esc(say)}" title="${esc(say)}"><b>${n || ""}</b>${n ? `<span style="height:${Math.round(n / most * 82)}%">${segments(b.all)}</span>` : ""}</li>`; }).join("")}</ol>
      <ol class="sxs" aria-hidden="true">${bars.map(b => `<li>${b.x}</li>`).join("")}</ol></section>` : ""}
-    ${topG.length ? `<section><h2>Genres you finish most</h2><p>With the average score you gave</p>
+    ${topG.length ? `<section><h2>Genres you finish most</h2><p>How many, and the average score you gave</p>
      <ul class="sgen">${topG.map(([g, l]) => { const a = avgScore(l); return `<li><span>${esc(g)}</span><span class="tr" title="${esc(`${g}: ${spellOut(l)}`)}"><span style="width:${Math.round(l.length / gmax * 100)}%">${segments(l)}</span></span><small><b>${l.length}</b>${a ? `, ${a}/10` : ""}</small></li>`; }).join("")}</ul></section>` : ""}
     <section><h2>By medium</h2><table class="stbl"><thead><tr><th scope="col">Medium</th><th scope="col">Finished</th><th scope="col">Average</th><th scope="col">Time</th></tr></thead>
      <tbody>${table.map(([m, l]) => `<tr><th scope="row"><i style="background:${mcol(m)}" aria-hidden="true"></i>${esc(mediaName(m))}</th><td>${l.length}</td><td>${avgScore(l) || "–"}</td><td>${timeSpent(m, l) || "–"}</td></tr>`).join("")}</tbody></table>${foot ? `<p class="sfoot">${foot}</p>` : ""}</section>
-    ${who.length ? `<section><h2>Who you come back to</h2><ul class="swho">${who.map(x => { const a = avgScore(x.all), n = byMedium(x.all).length > 2 ? plural(x.all.length, "title", "titles") : spellOut(x.all); return `<li><b>${esc(x.name)}</b><span>${n}${a ? `, ${a}/10` : ""}</span></li>`; }).join("")}</ul></section>` : ""}
+    ${who.length ? `<section><h2>Creators you come back to most</h2><ul class="swho">${who.map(x => { const a = avgScore(x.all), n = byMedium(x.all).length > 2 ? plural(x.all.length, "title", "titles") : spellOut(x.all); return `<li><b>${esc(x.name)}</b><span>${n}${a ? `, ${a}/10` : ""}</span></li>`; }).join("")}</ul></section>` : ""}
    </div>`}</div>`;
   if (["st-y", "st-m"].includes(used)) $(used).focus({preventScroll: true});
 }
@@ -1347,7 +1476,7 @@ function aboutHTML(t){
 /* The main cast of a movie or show, or what a game can be played on. */
 function whoHTML(t){
   const x = ABOUT.get(t["Title ID"]), game = t["Media Type"] === "Video Game", all = x && (game ? x.plays_on : x.people) || [];
-  return `<div class="wide" id="whoBox"${all.length ? "" : " hidden"}><dt>${game ? "Plays on" : "With"}</dt><dd>${esc(all.join(", "))}</dd></div>`;
+  return `<div class="wide" id="whoBox"${all.length ? "" : " hidden"}><dt>${game ? "Plays on" : "Starring"}</dt><dd>${esc(all.join(", "))}</dd></div>`;
 }
 /* Where a movie or show can be watched in this person's country. TMDB has it from JustWatch, which has to be named with it.
    Services someone has come first, with a check mark. Until they pick a country, it's the one the browser is set to. */
@@ -1375,7 +1504,7 @@ function watchHTML(t){
   const row = (name, all) => all.length ? `<div class="wrow"><h3>${name}</h3><ul>${all.map(n => name === "Stream" && mine(n) ? `<li class="mine">${TICK}<span class="sr">You have </span>${esc(n)}</li>` : `<li>${esc(n)}</li>`).join("")}</ul></div>` : "";
   const said = !stream.length ? (x.rent.length ? `Not streaming ${when}.` : `Not on any service ${when}.`) : have.length && !stream.some(mine) ? "Not on the services you have." : "";
   return `<section class="watch" id="watchBox"><h2>Where to watch</h2>${row("Stream", stream.slice(0, Math.max(STREAM_ROW, stream.filter(mine).length)))}${said ? `<p>${said}</p>` : ""}${row("Rent or buy", x.rent.slice(0, RENT_ROW))}
-   <div class="wfoot"><button type="button" class="lnk" id="openServices">${have.length ? "Change your services" : "Pick your services"}</button><span>${esc(countryName(myCountry()))}. From JustWatch${x.link ? `, <a href="${esc(x.link)}" target="_blank" rel="noopener">links and prices on TMDB</a>` : ""}.</span></div></section>`;
+   <div class="wfoot"><button type="button" class="lnk" id="openServices">${have.length ? "Change your services" : "Pick your services"}</button><span>Country: ${esc(countryName(myCountry()))}. Data from JustWatch${x.link ? `, <a href="${esc(x.link)}" target="_blank" rel="noopener">links and prices on TMDB</a>` : ""}.</span></div></section>`;
 }
 /* The window where someone picks their country and services. d.all: what the country has, once it's known. */
 let SVC = null;
@@ -1497,9 +1626,9 @@ function detailHTML(e){
     ${aboutHTML(t)}
     <p class="deck">${["Planned","Wishlist"].includes(e["Status"]) ? esc(label(e["Status"], media)) + ". " : ""}${esc(deckFor(e, t))}</p>
     ${pct != null && e["Status"] !== "Finished" ? `<div class="ruler"><div class="top"><span>Progress</span><span>${esc(progressText(e, t))}</span></div><div class="track" aria-hidden="true"><span class="bg"></span><span class="fill" style="width:${pct}%;background:${mcol(media)}"></span><span class="marks"></span></div></div>` : ""}
+    ${linesHTML(e)}
     ${factsHTML(t, facts, on.length ? `<div class="wide"><dt>On your lists</dt><dd>${on.map(l => `<button class="lnk" data-list="${esc(l.id)}">${esc(l.name)}</button>`).join(", ")}</dd></div>` : "")}
     ${watchHTML(t)}
-    <div class="notes"><h2>${own ? "Your notes" : "Notes"}${spoilTag(e["Notes"] && e["Notes Spoilers"] && notesShared())}</h2>${e["Notes"] ? `<div class="ruled">${esc(e["Notes"])}</div>` : `<p class="muted" style="margin:6px 0 0">No notes yet.</p>`}</div>
     ${e["DLC & Expansions"] ? `<div class="notes"><h2>DLC and expansions</h2><div class="ruled">${esc(e["DLC & Expansions"])}</div></div>` : ""}
     ${e["Review"] ? `<div class="notes"><h2>Review${spoilTag(e["Review Spoilers"])}</h2><div class="ruled">${esc(e["Review"])}</div></div>` : ""}
     ${timesHTML(e)}
@@ -1663,7 +1792,7 @@ function showEntry(id, dir = 0){
   const d = $("detail");
   if (d.hidden) lastFocus = document.activeElement;
   S.cur = id; S.dir = dir; namePage(); paintTint(titleOf(e));
-  d.innerHTML = detailHTML(e); d.hidden = false; d.scrollTop = 0; loadAbout(titleOf(e)); loadWatch(titleOf(e));
+  d.innerHTML = detailHTML(e); d.hidden = false; d.scrollTop = 0; loadAbout(titleOf(e)); loadWatch(titleOf(e)); paintJot();
   document.body.style.overflow = "hidden";
   $("dClose").focus({preventScroll:true});
 }
@@ -1760,7 +1889,7 @@ function renderProfile(){
   const counts = MEDIA.filter(([k]) => k !== "All").map(([k, l]) => [k, l, all.filter(e => titleOf(e)["Media Type"] === k).length]);
   const favs = favEntries(DB.prof && DB.prof.favorites), tops = favs.length ? [] : topRated();   // one or the other, so no cover shows twice
   const reviews = all.filter(e => e["Review"] || e["Rating"] != null);
-  const notes = all.filter(e => e["Notes"]).sort((a, b) => String(b["Updated"] || "").localeCompare(String(a["Updated"] || ""))), few = S.allNotes ? notes : notes.slice(0, NOTES_SHOWN);
+  const notes = all.filter(e => linesOf(e).length).sort((a, b) => String(linesOf(b)[0].written_at || "").localeCompare(String(linesOf(a)[0].written_at || ""))), few = S.allNotes ? notes : notes.slice(0, NOTES_SHOWN);
   const others = (S.set ? S.set.members : []).filter(m => m !== who);
   setCtx(favs.length ? favs : tops.filter(x => x.best).map(x => x.best));
   $("v-profile").innerHTML = `<div class="prof">
@@ -1776,8 +1905,8 @@ function renderProfile(){
   <div class="pcols">
    <div class="pmain">
     ${favs.length ? "" : topsHTML(tops, who, me, st)}
-    <h2>${me ? "Your notes" : "Notes"}</h2>
-    ${notes.length ? `<ul class="pnotes">${few.map(e => { const t = titleOf(e); return `<li><button class="pc" data-open="${esc(e["Entry ID"])}" aria-label="Open ${esc(t["Title"])}">${coverBox(t)}</button><div><h3><button data-open="${esc(e["Entry ID"])}">${esc(t["Title"])}</button></h3><p>${esc(e["Notes"])}</p></div></li>`; }).join("")}</ul>${few.length < notes.length ? `<button class="lnk" id="allNotes">Show all ${notes.length} notes</button>` : ""}` : `<p class="empty">No notes yet.${me ? " To add one, open a title and choose Update progress or Edit details." : ""}</p>`}
+    <h2>${me ? "Your margin notes" : "Margin notes"}</h2>
+    ${notes.length ? `<ul class="pnotes">${few.map(e => { const t = titleOf(e), [n] = linesOf(e), more = linesOf(e).length - 1; return `<li><button class="pc" data-open="${esc(e["Entry ID"])}" aria-label="Open ${esc(t["Title"])}">${coverBox(t)}</button><div><h3><button data-open="${esc(e["Entry ID"])}">${esc(t["Title"])}</button></h3><p>${esc(n.line)}</p><small>${esc([n.place, lineDay(n)].filter(Boolean).join(", "))}${more ? `, and ${plural(more, "more line", "more lines")}` : ""}</small></div></li>`; }).join("")}</ul>${few.length < notes.length ? `<button class="lnk" id="allNotes">Show all ${notes.length} titles</button>` : ""}` : `<p class="empty">No margin notes yet.${me ? " To add one, open a title and write a line." : ""}</p>`}
    </div>
    <aside class="pside">
     <section class="nums"><h2>By the numbers</h2><dl>
@@ -1828,23 +1957,25 @@ function render(){
   if (S.cur) { const e = pageOf(S.cur); if (e) {
     const d = $("detail"), y = d.scrollTop, id = e["Entry ID"];
     if (id !== S.cur) { S.ctx = S.ctx.map(x => x === S.cur ? id : x); S.cur = id; route(true); }   // it's in the log now
+    const box = document.activeElement.id === "lineNew" && document.activeElement, at = box && [box.selectionStart, box.selectionEnd], sp = $("lineNew-sp") && $("lineNew-sp").checked;
     paintTint(titleOf(e)); d.innerHTML = detailHTML(e); d.querySelector(".dsheet").classList.remove("dstep"); d.scrollTop = y;
+    if (at) { $("lineNew").focus({preventScroll: true}); $("lineNew").setSelectionRange(...at); }   // someone is writing
+    if (sp && typed.get(id)) $("lineNew-sp").checked = true;
   } }
+  paintJot();
 }
 /* ---------- forms ---------- */
 const dlg = $("dlg");
 /* A window someone writes in names itself with data-keep on its form, so draft.js asks before it closes with something unsaved in it. */
 const openDlg = h => { LNDraft.leave(); ["role", "aria-labelledby", "aria-describedby"].forEach(a => dlg.removeAttribute(a)); dlg.classList.remove("tall"); dlg.innerHTML = h; if (!dlg.open) { dlg.classList.remove("pulled"); dlg.showModal(); routeDlg(); } LNDraft.watch(dlg.querySelector("form[data-keep]")); };
-/* Notes sit right below the status in both forms, never folded away, so a note is quick to add. */
-/* "This has spoilers", under a review and under notes other people can read. The public page covers the words until a visitor asks for them.
+/* "This has spoilers", under a review and under margin notes other people can read. The public page covers the words until a visitor asks for them.
    quiet: the box only shows once something is written. */
 const notesShared = () => !!DB.prof && DB.prof.is_public && DB.prof.notes_public;
 const withSpoil = (field, id, on, label, quiet) => `<div class="spoils${quiet ? " quiet" : ""}">${field}<label class="spoil"><input type="checkbox" id="${id}"${on ? " checked" : ""}><span><b>${label}</b><span>${DB.prof && DB.prof.is_public ? "On your public log" : "If you make your log public"}, the words stay covered until someone chooses to read them.</span></span></label></div>`;
 const reviewField = (id, e, attrs) => withSpoil(`<label class="f">Your review<textarea id="${id}" ${attrs}>${esc(e ? e["Review"] : "")}</textarea></label>`, id + "-sp", e && e["Review Spoilers"], "This has spoilers", id !== "r-text");
-const notesField = (id, e) => {
-  const field = `<label class="f">Your notes<textarea class="grow" id="${id}" rows="2" placeholder=" ">${esc(e ? e["Notes"] : "")}</textarea></label>`;
-  return notesShared() ? withSpoil(field, id + "-sp", e && e["Notes Spoilers"], "These notes have spoilers", true) : field;
-};
+/* One optional line in a window that's about something else. It's never folded away, so it's quick to add. */
+const lineField = (id, label, said, text = "") => lineSpoil(`<label class="f">${label}<input class="typ" id="${id}" maxlength="${LINE_MOST}" autocomplete="off" enterkeyhint="done" placeholder="One line, if you like" value="${esc(text)}"></label>`, id) + `<p class="empty-note" id="${id}-at" style="margin:-6px 0 0">${said}</p>`;
+const savedAt = e => `It’s saved as a margin note${atPlace(e) || `, marked “${placeOf(e)}”`}.`;
 /* The mark for what was written in this field, or nothing if the window doesn't ask, so an old mark stays. */
 const spoilVal = (key, id) => { const box = dlg.querySelector(`#${id}-sp`); return box ? {[key]: box.checked && !!v(id)} : {}; };
 const spoilTag = on => on ? `<span class="spoil-tag">Has spoilers</span>` : "";
@@ -1859,11 +1990,12 @@ function openKept(key, fin){
   if (kind === "note") return noteDialog();
   if (kind === "profile") return profileDialog();
   if (kind === "wrong") return S.titles.has(id) && wrongDialog(S.titles.get(id));
+  if (kind === "line") return lineById(id) && lineDialog(lineById(id));
   if (kind === "goal") { const g = (S.goals || []).find(x => x["Goal ID"] === id); return id === "new" ? goalDialog() : g && goalDialog(g); }
   if (kind === "list") return id.startsWith("new") ? listDialog(null, id.slice(4)) : listById(id) && listDialog(listById(id));
   if (key === "review:any") return reviewDialog(null);
   if (kind === "replay") { const [en, run] = id.split(":"), x = byId(en), r = S.replays.find(r => r["Replay ID"] === run); return x && (r || !run) && againDialog(x, r); }
-  if (e) return {edit: () => editDialog(e, fin), review: () => reviewDialog(e), pic: () => picDialog(e)}[kind]();
+  if (e) return {edit: () => editDialog(e, fin), review: () => reviewDialog(e), pic: () => picDialog(e), where: () => seasonsOf(titleOf(e)).length && whereDialog(e)}[kind]();
 }
 LNDraft.start({dlg, who: () => S.uid, open: openKept, place: () => place ? place.p : 0,
   movePlace: p => { place.season = showAt(place.t, p).season; place.p = p; drawPlace(".none"); place.picked(p, true); },
@@ -2170,7 +2302,7 @@ function addDialog(prefill){
     </div>
    </div>
    <div><p class="lab">Status</p><div id="stWrap">${statusSeg(media, "Planned")}</div></div>
-   ${notesField("a-notes")}
+   ${lineField("a-line", "Margin note", "It’s kept with the date and where you are.")}
    <div id="placeWrap"></div>
    <div id="doneExtra" hidden>
     <p class="empty-note" style="margin:0 0 8px">Already done? Add what you remember. Every field here is optional.</p>
@@ -2278,7 +2410,7 @@ async function saveAdd(){
   if (ex && S.entries.some(e => e["Member"] === S.me && e["Title ID"] === ex["Title ID"])) return toast(`“${ex["Title"]}” is already in your library.`);
   const titleId = ex ? ex["Title ID"] : rid("", 16);
   const entry = {"Entry ID": rid("e-", 6), "Member": S.me, "Title ID": titleId, "Format": v("f-format"), "Access": v("f-access"), "Copy": v("f-copy"),
-    "Store": v("f-store"), "Target Price": num(v("f-target")), "Status": status, "Tags": tagsVal(), "Notes": v("a-notes"), ...spoilVal("Notes Spoilers", "a-notes"),
+    "Store": v("f-store"), "Target Price": num(v("f-target")), "Status": status, "Tags": tagsVal(),
     "Added": new Date().toISOString(), "Started": status === "In Progress" ? today() : ""};
   const show = {"Media Type": media, ...(ex || S.lk)};
   if (status === "Caught Up" && outNow(show)) entry["Progress"] = outNow(show);
@@ -2291,7 +2423,7 @@ async function saveAdd(){
       "Review Date": rating != null || rec || review ? (fin || today()) : "", ...(status === "Finished" && total ? {"Progress": total} : {})});
   }
   if (!ex && S.guest) return toast("Guests can log titles already in the catalog. Pick one from the list, or sign up to add new titles.");
-  const kept = LNDraft.hold(); closeDlg();
+  const line = lineRow(entry, dlg.querySelector("#a-line"), show), kept = LNDraft.hold(); closeDlg();
   const save = (async () => {
     if (!ex) {
       const unit = S.set.units[media] || "", src = v("a-source"), sid = v("a-sid");
@@ -2300,13 +2432,13 @@ async function saveAdd(){
         "Total": media === "Video Game" ? (S.set.defTotal[media] || 100) : num(v("a-total")), "Unit": unit, "Source": sid ? src : "", "Source ID": sid,
         "Cover URL": /^https:\/\//.test(v("a-img")) ? v("a-img") : "", "Added": new Date().toISOString(), ...(S.lk || {})});
     }
-    await appendRow("Library", entry);
+    await appendRow("Library", entry, line);
   })();
   const kind = status === "Finished" ? "finished" : "logged";
   const [res] = await Promise.allSettled([save, postAnimation({t: ex, title, media, kind, status, score: entry["Rating"] ?? null})]);
   if (res.status === "rejected") return toast(`“${title}” wasn’t saved. We kept what you entered, so open Log It to try again. ${errText(res.reason)}`);
   LNDraft.forget(kept);
-  toast(`“${title}” is in your library.`);
+  toast(`“${title}” is in your library.${line && typed.has(line.entry_id) ? " Your line didn’t save, so it’s waiting on the title’s page." : ""}`);
   if (S.cur && pageOf(S.cur)["Title ID"] === titleId) return load();   // it was logged from its own page, which stays open
   S.filter = (GROUPS.find(g => g[1].includes(status)) || GROUPS[0])[0]; S.narrow = {}; S.q = ""; S.view = "library"; route(); S.userFilter = true;
   await load();
@@ -2396,12 +2528,17 @@ function typeEpisode(box){
 }
 /* The window behind "Set episode". Picking an episode saves it, so there's no Save button, except where the number is typed. */
 function whereDialog(e){
-  const t = titleOf(e), long = () => dlg.querySelector("#d-ep");
-  openDlg(`<form method="dialog" class="wherewin">${dlgHead("Where are you in " + esc(t["Title"]) + "?", "Your pick saves right away.")}
-  <div class="db">${placeField(t, e["Progress"], (p, wait) => { if (!wait) return setEpisode(e, p); dlg.querySelector("#saveWhere").hidden = !long(); })}</div>
-  <div class="df"><button type="button" class="lnk first" data-edit="${esc(e["Entry ID"])}">Add a note or change the status</button><button type="button" class="btn" id="saveWhere" hidden>Save</button></div></form>`);
-  dlg.querySelector("#saveWhere").onclick = () => setEpisode(e, place.p);
-  dlg.querySelector("#saveWhere").hidden = !long();
+  const t = titleOf(e), id = e["Entry ID"], box = () => dlg.querySelector("#w-line"), long = () => dlg.querySelector("#d-ep") || v("w-line"), now = () => ({...e, "Progress": place.p, "Status": "In Progress"});
+  const paint = () => { dlg.querySelector("#saveWhere").hidden = !long(); dlg.querySelector("#w-line-at").textContent = v("w-line") ? savedAt(now()) : ""; };
+  const save = () => setEpisode(e, place.p, lineRow(now(), box()));
+  openDlg(`<form method="dialog" class="wherewin" data-keep="where:${esc(id)}">${dlgHead("Where are you in " + esc(t["Title"]) + "?", "Your pick saves right away, unless you write a line.")}
+  <div class="db">${placeField(t, e["Progress"], (p, wait) => { if (wait || v("w-line")) paint(); else setEpisode(e, p); })}
+   ${lineField("w-line", "How’s it going?", "", typed.get(id))}</div>
+  <div class="df"><button type="button" class="lnk first" data-edit="${esc(id)}">Change the status or details</button><button type="button" class="btn" id="saveWhere" hidden>Save</button></div></form>`);
+  box().addEventListener("input", paint);
+  dlg.querySelector("#saveWhere").onclick = save;
+  dlg.querySelector(".first").addEventListener("click", () => { typed.set(id, v("w-line")); LNDraft.forget("where:" + id); });
+  paint();
 }
 /* The same field while a title is being logged, for a show that has been started. */
 const PLACED = ["In Progress", "On Hold", "Dropped"];
@@ -2412,7 +2549,7 @@ function addPlace(){
   if (same && (PLACED.includes(st) || atEnd(place) === st)) return;
   place = null; box.innerHTML = seasonsOf(t).length && PLACED.includes(st) ? placeField(t, 0, addPicked) : "";
 }
-/* The question sits below the notes, so on a small screen it scrolls into view when the status brings it up. */
+/* The question sits below the margin note, so on a small screen it scrolls into view when the status brings it up. */
 function showPlace(){ const box = dlg.querySelector("#placeWrap"); if (box && place && box.firstChild) box.scrollIntoView({block: "nearest", behavior: reduce ? "auto" : "smooth"}); }
 const atEnd = ({t, p}) => p && p >= (outNow(t) || t["Total"]) ? stillOn(t) ? "Caught Up" : "Finished" : "";
 /* The last episode finishes the show, as it does in Update. An earlier one takes that back. */
@@ -2439,7 +2576,6 @@ function editDialog(e, finishing){
   openDlg(`<form method="dialog" data-keep="edit:${esc(e["Entry ID"])}"${finishing ? ' class="justfin"' : ""}>${finishing ? dlgHead(esc(t["Title"])) : dlgHead("Update: " + esc(t["Title"]), "Progress, status and details")}
   <div class="db">
    <div><p class="lab">Status</p>${statusSeg(media, finishing ? "Finished" : e["Status"], t["Ended"])}</div>
-   ${notesField("d-notes", e)}
    ${was ? "" : `<section class="fin" id="dfWrap" aria-labelledby="finHead" hidden>
     <div><h4 id="finHead">Finished! How was it?</h4><p class="empty-note" style="margin:4px 0 0">All optional. Leave it blank to rate it later.</p></div>
     ${scoreField(e["Rating"])}
@@ -2455,15 +2591,20 @@ function editDialog(e, finishing){
    </div>
    ${game ? `<p class="empty-note" id="d-hours" style="margin:-6px 0 0" hidden>${t["Hours (Main)"] ? `The main story takes about ${esc(t["Hours (Main)"])} hours. ` : ""}Set the status to Finished when you’re done.</p>` : ""}
    ${was ? `<div id="dfWrap">${when}</div>` : ""}
+   ${lineField("d-line", was ? "Margin note" : "How’s it going?", "", finishing ? "" : typed.get(e["Entry ID"]))}
    ${more("Start date, format, store and tags", `${ownershipFields(e, media, e["Status"])}
    ${tagsField(list(e["Tags"]), media)}
    ${media === "Video Game" ? `<label class="f">DLC &amp; expansions<input id="d-dlc" value="${esc(e["DLC & Expansions"])}" placeholder="e.g. Shadow of the Erdtree: finished"></label>` : ""}`)}
   </div>
   <div class="df"><button class="btn ghost" value="cancel">Cancel</button><button type="button" class="btn" id="saveEdit" data-id="${esc(e["Entry ID"])}" data-end="${esc(end ?? "")}" data-out="${esc(outNow(t) ?? "")}">Save</button></div></form>`);
   if (hrs) paintUnit("hours");
-  paintSeen();
+  paintSeen(); paintLineAt(e);
+  ["input", "click"].forEach(k => dlg.querySelector("form").addEventListener(k, () => setTimeout(paintLineAt, 0, e)));
   if (finishing) paintFinish();
 }
+/* What the window says right now about where someone is, as it would be saved. */
+const editNow = (e, t = titleOf(e)) => applyRules(e, {"Progress": num(v("d-prog")), "Status": segVal("status"), "Started": v("d-start"), ...(t["Media Type"] === "Video Game" ? {"Progress Unit": segVal("punit") === "hours" ? "hours" : ""} : {})}, t);
+function paintLineAt(e){ const p = dlg.querySelector("#d-line-at"); if (p) p.textContent = savedAt({...e, ...editNow(e)}); }
 /* Percentage or hours. A percentage can't be turned into hours, so each keeps its own number until the window closes. */
 function paintUnit(unit){
   const box = dlg.querySelector("#d-prog"), sl = dlg.querySelector("#d-slide"), hrs = unit === "hours";
@@ -2503,7 +2644,7 @@ async function saveEdit(e){
   const t = titleOf(e), pu = t["Media Type"] === "Video Game" ? {"Progress Unit": segVal("punit") === "hours" ? "hours" : ""} : {}, total = endOf(pu, t);
   const after = applyRules(e, {...pu, "Status": segVal("status"), "Progress": num(v("d-prog")), "Started": v("d-start"), "Finished": segVal("status") === "Finished" || (num(v("d-prog")) != null && num(v("d-prog")) >= (total || Infinity)) ? whenVal("df") : e["Finished"],
     "Format": v("f-format"), "Access": v("f-access"), "Copy": v("f-copy"), "Store": v("f-store"), "Target Price": num(v("f-target")),
-    "Tags": tagsVal(), "Notes": v("d-notes"), ...spoilVal("Notes Spoilers", "d-notes"), ...(dlg.querySelector("#d-dlc") ? {"DLC & Expansions": v("d-dlc")} : {})}, t);
+    "Tags": tagsVal(), ...(dlg.querySelector("#d-dlc") ? {"DLC & Expansions": v("d-dlc")} : {})}, t);
   const done = after["Status"] === "Finished" && e["Status"] !== "Finished";
   if (done) {
     const rating = scoreVal(), rec = segVal("frec"), review = v("d-review");
@@ -2512,8 +2653,8 @@ async function saveEdit(e){
   const b = dlg.querySelector("#saveEdit"), waited = done && inBacklog(e), kept = LNDraft.key(); b.disabled = true; b.textContent = "Saving…";
   if (done && onDesk(e)) sendoff = {id: e["Entry ID"], before: backlogNow(mine()), landed: false, slam: true};
   try {
-    await updateRow("Library", e["Entry ID"], after);
-    Object.assign(e, after); LNDraft.forget(kept); render();
+    await updateRow("Library", e["Entry ID"], after, lineRow({...e, ...after}, dlg.querySelector("#d-line")));
+    Object.assign(e, after); LNDraft.forget(kept); typed.delete(e["Entry ID"]); render();
     if (done) { closeDlg(); await postAnimation({t, title: t["Title"], media: t["Media Type"], kind: "finished", score: after["Rating"], rated: !!after["Review Date"], waited: waited && !sendoff}); if (await landStamp(!!t["Series"])) nextPart(e); }
     else { toast("Saved."); closeDlg(); }
   } catch (err) { sendoff = null; toast(errText(err)); b.disabled = false; paintFinish(); }
@@ -2578,7 +2719,7 @@ function askDeleteEntry(e){
   const name = titleOf(e)["Title"], id = e["Entry ID"], runs = runsOf(e).map(r => r["Replay ID"]);
   askDelete({what: "title", id, name, title: `Remove ${name}?`, yes: "Remove it", done: `${name} removed.`,
     body: `Your score, review, notes${runsOf(e).length ? ", " + againWords(titleOf(e)["Media Type"])[3] : ""} and dates go with it. For 30 days, you can put it back from Settings.`,
-    after: () => { LNDraft.forget("edit:" + id, "review:" + id, ...["", ...runs].map(r => againKey(id, r)), "pic:" + id); S.ctx = S.ctx.filter(x => x !== id); if (S.cur === id) closeEntry(); }});
+    after: () => { LNDraft.forget("edit:" + id, "review:" + id, ...["", ...runs].map(r => againKey(id, r)), "pic:" + id, "where:" + id, ...linesOf(byId(id) || {}).map(n => "line:" + n.id)); typed.delete(id); S.ctx = S.ctx.filter(x => x !== id); if (S.cur === id) closeEntry(); }});
 }
 function askDeleteReview(e){
   const name = titleOf(e)["Title"], id = e["Entry ID"], scored = runsOf(e).filter(r => r["Updated Rating"] != null).length, word = againWords(titleOf(e)["Media Type"]);
@@ -2620,7 +2761,7 @@ function removedRow(r){
   if (r.kind === "review") return {id: r.id, what: "review", name, head: `Your review of ${name}`, sub: left};
   if (r.kind === "goal") { const goal = goalBrief(fromRow(G_MAP, d.goals[0])).title; return {id: r.id, what: "goal", name: goal, head: `Goal: ${goal}`, sub: left}; }
   if (r.kind === "list") return {id: r.id, what: "list", name, head: name, sub: "List. " + left};
-  const e = (d.entries || [{}])[0], had = [e.rating != null && "score", e.review && "review", e.notes && "notes"].filter(Boolean);
+  const e = (d.entries || [{}])[0], had = [e.rating != null && "score", e.review && "review", (e.notes || (d.margin_notes || []).length) && "notes"].filter(Boolean);
   return {id: r.id, what: r.kind, name, head: name, sub: (had.length ? `With your ${andList(had)}. ` : "") + left};
 }
 async function removedDialog(){
@@ -2797,9 +2938,9 @@ function visHTML(){
   return `<fieldset class="vis"><legend>Who can see your log?</legend><div class="vis-row stack">
      ${visRadio("p-vis", "public", pub, "Public", "Anyone can see your library, scores, reviews and any lists you share. Goals and target prices stay private.")}
      ${visRadio("p-vis", "private", !pub, "Private", "Only you can see it. Links you’ve already shared stop working.")}</div></fieldset>
-   <fieldset class="vis" id="visNotes"${pub ? "" : " hidden"}><legend>Who can see your notes?</legend><div class="vis-row">
+   <fieldset class="vis" id="visNotes"${pub ? "" : " hidden"}><legend>Who can see your margin notes?</legend><div class="vis-row">
      ${visRadio("p-notes", "me", !notes, "Only you")}
-     ${visRadio("p-notes", "anyone", notes, "Anyone")}</div><p class="empty-note" style="margin:10px 0 0">This covers the notes on all your titles.</p></fieldset>`;
+     ${visRadio("p-notes", "anyone", notes, "Anyone")}</div><p class="empty-note" style="margin:10px 0 0">This covers the margin notes on all your titles.</p></fieldset>`;
 }
 const visVals = () => { const on = n => (dlg.querySelector(`input[name=${n}]:checked`) || {}).value; return on("p-vis") ? {"Public": on("p-vis") === "public", "Notes Public": on("p-notes") === "anyone"} : {}; };
 /* What changed, in words, once it's saved. */
@@ -2940,6 +3081,10 @@ async function deleteAccount(btn){
   await SB.auth.signOut({scope: "local"});   // the log-in is gone on the server, so only this browser has to forget it
 }
 dlg.addEventListener("input", ev => { if (ev.target.id === "g-name") $("saveGone").disabled = !nameTyped(); });
+dlg.addEventListener("keydown", ev => {
+  if (ev.key !== "Enter" || !ev.target.matches("#a-line,#d-line,#w-line,#m-place") || ev.isComposing) return;
+  ev.preventDefault(); const b = dlg.querySelector("#saveAdd,#saveEdit,#saveWhere,#saveLine"); if (!b.disabled && !b.hidden) b.click();
+});
 /* Enter saves. Without this it would press the first button in the window, which closes it. */
 dlg.addEventListener("keydown", ev => {
   if (ev.key !== "Enter" || !ev.target.matches(".acc input,#l-name,#l-about") || ev.isComposing) return;
@@ -3084,12 +3229,13 @@ async function saveData(btn){
   const csv = dlg.querySelector("input[name=d-kind]:checked").value === "csv", id = DB.prof.id;
   btn.disabled = true; btn.textContent = "Preparing…";
   try {
-    const [entries, goals, lists, replays] = await Promise.all([
+    const [entries, margin_notes, goals, lists, replays] = await Promise.all([
       allRows(() => SB.from("entries").select("*, titles(*), entry_private(target_price)", EXACT).eq("profile_id", id).order("id")),
+      allRows(() => SB.from("margin_notes").select("*, entries!inner(profile_id)", EXACT).eq("entries.profile_id", id).order("id")),
       csv ? [] : allRows(() => SB.from("goals").select("*", EXACT).eq("profile_id", id).order("id")),
       csv ? [] : allRows(() => SB.from("lists").select("*", EXACT).eq("profile_id", id).order("added_at").order("id")),
       csv ? [] : allRows(() => SB.from("replays").select("*, entries!inner(profile_id)", EXACT).eq("entries.profile_id", id).order("id"))]);
-    const log = {profile: DB.prof, entries, goals, lists, replays: replays.map(({entries: _, ...r}) => r)};
+    const bare = ({entries: _, ...r}) => r, log = {profile: DB.prof, entries, goals, lists, replays: replays.map(bare), margin_notes: margin_notes.map(bare)};
     const name = `log-notes-${(S.me.toLowerCase().normalize("NFKD").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") + "-").replace(/^-$/, "")}${today()}.${csv ? "csv" : "json"}`;
     LNDownload.save(name, csv ? LNDownload.spreadsheet(log) : LNDownload.backup(log), csv ? "text/csv;charset=utf-8" : "application/json");
     closeDlg(); toast(csv ? "Spreadsheet downloaded." : "Backup downloaded.");
@@ -3289,6 +3435,7 @@ async function importAdd(btn){
     }), "profile_id,title_id");
     const added = new Set((await allRows(() => SB.from("entries").select("id", EXACT).eq("profile_id", by.profile_id).eq("import_id", im.id).order("id"))).map(r => r.id)), mine = use.filter(x => added.has(x.id));
     await saveNew("replays", mine.flatMap(x => (x.runs || []).map(r => ({...r, entry_id: x.id}))), "entry_id,run_no");
+    await saveNew("margin_notes", mine.flatMap(x => (x.lines || []).map(n => ({...n, id: n.id = n.id || rid("n-", 6), entry_id: x.id}))), "id");
     await saveNew("entry_private", mine.filter(x => x.price != null).map(x => ({entry_id: x.id, target_price: x.price})), "entry_id");
     await saveNew("goals", im.goals.map(g => ({...g, id: g.id = g.id || rid("g-", 6), ...by})), "id");
     const now = new Map(im.items.map(x => [x.titleId, x.match && x.match.id]));   // a title can have another id in the catalog by now
@@ -3793,6 +3940,10 @@ document.addEventListener("click", ev => {
   if (t.id === "brMore") return browseMore(t);
   if (t.id === "brRetry") { BR.wrong = false; return renderBrowse(); }
   if (d.edit) { const e = byId(d.edit); if (e) editDialog(e); return; }
+  if (d.line) { const n = lineById(d.line); if (n) lineDialog(n); return; }
+  if (d.delline) return removeLine(t);
+  if (t.id === "saveLine") return saveLineEdit(t);
+  if (t.id === "allLines") { allLines = S.cur; const at = $("detail").scrollTop; $("lines").outerHTML = linesHTML(byId(S.cur)); $("detail").scrollTop = at; return document.querySelectorAll("#lines .mlines button")[LINES_SHOWN].focus({preventScroll: true}); }
   if (d.where) { const e = byId(d.where); if (e) whereDialog(e); return; }
   if (d.ep) return pickEpisode(Number(d.ep));
   if (d.step) { const e = byId(d.step); if (e) stepProgress(e); return; }
@@ -4239,6 +4390,7 @@ async function openShared(){
     S.viewing = username; S.sharedBio = bio || ""; S.sharedSince = since || ""; S.sharedFavs = favorites || []; S.sharedStyle = pageStyle(page_style, username);
     S.titles = new Map(entries.map(e => [e.title_id, fromRow(T_MAP, e.titles)]));
     S.entries = entries.map(e => ({...fromRow(E_MAP, e), "Member": username}));
+    S.lines = byEntry(entries.flatMap(e => (e.margin_notes || []).map(n => ({...n, entry_id: e.title_id}))));
     S.replays = entries.flatMap(e => e.replays.map(r => fromRow(R_MAP, r)));
     S.lists = (lists || []).filter(l => l.titles.length);
     $("sharedWho").textContent = `You’re reading ${username}’s public log`;
@@ -4264,24 +4416,29 @@ function renderSharedList(l){
   $("sharedBody").innerHTML = `<div class="slist"><a class="btn plain" href="#">Back to ${esc(S.viewing)}’s log</a><h1 class="h1">${esc(l.name)}</h1>${l.about ? `<p class="lede">${esc(l.about)}</p>` : ""}<p class="lsay">${plural(l.titles.length, "title")}.</p>
    <ul class="sshelf">${onList(l).map((e, i) => { const t = titleOf(e); return `<li>${coverBox(t, placeOn(l, i))}<span class="t">${esc(t["Title"])}</span>${sharedMeta(e, t)}</li>`; }).join("")}</ul></div>`;
 }
-/* A review or a note on the public page. If it's marked, the words aren't on the page at all until the visitor asks for them. */
+/* A review or a margin note on the public page. If it's marked, the words aren't on the page at all until the visitor asks for them.
+   key: "review:" and the title's id, or "line:" and the line's. */
 const uncovered = new Set();
-function saidHTML(e, what){
-  const text = e[what], key = what + ":" + e["Title ID"], open = uncovered.has(key), notes = what === "Notes", name = esc(titleOf(e)["Title"]);
-  if (!text) return "";
-  const words = `<p class="txt">${esc(text)}</p>`;
-  if (!e[what + " Spoilers"]) return words;
-  const say = open ? "Cover them" : notes ? "Read them anyway" : "Read it anyway";
+function saidHTML(key){
+  const at = key.indexOf(":"), id = key.slice(at + 1), line = key.startsWith("line:"), n = line && [...S.lines.values()].flat().find(x => x.id === id), e = S.entries.find(x => x["Title ID"] === (line ? n.entry_id : id));
+  const text = line ? n.line : e["Review"], open = uncovered.has(key), words = `<p class="txt">${esc(text)}</p>`;
+  if (!text || !(line ? n.spoilers : e["Review Spoilers"])) return text ? words : "";
+  const say = open ? "Cover it" : "Read it anyway";
   return `<div class="said">${open ? words : `<div class="hid" aria-hidden="true">${"<i></i>".repeat(Math.min(3, Math.ceil(text.length / 60)))}</div>`}
-   <div class="hidrow"><span class="muted">${open ? "Spoilers are showing." : notes ? "These notes have spoilers." : "This review has spoilers."}</span><button class="lnk" data-uncover="${esc(key)}" aria-label="${say}: ${name}">${say}</button></div></div>`;
+   <div class="hidrow"><span class="muted">${open ? "Spoilers are showing." : `This ${line ? "line" : "review"} has spoilers.`}</span><button class="lnk" data-uncover="${esc(key)}" aria-label="${say}: ${esc(titleOf(e)["Title"])}">${say}</button></div></div>`;
+}
+const SHARED_LINES = 3, wholeNotes = new Set();   // of each title, until "Show all" is chosen
+function sharedLines(e){
+  const all = linesOf(e), few = wholeNotes.has(e["Title ID"]) ? all : all.slice(0, SHARED_LINES);
+  return `<ul class="mlines">${few.map(n => `<li><div><span class="at">${esc(n.place || "")}</span> <div class="tx">${saidHTML("line:" + n.id)}</div> <small>${esc(lineDay(n))}</small></div></li>`).join("")}</ul>${few.length < all.length ? `<button class="lnk" data-morelines="${esc(e["Title ID"])}" aria-label="Show all ${all.length} lines about ${esc(titleOf(e)["Title"])}">Show all ${all.length} lines</button>` : ""}`;
 }
 function renderShared(){
   const all = mineAll().sort((a, b) => SHARED_ORDER.indexOf(a["Status"]) - SHARED_ORDER.indexOf(b["Status"]) || b["Added"].localeCompare(a["Added"]));
   const kindOf = e => titleOf(e)["Media Type"], kinds = MEDIA.filter(([k]) => k !== "All" && all.some(e => kindOf(e) === k));
   const shown = all.filter(e => S.media === "All" || kindOf(e) === S.media), count = mediaCount(all);
-  const notes = shown.filter(e => e["Notes"]), reviews = shown.filter(e => e["Review"] || e["Recommended"]).sort((a, b) => b["Review Date"].localeCompare(a["Review Date"]));
+  const newest = e => String(linesOf(e)[0].written_at || ""), notes = shown.filter(e => linesOf(e).length).sort((a, b) => newest(b).localeCompare(newest(a))), reviews = shown.filter(e => e["Review"] || e["Recommended"]).sort((a, b) => b["Review Date"].localeCompare(a["Review Date"]));
   const favs = favEntries(S.sharedFavs), st = S.sharedStyle;
-  const row = (e, what, extra) => { const t = titleOf(e); return `<article class="srow">${coverBox(t)}<div><h3>${esc(t["Title"])}</h3>${saidHTML(e, what)}${extra}</div></article>`; };
+  const row = (e, words) => { const t = titleOf(e); return `<article class="srow">${coverBox(t)}<div><h3>${esc(t["Title"])}</h3>${words}</div></article>`; };
   $("sharedBody").innerHTML = `<div class="plate"><div class="plate-in paper-${st.paper}">${monoHTML(st)}
     <div class="plate-tx"><h1 class="h1"><span class="hi">${esc(S.viewing)}’s log</span></h1>
      <p class="lede"><span class="hi">${esc(sinceText({"Since": S.sharedSince}, all))}${all.length ? " " + esc(count[0].toUpperCase() + count.slice(1)) + "." : ""}</span></p>${S.sharedBio ? `<p class="sbio"><span class="hi">${esc(S.sharedBio)}</span></p>` : ""}</div>
@@ -4289,17 +4446,23 @@ function renderShared(){
    ${S.lists.length ? `<h2>Lists</h2><div class="lcards">${S.lists.map(l => `<a class="lcard" href="#list/${esc(l.id)}">${fanHTML(onList(l).map(titleOf))}<b>${esc(l.name)}</b><span>${plural(l.titles.length, "title")}</span></a>`).join("")}</div><h2>Library</h2>` : ""}
    ${kinds.length > 1 ? `<div class="schips" role="group" aria-label="Show one medium">${[["All", "All"], ...kinds].map(([k, l]) => `<button class="chip" data-shared="${esc(k)}" aria-pressed="${S.media === k}">${esc(l)}<span class="n">${k === "All" ? all.length : all.filter(e => kindOf(e) === k).length}</span></button>`).join("")}</div>` : ""}
    ${shown.length ? `<ul class="sshelf" aria-label="Library">${shown.map(e => { const t = titleOf(e); return `<li>${coverBox(t)}<span class="t">${esc(t["Title"])}</span>${sharedMeta(e, t)}</li>`; }).join("")}</ul>` : `<p class="empty">Nothing logged yet.</p>`}
-   ${notes.length ? `<h2>Notes</h2>${notes.map(e => row(e, "Notes", "")).join("")}` : ""}
-   ${reviews.length ? `<h2>Reviews</h2>${reviews.map(e => { const ns = newestScore(e); return row(e, "Review", `<p class="smeta">${ns ? stamp(ns.score) : ""}${e["Recommended"] ? `<span class="badge ${e["Recommended"] === "Recommended" ? "b-good" : "b-plain"}">${e["Recommended"] === "Recommended" ? "Recommended" : "Not recommended"}</span>` : ""}</p>`); }).join("")}` : ""}`;
+   ${notes.length ? `<h2>Margin notes</h2>${notes.map(e => row(e, sharedLines(e))).join("")}` : ""}
+   ${reviews.length ? `<h2>Reviews</h2>${reviews.map(e => { const ns = newestScore(e); return row(e, `${saidHTML("review:" + e["Title ID"])}<p class="smeta">${ns ? stamp(ns.score) : ""}${e["Recommended"] ? `<span class="badge ${e["Recommended"] === "Recommended" ? "b-good" : "b-plain"}">${e["Recommended"] === "Recommended" ? "Recommended" : "Not recommended"}</span>` : ""}</p>`); }).join("")}` : ""}`;
 }
 $("sharedBody").addEventListener("click", ev => {
   const chip = ev.target.closest("[data-shared]");
   if (chip) { S.media = chip.dataset.shared; renderShared(); $("sharedBody").querySelector(`[data-shared="${S.media}"]`).focus(); }
   const cover = ev.target.closest("[data-uncover]");
   if (cover) {
-    const key = cover.dataset.uncover, at = key.indexOf(":"), e = S.entries.find(x => x["Title ID"] === key.slice(at + 1));
+    const key = cover.dataset.uncover;
     if (!uncovered.delete(key)) uncovered.add(key);
-    cover.closest(".said").outerHTML = saidHTML(e, key.slice(0, at)); $("sharedBody").querySelector(`[data-uncover="${CSS.escape(key)}"]`).focus();
+    cover.closest(".said").outerHTML = saidHTML(key); $("sharedBody").querySelector(`[data-uncover="${CSS.escape(key)}"]`).focus();
+  }
+  const more = ev.target.closest("[data-morelines]");
+  if (more) {
+    const id = more.dataset.morelines, box = more.parentElement; wholeNotes.add(id); renderShared();
+    const row = [...$("sharedBody").querySelectorAll(".srow")].find(x => x.querySelector("h3").textContent === box.querySelector("h3").textContent && x.querySelector(".mlines")), at = row.querySelectorAll(".mlines li")[SHARED_LINES];
+    at.tabIndex = -1; at.focus({preventScroll: true});
   }
   if (ev.target.id === "sharedRetry") location.reload();
 });
@@ -4312,7 +4475,7 @@ if (/type=recovery/.test(location.hash)) A.recovering = true;
 if (SHARED !== null) openShared();
 else SB.auth.onAuthStateChange((event, session) => {
   if (event === "PASSWORD_RECOVERY") { A.recovering = true; return setTimeout(() => showAuth("reset"), 0); }
-  if (event === "SIGNED_OUT") { LNTour.stop(true); LNDraft.forgetAll(); closeDlg(); S.uid = ""; if (A.leaving) return; return setTimeout(() => showAuth(A.gone ? "gone" : "login"), 0); }
+  if (event === "SIGNED_OUT") { LNTour.stop(true); LNDraft.forgetAll(); closeDlg(); typed.clear(); closeJot(); S.uid = ""; if (A.leaving) return; return setTimeout(() => showAuth(A.gone ? "gone" : "login"), 0); }
   const half = event === "INITIAL_SESSION" && /(^|&)message=Confirmation/.test(h0) ? "That’s one of two. Now open the link we sent to your other address." : "";   // changing an email takes two links
   if (session && (event === "SIGNED_IN" || event === "INITIAL_SESSION")) setTimeout(() => { openNotebook(session); if (half) toast(half); }, 0);
   else if (event === "INITIAL_SESSION" && !session) setTimeout(() => {
