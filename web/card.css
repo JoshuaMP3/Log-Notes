@@ -110,3 +110,4 @@ dialog.pull>.lcard .db>:nth-child(2)>*{animation-delay:.48s}dialog.pull>.lcard .
 [data-theme=dark] .lcard .db .seg button[aria-pressed=false]{border-color:#5C7089}
 [data-look=cloth][data-theme=dark] .lcard::before{box-shadow:1px 1px 0 var(--e2),2px 2px 0 var(--e1),3px 3px 0 var(--e2),4px 4px 0 var(--e3),18px 28px 42px -12px #000}
 @media (prefers-reduced-motion:reduce){.lcard *,.lcard::before{animation:none!important;transition:none!important}}
+[data-theme=dark] .lcard .lc-tabs button[aria-pressed=false]{background:color-mix(in srgb,var(--c) 34%,var(--white))}
