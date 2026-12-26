@@ -35,7 +35,7 @@ window.LNTour = (() => {
   function draw(){
     const s = STOPS()[at];
     box.className = at ? "at-" + s.of : "asks";
-    box.innerHTML = at === 0 ? `<section class="tr-card"><span class="tr-tape" aria-hidden="true"></span><svg class="lnmark" width="56" height="56" aria-hidden="true"><use href="#lnmark"/></svg>
+    box.innerHTML = at === 0 ? `<section class="tr-card"><span class="tr-tape" aria-hidden="true"></span><svg class="lnmark" width="56" height="56" aria-hidden="true"><use href="#lnflat"/></svg>
       <h2 id="trH"></h2><p id="trP">Want a quick look around? It’s four short stops, and the last one helps you log your first title.</p>
       <div class="tr-row"><button type="button" class="btn act tr-go" data-go="next">Show me around</button><button type="button" class="btn stay" data-go="stop">Not now</button></div></section>`
      : `<div class="tr-lit"></div><section class="tr-note"><span class="tr-tape" aria-hidden="true"></span><i class="tr-arr" aria-hidden="true"></i><h2 id="trH">${s.h}</h2><p id="trP">${s.p}</p>
