@@ -1,0 +1,42 @@
+/* Action buttons are made of the material the page is made of: a sewn-on patch with Cloth, a cut card with Paper, a block of ink with Print.
+   Log It has the violet of the logo everywhere. The other action buttons take the color picked for the material (--deep, from look.js);
+   without a material they stay action blue. */
+:is(#addBtn,#saveAdd,.btn[data-add],.btn[data-lognew]){--go:var(--violet)!important}
+:root{--violet:#7964AE}
+[data-theme=dark]{--violet:#7F6AB6}
+.btn:is(.act,.logit),.df .btn[type=button]:not(.ghost,.del,.danger){background-color:var(--go,var(--action))}
+[data-look] :is(.btn.act,.df .btn[type=button]:not(.ghost,.del,.danger)){--go:var(--deep)}
+[data-look][data-theme=dark] :is(.btn.act,.df .btn[type=button]:not(.ghost,.del,.danger)){--go:color-mix(in srgb,var(--deep) 86%,#fff)}
+[data-look] .btn:is(.act,.logit),[data-look] .df .btn[type=button]:not(.ghost,.del,.danger){--under:color-mix(in srgb,var(--go) 62%,#050A14);color:#fff;isolation:isolate}
+[data-look] .btn:is(.act):not(.logit),[data-look] .df .btn[type=button]:not(.ghost,.del,.danger){position:relative}
+@media (min-width:701px){[data-look] .btn.logit{position:relative}}
+
+/* Cloth: a patch, sewn on with light thread */
+[data-look=cloth] .btn:is(.act,.logit),[data-look=cloth] .df .btn[type=button]:not(.ghost,.del,.danger){background-image:var(--weave),var(--weave);background-size:200px;background-position:0 0,7px 3px;border:0!important}
+[data-look=cloth] :is(#app,.detail,dialog) .btn:is(.act,.logit),[data-look=cloth] .df .btn[type=button]:not(.ghost,.del,.danger){box-shadow:inset 0 1px 0 rgba(255,255,255,.3),inset 0 0 0 1px rgba(5,8,30,.28),0 2px 0 var(--under),2px 5px 6px -2px rgba(5,8,30,.45)}
+[data-look=cloth] .btn:is(.act,.logit)::after,[data-look=cloth] .df .btn[type=button]:not(.ghost,.del,.danger)::after{content:"";position:absolute;inset:4px;border:1.5px dashed rgba(255,255,255,.58);border-radius:7px;pointer-events:none}
+
+/* Paper: a piece of card with a lit edge, the words pressed in */
+[data-look=paper] .btn:is(.act,.logit),[data-look=paper] .df .btn[type=button]:not(.ghost,.del,.danger){background-image:var(--grain),var(--grain);background-size:220px;background-position:0 0,9px 5px;border:0!important;border-radius:5px;text-shadow:0 -1px 0 rgba(5,10,20,.5);box-shadow:inset 0 1.5px 0 rgba(255,255,255,.38),inset 0 -1px 0 rgba(5,10,20,.3),0 1px 0 var(--under),0 2px 0 var(--lip1,#EDF2F9),0 3px 0 var(--lip2,#9FADC0),0 7px 9px -4px rgba(9,23,38,.55)}
+[data-look=paper] .btn:is(.act,.logit):active,[data-look=paper] .df .btn[type=button]:not(.ghost,.del,.danger):active{transform:translateY(2px);box-shadow:inset 0 2px 3px rgba(5,10,20,.45),0 1px 0 var(--under)}
+
+[data-look=paper][data-theme=dark]{--lip1:#33475C;--lip2:#0B1521}
+
+/* Print: a block of ink, with the second color a little off */
+[data-look=print] .btn:is(.act,.logit),[data-look=print] .df .btn[type=button]:not(.ghost,.del,.danger){background-image:var(--specks);background-size:210px;border:0!important;border-radius:3px;box-shadow:4px 4px 0 var(--second,var(--print))}
+[data-look=print] #app .btn.logit{--second:var(--ink)}
+[data-look=print][data-theme=dark] #app .btn.logit{--second:#B3A2E6}
+[data-look=print] .btn:is(.act,.logit):active,[data-look=print] .df .btn[type=button]:not(.ghost,.del,.danger):active{transform:translate(4px,4px);box-shadow:none}
+
+/* the quiet buttons beside them have the same corners */
+[data-look=paper] .btn{border-radius:5px}
+[data-look=print] .btn{border-radius:3px}
+
+/* the pen on phones is a tab, so it only takes the material */
+@media (max-width:700px){
+ [data-look] #app .btn.logit{border-radius:0 0 12px 12px}
+ [data-look] #app .btn.logit:active{transform:none}
+ [data-look=cloth] #app .btn.logit::after{top:0;border-top:0;border-radius:0 0 8px 8px}
+ [data-look=print] #app .btn.logit{border-radius:0 0 4px 4px;box-shadow:none}
+ [data-look=paper] #app .btn.logit{border-radius:0 0 8px 8px}
+}
