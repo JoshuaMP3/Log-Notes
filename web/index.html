@@ -675,7 +675,7 @@ dialog.pull::backdrop{animation:shadein .5s ease both}
 dialog.pull>form{animation:innerin .95s linear both}
 .cardface,.ghostcard{background:#fff repeating-linear-gradient(to bottom,transparent 0,transparent 31px,#BFD3EA 31px,#BFD3EA 32px);background-position:0 70px;border-top:6px solid var(--bad);border-radius:16px;pointer-events:none}
 .cardface{position:absolute;inset:0;z-index:5;animation:facefade .95s linear both}
-.cardface p,.ghostcard p{margin:0;padding:20px 28px;font:700 40px var(--type);color:var(--accent)}
+.cardface>p,.ghostcard>p{margin:0;padding:20px 28px;font:700 40px var(--type);color:var(--accent)}
 .ghostcard{position:fixed;z-index:60;overflow:hidden;transform-origin:50% 0;box-shadow:0 20px 50px -20px rgba(9,23,38,.55);animation:cardtuck .45s cubic-bezier(.5,0,.75,0) both}
 @keyframes cardpull{0%{transform:translate(var(--dx),var(--dy)) scale(.12,.02)}18%{transform:translate(var(--dx),calc(var(--dy) + 14px)) scale(.16,.13) rotate(-7deg)}62%{transform:translate(0,-10px) scale(1.02) rotate(1.5deg)}100%{transform:none}}
 @keyframes cardtuck{0%{transform:none}100%{transform:translate(var(--dx),var(--dy)) scale(.1,.04) rotate(-6deg);opacity:.2}}
@@ -1039,6 +1039,7 @@ dialog:has(.qlist)>form{display:flex;flex-direction:column;min-height:0}
 <link rel="stylesheet" href="tour.css?v=1">
 <link rel="stylesheet" href="phone.css?v=25">
 <link rel="stylesheet" href="looks.css?v=4">
+<link rel="stylesheet" href="card.css?v=1">
 <div class="note-ov" id="post" hidden>
  <div class="note-wrap">
   <div class="note-pg" id="notePg">
@@ -1058,6 +1059,6 @@ dialog:has(.qlist)>form{display:flex;flex-direction:column;min-height:0}
 <script src="front.js?v=1"></script>
 <script src="draft.js?v=3"></script>
 <script src="tour.js?v=1"></script>
-<script src="app.js?v=45"></script>
+<script src="app.js?v=46"></script>
 </body>
 </html>
