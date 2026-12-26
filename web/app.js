@@ -2075,7 +2075,7 @@ const segVal = (name, multi) => { const b = [...dlg.querySelectorAll(`[data-seg=
 const v = id => { const el = dlg.querySelector("#" + id); return el ? el.value.trim() : ""; };
 const opt = (arr, sel, blank = "—") => `<option value="">${esc(blank)}</option>` + arr.map(a => `<option ${a === sel ? "selected" : ""}>${esc(a)}</option>`).join("");
 const TRASH = `<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 4.5h11M6 4.5V2.8h4v1.7M4 4.5l.6 8.7h6.8l.6-8.7M6.7 7v3.8M9.3 7v3.8"/></svg>`;
-const LN = size => `<svg class="lnmark" width="${size}" height="${size}" aria-hidden="true"><use href="#lnmark"/></svg>`;
+const LN = size => `<svg class="lnmark" width="${size}" height="${size}" aria-hidden="true"><use href="#lnflat"/></svg>`;
 const dlgHead = (h, p) => `<div class="dh"><h3>${h}</h3>${p ? `<p>${p}</p>` : ""}<button class="x" value="cancel" aria-label="Close">×</button></div>`;
 /* Tags offered for a medium: the ones marked "All" on the Settings tab plus the ones marked for that medium. */
 const tagsFor = media => (S.set.tags || []).filter(tg => { const f = (S.set.tagFor || {})[tg] || ["All"]; return f.includes("All") || f.includes(media); });
