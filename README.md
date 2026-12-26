@@ -57,6 +57,7 @@ Log Notes is a notebook-style tracker for the games, movies, books, manga and an
 - **Sharing a log**: `?log=name` shows someone's public log, read only and without logging in. It comes from the `shared_log()` database function, which leaves out goals, target prices, stores and copies, and includes notes only if the person allows it. A private log and a name nobody uses give the same answer. To show something new on that page, add it to the function.
 - **Notes to whoever runs the site**: "Leave a note" (Settings and the bottom of every page) and "Something wrong?" (under the cover on a title page) go to the `feedback` table through `send_feedback()`. Guests can send too. The function checks what was sent and how often: 5 an hour and 20 a day for one person, 300 a day for the whole site. The site can't read notes back. To read them, open **Table Editor > feedback** in Supabase; `done` is there to tick off, and `reply_to` is the email of someone who wrote from the Help page.
 - `web/phone.css`: the phone layout (screens up to 700px wide). Pieces marked `ph-only` in `app.js` show only there.
+- `web/card.css`: the Log It window, drawn as an index card (`form.lcard`). The card that comes out of the button is the form itself: `pullCard()` and `tuckCard()` in `app.js`.
 - `config.js` holds the project URL and the *publishable* key. That key is meant to be public; the row-level security rules decide what each person can read or change.
 
 ### Putting it online (GitHub Pages)
