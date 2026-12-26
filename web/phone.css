@@ -35,7 +35,7 @@
  .btn.logit .pencil{width:24px;height:24px}
  [data-look=print] .tabs{--tw:calc((100vw - 12px)/5)}
  [data-look=print] #addBtn{--w:calc((100vw - 12px)/5)!important}   /* Print has no gaps between its tabs */
- .btn.logit:active{background:#264E8A}
+ .btn.logit:active{background:#645191}
  .btn.logit:focus-visible{outline-color:#FFFFFF}
  .toast{bottom:calc(var(--bar) + 14px);width:max-content}
  .toast[popover]{top:16px;bottom:auto}
