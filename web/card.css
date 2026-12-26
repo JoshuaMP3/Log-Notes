@@ -1,0 +1,112 @@
+/* The Log It window is an index card: colored tabs for the medium on top, a typed heading, and a ruled line under each part.
+   The card that comes out of the button is the one that gets filled in, so nothing swaps on the way (pullCard in app.js). */
+.lcard{--mc:#77A3D8;--rule:#C3D5EA;--hl:#D98C85;--sd:148px;--px:28px;--tabh:44px;position:relative;isolation:isolate;display:flex;flex-direction:column;min-height:0;flex:1 1 auto}
+.lcard:has([data-v=Movie][aria-pressed=true]){--mc:#7964AE}
+.lcard:has([data-v="TV Series"][aria-pressed=true]){--mc:#DE8F84}
+.lcard:has([data-v=Book][aria-pressed=true]){--mc:#A1CCDB}
+.lcard:has([data-v=Manga][aria-pressed=true]){--mc:#7DB88F}
+.lcard:has([data-v=Anime][aria-pressed=true]){--mc:#D1A255}
+dialog:has(>.lcard){background:none;box-shadow:none;border-radius:0;overflow:visible;width:min(740px,calc(100vw - 24px));max-height:calc(100vh - 30px);max-height:calc(100dvh - 30px)}
+dialog[open]:has(>.lcard){display:flex;flex-direction:column}
+.lcard::before{content:"";position:absolute;inset:var(--tabh) 0 0;z-index:-1;background-color:var(--white);border-top:7px solid var(--mc);border-radius:5px 5px 12px 12px;box-shadow:0 20px 50px -20px rgba(9,23,38,.55),0 2px 4px rgba(9,23,38,.14);transition:border-color .25s}
+
+/* the medium: file tabs along the top edge, the chosen one in front */
+.lc-tabs{flex:none;height:var(--tabh);padding:0 12px}
+.lcard .lc-tabs .seg{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:5px;height:100%;align-items:end}
+.lcard .lc-tabs button{--c:#77A3D8;position:relative;height:36px;min-height:0;padding:0;border:0;border-radius:9px 9px 0 0;background:color-mix(in srgb,var(--c) 52%,var(--white));color:var(--ink);font:600 15px var(--sans);box-shadow:inset 0 -6px 6px -6px rgba(9,23,38,.35);transition:height .18s cubic-bezier(.3,1.4,.5,1)}
+.lcard .lc-tabs button::after{content:"";position:absolute;inset:-8px -2px 0}
+.lcard .lc-tabs button[data-v=Movie]{--c:#7964AE}.lcard .lc-tabs button[data-v="TV Series"]{--c:#DE8F84}.lcard .lc-tabs button[data-v=Book]{--c:#A1CCDB}.lcard .lc-tabs button[data-v=Manga]{--c:#7DB88F}.lcard .lc-tabs button[data-v=Anime]{--c:#D1A255}
+.lcard .lc-tabs button[aria-pressed=true]{height:44px;padding-bottom:0;background:var(--c);color:#091726;font-weight:700;box-shadow:none}
+.lcard .lc-tabs button[data-v=Movie][aria-pressed=true]{color:#fff}
+
+/* what's printed on the card */
+.lcard .dh{flex:none;margin-top:7px;padding:16px var(--px) 12px;border-bottom:2px solid var(--hl)}
+.lcard .dh h3{font:700 32px/1.1 var(--type);letter-spacing:0;color:var(--accent)}
+.lcard .dh p{margin-top:2px}
+.lcard .x{top:12px}
+.lcard .db{display:block;flex:0 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding:0;background:linear-gradient(90deg,transparent calc(var(--sd) + 14px),color-mix(in srgb,var(--accent) 42%,transparent) 0 calc(var(--sd) + 15.5px),transparent 0)}
+.lcard .db>*{margin:0;padding:16px var(--px) 16px calc(var(--sd) + var(--px));border-bottom:1px solid var(--rule)}
+.lcard .db>:is(:empty,[hidden]){display:none}
+.lcard .db>.lpick,.lcard .db>div:has(>#stWrap){display:grid;grid-template-columns:calc(var(--sd) - var(--px)) minmax(0,1fr);gap:8px var(--px);padding-left:var(--px);align-items:start}
+.lcard :is(.lab,label.f){font:400 15px/1.35 var(--type);color:var(--muted)}
+.lcard .db>div:has(>#stWrap)>.lab{margin:11px 0 0}
+.lcard .lc-note label.f:not(.spoil){grid-template-columns:calc(var(--sd) - var(--px)) minmax(0,1fr);gap:var(--px);align-items:baseline;margin-left:calc(var(--sd)*-1)}
+.lcard .lc-note>.empty-note{margin:8px 0 0!important}
+
+/* what you write goes straight onto the line */
+.lcard .f :is(input:not([type=checkbox]),select){border:0;border-bottom:1.5px solid #8C9BAE;border-radius:0;background-color:transparent;padding-left:2px;font-family:var(--type)}
+.lcard .f textarea{border-width:0 0 1.5px;border-color:#8C9BAE;border-radius:0;background-color:transparent;background-image:repeating-linear-gradient(to bottom,transparent 0,transparent 31px,var(--rule) 31px,var(--rule) 32px);padding:2px}
+.lcard #doneExtra>div{margin-top:20px!important}
+.lcard .f :is(input:not([type=checkbox]),select,textarea):focus{outline:0;border-bottom-color:var(--action);box-shadow:0 1.5px 0 var(--action);background-color:color-mix(in srgb,var(--primary) 13%,transparent)}
+.lcard #a-title{font-size:24px;font-weight:700;min-height:52px}
+.lcard #a-title::placeholder{font-weight:400;font-size:19px}
+
+/* the cover is taped on */
+.lcard .prev{position:relative;width:104px;transform:rotate(-2.5deg);margin:6px 0 4px}
+.lcard .prev .pp{width:104px;border-radius:3px;box-shadow:0 4px 10px -2px rgba(9,23,38,.32)}
+.lcard .prev::after{content:"";position:absolute;left:22%;top:-9px;width:56%;height:20px;transform:rotate(-5deg);background:color-mix(in srgb,var(--mc) 62%,transparent);clip-path:polygon(0 10%,5% 0,95% 0,100% 12%,96% 30%,100% 50%,96% 70%,100% 88%,95% 100%,5% 100%,0 88%,4% 70%,0 50%,4% 30%);transition:background-color .25s}
+
+/* a choice is stamped */
+.lcard .db .seg{gap:8px}
+.lcard .db .seg button,.lcard .halfrow button{border:1.5px solid #AEBBCB;border-radius:5px;background:none;color:var(--ink);font:400 15px var(--type);min-height:40px;padding:2px 12px 0}
+.lcard .db .seg button:hover{border-color:var(--accent)}
+.lcard .db .seg button[aria-pressed=true]{border:2.5px solid var(--accent);padding:1px 11px 0;background:var(--atint);color:#5B4790;font-weight:700;transform:rotate(-2.5deg)}
+.lcard .db [data-seg=arec] button[data-v=Recommended][aria-pressed=true]{border-color:var(--good);background:var(--gtint);color:#24573A}
+.lcard .db .seg button{transition:transform .22s cubic-bezier(.3,2.4,.5,1)}
+.lcard .db .seg button:active{transform:scale(1.12) rotate(2deg);transition-duration:.06s}
+
+.lcard .more.always>summary,.lcard details>summary{width:100%;list-style:none;display:flex;align-items:center;min-height:28px;padding:0;font:400 15px/1.35 var(--type);color:var(--ink);cursor:pointer}
+.lcard details>summary::-webkit-details-marker{display:none}
+.lcard details>summary::after{content:"+";margin-left:auto;font:400 26px/1 var(--type);color:var(--accent)}
+.lcard details[open]>summary::after{content:"–"}
+.lcard details[open]>summary{margin-bottom:12px}
+.lcard .df{flex:none;border:0;padding:16px var(--px)}
+.lcard .db>:last-child{border-bottom-width:0}
+.lcard .df:not(.ask){border-top:1px solid var(--rule)}
+
+/* out of the button as a printed card, and then it fills in from the top */
+dialog.pull:has(>.lcard){animation-duration:.8s}
+dialog.pull>.lcard{animation:none}
+dialog.pull>.lcard .db>*>*,dialog.pull>.lcard .df>*{animation:lcink .3s ease-out .42s both}
+dialog.pull>.lcard .db>:nth-child(2)>*{animation-delay:.48s}dialog.pull>.lcard .db>:nth-child(n+3)>*{animation-delay:.54s}dialog.pull>.lcard .df>*{animation-delay:.58s}
+@keyframes lcink{from{opacity:0}}
+.ghostcard.as-card{background:none;border:0;box-shadow:none;border-radius:0;overflow:visible;display:flex;flex-direction:column}
+.as-card .db>*>*,.as-card .df>*{animation:lcgone .16s linear both}
+@keyframes lcgone{to{opacity:0}}
+
+@media (max-width:700px){
+ .lcard{--px:var(--edge)}
+ dialog:has(>.lcard){width:100%;max-height:calc(100vh - 26px);max-height:calc(100dvh - 26px)}
+ .lcard::before{border-radius:5px 5px 0 0}
+ .lc-tabs{padding:0 8px}
+ .lcard .lc-tabs .seg{gap:4px}
+ .lcard .lc-tabs button{font-size:14px}
+ .lcard .dh{padding:12px var(--px) 10px}
+ .lcard .dh h3{font-size:28px}
+ .lcard .x{top:6px}
+ .lcard .db{background:none}
+ .lcard .db>*{padding:13px var(--px)}
+ .lcard .db>.lpick{grid-template-columns:78px minmax(0,1fr);gap:16px}
+ .lcard .db>div:has(>#stWrap){display:block}
+ .lcard .db>div:has(>#stWrap)>.lab{margin:0 0 8px}
+ .lcard .lc-note label.f:not(.spoil){grid-template-columns:minmax(0,1fr);gap:0;margin-left:0}
+ .lcard .prev,.lcard .prev .pp{width:78px}
+ .lcard #a-title{font-size:21px}.lcard #a-title::placeholder{font-size:17px}
+ .lcard .db .seg button,.lcard .halfrow button{min-height:44px;background:none}
+ .lcard .more.always>summary,.lcard details>summary{min-height:30px;font-size:15px;font-weight:400;padding:0}
+ .lcard .df{padding:12px var(--px) 20px}
+}
+
+@media (max-width:350px){.lcard .lc-tabs [data-seg=media]{grid-template-columns:repeat(6,minmax(0,1fr))!important;gap:3px}.lcard .lc-tabs [data-seg=media] button{font-size:12.5px!important}}
+
+/* the looks */
+[data-look]:not([data-look=standard]) .lcard::before{background-image:var(--grain);background-size:256px}
+[data-look=cloth] .lcard::before{box-shadow:inset 1px 0 0 #fff,1px 1px 0 var(--e2),2px 2px 0 var(--e1),3px 3px 0 var(--e2),4px 4px 0 var(--e3),9px 14px 18px -4px rgba(5,8,30,.5),18px 28px 42px -12px rgba(5,8,30,.55)}
+[data-look=print] .lcard::before{border-radius:3px;box-shadow:7px 7px 0 var(--print,#B9A9E0)}
+[data-look=print] .lcard .lc-tabs button{border-radius:3px 3px 0 0;box-shadow:none}
+[data-theme=dark] .lcard{--rule:#34506E;--hl:#A65A54}
+[data-theme=dark] .lcard .db .seg button[aria-pressed=true]{color:#D9CEF5}
+[data-theme=dark] .lcard .db [data-seg=arec] button[data-v=Recommended][aria-pressed=true]{color:#CDEBD5}
+[data-theme=dark] .lcard .db .seg button[aria-pressed=false]{border-color:#5C7089}
+[data-look=cloth][data-theme=dark] .lcard::before{box-shadow:1px 1px 0 var(--e2),2px 2px 0 var(--e1),3px 3px 0 var(--e2),4px 4px 0 var(--e3),18px 28px 42px -12px #000}
+@media (prefers-reduced-motion:reduce){.lcard *,.lcard::before{animation:none!important;transition:none!important}}

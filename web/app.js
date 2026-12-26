@@ -2020,9 +2020,11 @@ function pullCard(btn, name = "Log It"){
   if (reduce || !dlg.open) return;
   let rect = dlg.getBoundingClientRect();
   cardVars(dlg, btn.getBoundingClientRect(), rect);
+  /* Log It is a card already, so it comes out as itself and its lines fill in. What’s next shows the back of its card first. */
   const face = document.createElement("div");
   face.className = "cardface"; face.setAttribute("aria-hidden", "true"); face.innerHTML = `<p>${name}</p>`;
-  dlg.append(face); dlg.classList.remove("pull"); void dlg.offsetWidth; dlg.classList.add("pull", "pulled");
+  if (!dlg.querySelector(".lcard")) dlg.append(face);
+  dlg.classList.remove("pull"); void dlg.offsetWidth; dlg.classList.add("pull", "pulled");
   let ended = false;
   const done = () => { if (ended) return; ended = true; dlg.classList.remove("pull"); face.remove(); if (dlg.open) rect = dlg.getBoundingClientRect(); };
   dlg.addEventListener("animationend", function h(e){ if (e.target === dlg && e.animationName === "cardpull") { dlg.removeEventListener("animationend", h); done(); } });
@@ -2035,7 +2037,9 @@ function pullCard(btn, name = "Log It"){
 function tuckCard(btn, r, name){
   if (reduce || btn.hidden || !btn.isConnected || !r.width) return;
   const g = document.createElement("div");
-  g.className = "ghostcard"; g.setAttribute("aria-hidden", "true"); g.innerHTML = `<p>${name}</p>`;
+  const card = dlg.querySelector(".lcard");
+  g.className = "ghostcard"; g.setAttribute("aria-hidden", "true"); g.inert = true;
+  if (card) { const c = card.cloneNode(true); c.querySelectorAll("[id],[name]").forEach(x => { x.removeAttribute("id"); x.removeAttribute("name"); }); g.classList.add("as-card"); g.append(c); } else g.innerHTML = `<p>${name}</p>`;
   Object.assign(g.style, {left: r.left + "px", top: r.top + "px", width: r.width + "px", height: r.height + "px"});
   cardVars(g, btn.getBoundingClientRect(), r);
   document.body.append(g);
@@ -2288,9 +2292,9 @@ function addDialog(prefill){
   if (!S.set) return toast("The library is still loading.");
   found = picked = null; sugg = {}; soonFrom = ""; S.lk = null;
   const pick = prefill && prefill.pick && S.titles.get(prefill.pick), media = pick ? pick["Media Type"] : prefill && prefill.media || (S.media === "All" ? "Video Game" : S.media);
-  openDlg(`<form method="dialog" data-keep="add"${prefill && (prefill.title || pick) ? " data-fresh" : ""}><div class="dh dh-logo">${LN(52)}<div><h3>Add a title to your log</h3><p>Adds to ${esc(S.me)}'s library</p></div><button class="x" value="cancel" aria-label="Close">×</button></div>
+  openDlg(`<form method="dialog" class="lcard" data-keep="add"${prefill && (prefill.title || pick) ? " data-fresh" : ""}><div class="lc-tabs" role="group" aria-label="Medium">${seg("media", MEDIA.slice(1), media)}</div>
+  <div class="dh dh-logo">${LN(52)}<div><h3>Log It</h3><p>Adds to ${esc(S.me)}'s library</p></div><button class="x" value="cancel" aria-label="Close">×</button></div>
   <div class="db">
-   <div><p class="lab">Medium</p>${seg("media", MEDIA.slice(1), media)}</div>
    <div class="lpick">
     <div class="prev" id="prev">${prevHTML(null, prefill && prefill.title || "")}</div>
     <div class="pickr">
@@ -2302,7 +2306,7 @@ function addDialog(prefill){
     </div>
    </div>
    <div><p class="lab">Status</p><div id="stWrap">${statusSeg(media, "Planned")}</div></div>
-   ${lineField("a-line", "Margin note", "It’s kept with the date and where you are.")}
+   <div class="lc-note">${lineField("a-line", "Margin note", "It’s kept with the date and where you are.")}</div>
    <div id="placeWrap"></div>
    <div id="doneExtra" hidden>
     <p class="empty-note" style="margin:0 0 8px">Already done? Add what you remember. Every field here is optional.</p>
