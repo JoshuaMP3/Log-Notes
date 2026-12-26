@@ -63,6 +63,7 @@ dialog[open]:has(>.lcard){display:flex;flex-direction:column}
 .lcard .df{flex:none;border:0;padding:16px var(--px)}
 .lcard .db>:last-child{border-bottom-width:0}
 .lcard .df:not(.ask){border-top:1px solid var(--rule)}
+.lcard .df.ask{border-radius:0 0 12px 12px}
 
 /* out of the button as a printed card, and then it fills in from the top */
 dialog.pull:has(>.lcard){animation-duration:.8s}
@@ -95,6 +96,7 @@ dialog.pull>.lcard .db>:nth-child(2)>*{animation-delay:.48s}dialog.pull>.lcard .
  .lcard .db .seg button,.lcard .halfrow button{min-height:44px;background:none}
  .lcard .more.always>summary,.lcard details>summary{min-height:30px;font-size:15px;font-weight:400;padding:0}
  .lcard .df{padding:12px var(--px) 20px}
+ .lcard .df.ask{border-radius:0}
 }
 
 @media (max-width:350px){.lcard .lc-tabs [data-seg=media]{grid-template-columns:repeat(6,minmax(0,1fr))!important;gap:3px}.lcard .lc-tabs [data-seg=media] button{font-size:12.5px!important}}
@@ -103,6 +105,7 @@ dialog.pull>.lcard .db>:nth-child(2)>*{animation-delay:.48s}dialog.pull>.lcard .
 [data-look]:not([data-look=standard]) .lcard::before{background-image:var(--grain);background-size:256px}
 [data-look=cloth] .lcard::before{box-shadow:inset 1px 0 0 #fff,1px 1px 0 var(--e2),2px 2px 0 var(--e1),3px 3px 0 var(--e2),4px 4px 0 var(--e3),9px 14px 18px -4px rgba(5,8,30,.5),18px 28px 42px -12px rgba(5,8,30,.55)}
 [data-look=print] .lcard::before{border-radius:3px;box-shadow:7px 7px 0 var(--print,#B9A9E0)}
+[data-look=print] .lcard .df.ask{border-radius:0 0 3px 3px}
 [data-look=print] .lcard .lc-tabs button{border-radius:3px 3px 0 0;box-shadow:none}
 [data-theme=dark] .lcard{--rule:#34506E;--hl:#A65A54}
 [data-theme=dark] .lcard .db .seg button[aria-pressed=true]{color:#D9CEF5}
