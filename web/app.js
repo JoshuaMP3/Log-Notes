@@ -4121,7 +4121,7 @@ async function nameWrong(name){
 }
 const authMsg = (txt, kind = "bad") => txt ? `<p class="auth-msg ${kind}" role="${kind === "bad" ? "alert" : "status"}">${esc(txt)}</p>` : "";
 const A = {view: "login", email: "", who: "", msg: "", kind: "bad", user: "", agreed: false};
-const TERMS = "2026-12-24";   // the date on terms.html and privacy.html, saved with the account of whoever accepts them
+const TERMS = "2026-12-26";   // the later of the dates on terms.html and privacy.html, saved with the account of whoever accepts them
 const agreeBox = () => `<label class="agree"><input type="checkbox" id="agree"${A.agreed ? " checked" : ""}><span>I’m 16 or older and I accept the <a href="terms.html" target="_blank" rel="noopener">terms of use</a>. The <a href="privacy.html" target="_blank" rel="noopener">privacy notice</a> says what we keep.</span></label>`;
 const NOT_AGREED = "Tick the box to say you’re 16 or older and accept the terms.";
 const hasAgreed = () => !!(S.session && S.session.user.user_metadata && S.session.user.user_metadata.terms);
@@ -4234,7 +4234,8 @@ function hideAuth(){ $("auth").hidden = true; $("app").hidden = false; namePage(
 function authErr(e){
   const m = String((e && e.message) || "");
   if (/invalid login credentials/i.test(m)) return "That email and password don’t match.";
-  /* Supabase's own email sender: it can refuse an address, and it only sends a few emails an hour. */
+  /* The emails go out through Gmail, which can refuse one. Supabase limits how many go out in an hour, and its own sender only writes to some addresses. */
+  if (/error sending/i.test(m)) return "We couldn’t send that email. Try again in a few minutes.";
   if (/not authorized/i.test(m)) return "Log Notes can’t send email to that address yet.";
   if (/email rate limit/i.test(m)) return "Log Notes can only send a few emails an hour, and it has reached that limit. Try again in an hour.";
   if (/email not confirmed/i.test(m)) return "Confirm your email first. We sent you a link when you signed up.";
@@ -4255,7 +4256,7 @@ async function loginByName(username, password){
   const {error: late} = await SB.auth.setSession(data);
   return late ? authErr(late) : "";
 }
-const noMail = e => /not authorized|email rate limit/i.test((e && e.message) || "");
+const noMail = e => /error sending|not authorized|email rate limit/i.test((e && e.message) || "");
 const busy = (f, on, txt) => { const b = f.querySelector(".go"); if (!b) return; if (on) { b.dataset.t = b.textContent; b.textContent = txt; } else b.textContent = b.dataset.t || b.textContent; b.disabled = on; };
 
 let uT = 0;
