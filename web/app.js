@@ -191,17 +191,17 @@ async function loadTitle(id){
   if (data) DB.tit.set(data.id, fromRow(T_MAP, data));
   return DB.tit.get(id);
 }
-/* Catalog search for the title box in the Log It window: asks the database, then redraws the drop-down. */
+/* Catalog search for the title box in the Log It window: asks the database for titles of the picked medium, then redraws the drop-down. */
 let sT = 0, lastQ = "";
-function searchCatalog(q){
-  const s = String(q || "").trim(); clearTimeout(sT);
-  if (s.length < 2 || s === lastQ) return;
+function searchCatalog(q, media){
+  const s = String(q || "").trim(), key = media + ":" + s; clearTimeout(sT);
+  if (s.length < 2 || key === lastQ) return;
   sT = setTimeout(async () => {
-    lastQ = s;
-    const {data} = await SB.from("titles").select("*").ilike("title", "%" + s.replace(/[^\p{L}\p{N}]+/gu, "%") + "%").order("added_at", {ascending: false}).limit(40);
+    lastQ = key;
+    const {data} = await SB.from("titles").select("*").eq("media_type", media).ilike("title", "%" + s.replace(/[^\p{L}\p{N}]+/gu, "%") + "%").order("added_at", {ascending: false}).limit(40);
     (data || []).forEach(r => { if (!DB.tit.has(r.id)) DB.tit.set(r.id, fromRow(T_MAP, r)); });
     const inp = dlg.querySelector("#a-title");
-    if (inp && inp.value.trim() === s) drawSugg();
+    if (inp && inp.value.trim() === s && segVal("media") === media) drawSugg();
   }, 220);
 }
 
@@ -2142,23 +2142,22 @@ function hasWord(name, s){
   const w = String(name || "").normalize("NFKD").toLowerCase().replace(/[\p{M}'’]/gu, "").split(/[^\p{L}\p{N}]+/u).filter(Boolean);
   return w.some((_, i) => w.slice(i).join("").startsWith(s)) || !/[a-z0-9]/.test(s) && simple(name).includes(s);
 }
-/* Up to 8 rows: {t} is a catalog title, {d} is one from outside. A better-known title with exactly this name goes first;
+/* Up to 8 rows, all of the picked medium: {t} is a catalog title, {d} is one from outside. A better-known title with exactly this name goes first;
    otherwise catalog titles keep their place at the top, so rows don't jump when the outside matches arrive. */
 function suggRows(q, media){
-  const s = simple(q), hits = [...S.titles.values()].filter(t => s.length > 1 && hasWord(t["Title"], s));
+  const s = simple(q), hits = [...S.titles.values()].filter(t => t["Media Type"] === media && s.length > 1 && hasWord(t["Title"], s));
   const near = t => simple(t["Title"]) === s ? 0 : simple(t["Title"]).startsWith(s) ? 1 : 2;
-  const sorted = list => list.sort((a, b) => near(a) - near(b) || String(b["Year"]).localeCompare(String(a["Year"])));
-  const mine = sorted(hits.filter(t => t["Media Type"] === media)), others = sorted(hits.filter(t => t["Media Type"] !== media && near(t) < 2));
+  const mine = hits.sort((a, b) => near(a) - near(b) || String(b["Year"]).localeCompare(String(a["Year"])));
   const out = far.media === media && !S.guest ? far.titles.filter(d => far.state === "done" || hasWord(d.title, s)).map(d => ({d, t: inCatalog(d, media)})) : [];
   const bare = x => simple(x.replace(/^(the|an?)\s+/i, "")), same = r => bare(r.t ? r.t["Title"] : r.d.title) === bare(q);
   const rows = [...(out[0] && same(out[0]) ? [out[0]] : []), ...mine.slice(0, out.length ? 4 : 6).map(t => ({t})), ...out], seen = new Set();
-  return [...rows.map(r => r.t ? {t: r.t} : r).filter(r => !r.t || !seen.has(r.t["Title ID"]) && seen.add(r.t["Title ID"]))
-    .filter((r, i, all) => all.indexOf(r) === i).slice(0, 8), ...others.slice(0, 2).map(t => ({t, other: true}))];
+  return rows.map(r => r.t ? {t: r.t} : r).filter(r => !r.t || !seen.has(r.t["Title ID"]) && seen.add(r.t["Title ID"]))
+    .filter((r, i, all) => all.indexOf(r) === i).slice(0, 8);
 }
 function suggRow(r, i){
   const t = r.t, d = r.d, pic = t ? thumbHTML(t) : d && d.thumb ? `<img src="${esc(d.thumb)}" alt="" decoding="async">` : "";
   if (r.byHand) return `<button type="button" role="option" tabindex="-1" id="sg-${i}" class="sg by" data-sugg="${i}"><span><b>Add “${esc(r.byHand)}” by hand</b><small>Fill in the details yourself</small></span></button>`;
-  const facts = t ? [t["Year"], r.other && kindOf(t).split(",")[0], t["Creator"]] : [d.year || (d.releaseDate === "TBA" ? "No date yet" : ""), d.kind, d.creator];
+  const facts = t ? [t["Year"], t["Creator"]] : [d.year || (d.releaseDate === "TBA" ? "No date yet" : ""), d.kind, d.creator];
   return `<button type="button" role="option" tabindex="-1" id="sg-${i}" class="sg" data-sugg="${i}"><span class="th">${pic}</span>
     <span><b>${esc(t ? t["Title"] : d.title)}</b><small>${esc(facts.filter(Boolean).join(" · "))}</small></span>${t && inLog(t) ? `<em>In your library</em>` : ""}</button>`;
 }
@@ -2174,7 +2173,7 @@ function drawSugg(){
   list.innerHTML = rows.map(suggRow).join("");
   box.querySelector("#suggNote").textContent = !show ? "" : state === "wait" ? "Searching for matches…"
     : state === "busy" ? `${site} is busy. Try again in a minute.` : state === "error" ? `${site} isn’t answering right now.`
-    : some ? "" : S.guest ? "Not in the catalog. Guests can only log titles that are already there." : "No matches yet. Try more of the title." + (media === "TV Series" ? " For anime shows, choose Anime." : "");
+    : some ? "" : `No matches under ${mediaName(media)}. ` + (S.guest ? "Try another medium. Guests can only log titles already in the catalog." : "Try more of the title, or pick another medium." + (media === "TV Series" ? " For anime shows, choose Anime." : ""));
   box.classList.toggle("none", !some && state !== "wait");
   box.hidden = !show; inp.setAttribute("aria-expanded", show);
   fitSugg(); markSugg(at);
@@ -2195,7 +2194,7 @@ function showSugg(){
   const inp = dlg.querySelector("#a-title"), q = inp.value.trim(), first = !sugg.open;
   sugg.open = q.length > 1;
   if (sugg.open && first && phone.matches) dlg.classList.add("tall");
-  if (sugg.open) { searchCatalog(q); if (!S.guest) searchOutside(q, segVal("media")); }
+  if (sugg.open) { searchCatalog(q, segVal("media")); if (!S.guest) searchOutside(q, segVal("media")); }
   drawSugg();
   if (sugg.open && first && phone.matches) { inp.closest(".f").scrollIntoView({block: "start"}); fitSugg(); }   // leaves room for the list above the keyboard
 }
