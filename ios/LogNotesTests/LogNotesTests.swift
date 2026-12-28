@@ -67,10 +67,18 @@ final class LogNotesTests: XCTestCase {
         XCTAssertFalse(app.web.url!.path().contains("terms"))
     }
 
-    /// Runs last (tests go in name order): nobody answers the question here, and the page waits until somebody does.
+    /// Runs last (tests go in name order), because the page waits for as long as a question is open.
     func testZConfirmAsks() async throws {
-        _ = await js("setTimeout(() => { window.said = confirm('Log out anyway?'); }, 0); return 1")
+        app.web.evaluateJavaScript("setTimeout(() => { window.said = confirm('Log out anyway?'); }, 300); 1", completionHandler: nil)
         try await until("the question") { (self.app.presentedViewController as? UIAlertController)?.message == "Log out anyway?" }
+        let box = try XCTUnwrap(app.presentedViewController as? UIAlertController)
+        XCTAssertEqual(box.actions.map(\.title), ["Cancel", "OK"])
+        // UIKit has no public way to press a button from inside the app.
+        typealias Press = @convention(block) (UIAlertAction) -> Void
+        let press = unsafeBitCast(box.actions[1].value(forKey: "handler") as AnyObject, to: Press.self)
+        app.dismiss(animated: false)
+        press(box.actions[1])
+        try await until("the answer to reach the page") { await self.js("return window.said") as? Bool == true }
     }
 
     func testBarFollowsTheLook() async throws {
