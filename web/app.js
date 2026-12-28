@@ -1673,6 +1673,20 @@ function namePage(){
   const e = S.cur && pageOf(S.cur), out = !$("auth").hidden, l = !out && S.view === "list" && listById(S.list), n = !out && e ? titleOf(e)["Title"] : l ? l.name : PAGE_NAMES[out ? A.view : S.view];
   document.title = n ? n + ": Log Notes" : "Log Notes";
 }
+/* The strip at the top on phones (top.css): away while someone scrolls down, back as soon as they scroll up. */
+function watchTop(){
+  const bar = document.querySelector("header.top"), name = $("pageName"); let last = 0;
+  const look = () => {
+    if (!phone.matches || $("app").hidden) return;
+    const from = $("guestBar").offsetHeight, y = Math.max(0, Math.min(scrollY, document.documentElement.scrollHeight - innerHeight));   // the bounce at either end is not scrolling
+    const h1 = [...$("main").querySelectorAll(".h1")].find(x => x.offsetWidth), under = y > from && (!h1 || h1.getBoundingClientRect().bottom < bar.offsetHeight + 4);
+    if (under) name.textContent = S.view === "home" || S.view === "list" ? h1 ? h1.textContent : "" : PAGE_NAMES[S.view] || "";
+    bar.classList.toggle("stuck", y > from + 4); bar.classList.toggle("named", under);
+    if (y <= from + 60) bar.classList.remove("away"); else if (Math.abs(y - last) > 6) bar.classList.toggle("away", y > last); else return;
+    last = y;
+  };
+  addEventListener("scroll", look, {passive: true}); look();
+}
 /* The view an address asks for, such as #library. #settings is the profile with its Settings window open. */
 const viewIn = h => h === "settings" ? {v: "profile", y: ""} : h.startsWith("list/") ? {v: "list", y: h.slice(5)} : h !== "list" && VIEWS.includes(h) ? {v: h, y: ""} : null;
 const putState = (how, url) => { try { history[how](spot, "", url); } catch {} };
@@ -4476,6 +4490,7 @@ if (viewIn(h0)) { S.view = viewIn(h0).v; setPart(viewIn(h0).y); S.wantSet = h0 =
 S.pendingOpen = titleIn(h0) || "";
 if (history.state && VIEWS.includes(history.state.v) && (S.pendingOpen || history.state.v === S.view)) { S.view = history.state.v; if (history.state.y) setPart(history.state.y); }   // after a reload
 if (/type=recovery/.test(location.hash)) A.recovering = true;
+watchTop();
 if (SHARED !== null) openShared();
 else SB.auth.onAuthStateChange((event, session) => {
   if (event === "PASSWORD_RECOVERY") { A.recovering = true; return setTimeout(() => showAuth("reset"), 0); }

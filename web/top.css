@@ -1,0 +1,33 @@
+/* The strip at the top on phones: it goes away while someone reads down the page and comes back as soon as they scroll up.
+   watchTop() in app.js sets .stuck, .away and .named on the header. The menu bar and the pen are inside this header, so it
+   never gets a transform or a filter: either would carry them along. */
+.pagename{display:none}
+@media (max-width:700px){
+ :root{--top:56px}
+ html{scroll-padding-top:calc(var(--top) + 12px)}
+ #app header.top{position:sticky;top:0;z-index:44;height:var(--top);padding:0 14px 0 var(--edge);transition:top .26s cubic-bezier(.3,.8,.4,1)}
+ #app header.top.away:not(:has(:is(.logo,.sbtn,.pbtn):focus-visible)){top:calc(var(--top)*-1 - 24px)}
+ /* over an open title it goes back into the page, so the title covers it and the menu bar stays on top */
+ body:has(#detail:not([hidden])) #app header.top{position:static}
+
+ header.top .lnmark{width:38px;height:38px}
+ header.top .tools{gap:8px}
+ header.top :is(.sbtn,.pbtn){position:relative;width:40px;height:40px}
+ header.top :is(.sbtn,.pbtn)::after{content:"";position:absolute;inset:-4px}
+ header.top .pbtn:not(.two){font-size:20px}
+
+ /* the page passes under it */
+ header.top.stuck{background:var(--paper)}
+ [data-look] header.top.stuck{background:var(--tex) 0 0/256px,var(--back)}
+ header.top::before{content:"";position:absolute;left:0;right:0;top:100%;height:9px;border-top:1px solid var(--line);background:linear-gradient(rgba(5,8,30,.26),transparent);opacity:0;transition:opacity .18s;pointer-events:none}
+ [data-look] header.top::before{height:12px;border:0}
+ header.top.stuck::before{opacity:1}
+ /* Cloth: the page keeps its rounded corners */
+ [data-look=cloth] header.top.stuck::after{--r1:radial-gradient(circle at 20px 21px,transparent 19.5px,#000 20px) 0 0/20px 21px no-repeat;--r2:radial-gradient(circle at 0 21px,transparent 19.5px,#000 20px) 100% 0/20px 21px no-repeat;content:"";position:absolute;left:0;right:0;top:calc(100% - 1px);height:21px;background:inherit;background-position:0 -55px;-webkit-mask:var(--r1),var(--r2);mask:var(--r1),var(--r2);pointer-events:none}
+
+ /* the page's name, once its title has gone under */
+ .pagename{display:block;position:absolute;left:calc(var(--edge) + 50px);right:120px;top:0;line-height:var(--top);font-size:19px;font-weight:700;letter-spacing:-.015em;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;opacity:0;transform:translateY(9px);transition:opacity .16s,transform .22s cubic-bezier(.2,.8,.3,1);pointer-events:none}
+ [data-look=cloth] .pagename{color:#fff}
+ .named .pagename{opacity:1;transform:none}
+}
+@media (max-width:700px) and (prefers-reduced-motion:reduce){#app header.top,header.top::before,.pagename{transition:none}}
