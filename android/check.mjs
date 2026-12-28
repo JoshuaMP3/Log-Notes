@@ -34,7 +34,14 @@ const js = expression => new Promise((ok, no) => {
 const link = (href, blank) => js(`(() => { const a = document.createElement("a"); a.href = ${JSON.stringify(href)}; ${blank ? 'a.target = "_blank"; a.rel = "noopener";' : ""} document.body.append(a); a.click(); a.remove(); })()`);
 const backToApp = async () => { sh(`am start -n ${APP}/.MainActivity`); await until("the app again", () => front().includes(APP)); };
 
-await until("the site", () => js("document.readyState === 'complete' && !!window.__logNotesApp && !!window.LNDownload"));
+try {
+  await until("the site", () => js("document.readyState === 'complete' && !!window.__logNotesApp && !!window.LNDownload"));
+} catch (e) {
+  picture("not-loaded");
+  console.log(await js("JSON.stringify([location.href, document.readyState, !!window.LogNotesApp, !!window.__logNotesApp, !!window.LNDownload, navigator.userAgent])").catch(x => x.message));
+  console.log(sh("logcat -d | grep -E 'chromium|AndroidRuntime' | tail -40"));
+  throw e;
+}
 console.log(await js("navigator.userAgent")); await wait(3000); picture("front");
 
 await check("a download lands in Downloads", async () => {
