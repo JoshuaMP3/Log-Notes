@@ -417,6 +417,8 @@ h1,h2,h3{margin:0;color:var(--ink)}
 .lcard{display:block;border:0;background:none;padding:0;font:inherit;color:var(--ink);text-align:left;text-decoration:none}
 .lcard>b{display:block;margin-top:14px;font-size:20px;line-height:1.25;overflow-wrap:anywhere}.lcard:hover>b{text-decoration:underline}
 .lcard>span:last-child,.lsay{color:var(--muted)}.lsay{margin:4px 0 0}
+/* card.css draws the Log It window under the same class name. A list is only its covers and its name. */
+.lcards .lcard{display:block}.lcards .lcard::before{content:none}
 .fan{display:flex;height:168px}
 .fan .pp{flex:none;width:112px;height:168px;margin-right:-60px;border:2px solid var(--paper);border-radius:8px;box-shadow:2px 0 8px rgba(9,23,38,.18)}
 .fan .pp .ph{padding:18px 8px 8px;font-size:13px}
