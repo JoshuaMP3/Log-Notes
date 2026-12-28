@@ -886,8 +886,8 @@ function wordsOf(e){
   if (!FOLDED.has(e)) { const t = titleOf(e); FOLDED.set(e, {name: fold(t["Title"]), all: fold([t["Title"], t["Creator"], t["Genres"], t["Series"], e["Format"], e["Tags"]].join(" ")), said: [e["Review"], ...linesOf(e).map(n => n.line)].filter(Boolean).map(x => [x, fold(x)])}); }
   return FOLDED.get(e);
 }
-/* A title fits when every word is somewhere in its name, creator, genres, series, format or tags. */
-const fitsWords = (e, q) => fold(q).split(/\s+/).every(w => wordsOf(e).all.includes(w));
+/* A title fits when every word is somewhere in its name, creator, genres, series, format or tags. "by" only joins a title to its creator, as in "Monster by Naoki Urasawa". */
+const fitsWords = (e, q) => fold(q).split(/[\s,]+/).filter((w, _, all) => w && (w !== "by" || all.length === 1)).every(w => wordsOf(e).all.includes(w));
 const FOUND = 5;   // of each kind
 /* A list fits when every word is in its name or the line about it. Titles first: those that start with the words, then those with a word that does, then the rest. */
 function findIn(q){
@@ -992,17 +992,22 @@ function shelfMeta(e, t){
   const L = lengthText(t); return L !== "—" ? `<span class="type">${esc(L.replace(/^(Short|Medium|Long), /, "").replace(/(seasons?), .*/, "$1"))}</span>` : "";
 }
 function renderLibrary(){
-  const all = mine(), rows = libRows(), used = document.activeElement && document.activeElement.dataset.narrow; setCtx(rows);
+  const all = mine(), rows = libRows(), used = document.activeElement && document.activeElement.dataset.narrow;
+  /* A search also shows what fits outside the picked medium, status and filters. The medium is kept between visits, so it's easy to forget it's on. */
+  const rest = S.q.trim().length > 1 ? mineAll().filter(e => matches(e) && !rows.includes(e)).sort((a, b) => titleOf(a)["Title"].localeCompare(titleOf(b)["Title"])) : []; setCtx([...rows, ...rest]);
   const listed = all.filter(e => matches(e) && fits(e)), counts = k => listed.filter(e => inGroup(e, k)).length;
   const groups = GROUPS.filter(g => all.some(e => inGroup(e, g[0])) || S.filter === g[0]);   // the picked one stays, even when it empties
   const chips = !groups.length ? "" : [["All",[],"All"]].concat(groups).map(g => `<button class="chip" data-filter="${esc(g[0])}" aria-pressed="${S.filter === g[0]}">${esc(g[0] === "All" ? "All" : groupLabel(g, S.media))}${g[0] === "All" ? "" : `<span class="n">${counts(g[0])}</span>`}</button>`).join("");
+  const covers = rows => `<div class="shelf">${rows.map(e => { const t = titleOf(e);
+    return `<button class="pc" data-open="${esc(e["Entry ID"])}">${ribbonCover(e, `<span class="strip" style="background:${mcol(t["Media Type"])}"></span>`)}<span class="t">${esc(t["Title"])}</span><span class="by">${esc([t["Creator"], t["Year"]].filter(Boolean).join(", "))}</span><span class="st${seasonsOf(t).length ? " show" : ""}"><span>${esc(label(e["Status"], t["Media Type"]))}</span>${shelfMeta(e, t)}</span></button>`; }).join("")}</div>`;
+  const table = rows => `<div class="scroll"><table class="ix"><thead><tr><th style="width:56px"><span hidden>Cover</span></th><th>Title</th><th>Status</th><th>Progress</th><th>Score</th><th>Length</th></tr></thead><tbody>${rows.map(e => { const t = titleOf(e), ns = newestScore(e);
+    return `<tr data-row="${esc(e["Entry ID"])}" tabindex="0"><td><div class="th" data-thumb-of="${esc(t["Title ID"])}">${thumbHTML(t)}</div></td><td><div class="tt">${esc(t["Title"])}</div><div class="sub">${esc([mediaName(t["Media Type"]).replace(/s$/, ""), t["Creator"], t["Year"]].filter(Boolean).join(", "))}</div></td><td>${esc(label(e["Status"], t["Media Type"]))}${e["Status"] === "Finished" && e["Finished"] ? " " + esc(/^\d{4}$/.test(e["Finished"]) ? e["Finished"] : shortDate(e["Finished"])) : ""}</td><td>${esc(progressText(e, t))}</td><td>${ns ? stamp(ns.score) : '<span class="muted">none yet</span>'}</td><td>${esc(lengthText(t))}</td></tr>`; }).join("")}</tbody></table></div>`;
+  const show = S.mode === "grid" || phone.matches ? covers : table;
   let body;
   if (!rows.length && all.length && narrowed()) body = `<div class="none"><p>${S.q.trim() ? "No titles match your search and filters." : "No titles match these filters."}</p><button class="btn" data-widen="all">${S.q.trim() ? "Clear both" : "Clear filters"}</button></div>`;
-  else if (!rows.length) body = `<p class="empty">${S.loaded ? (S.q ? "Flipped every page. No titles match that search." : all.length ? "No titles with this status yet." : canEdit() && !mineAll().length ? "First page, nothing on it. Log the last thing you loved." : "Nothing logged yet.") : "Reading your log…"}</p>`;
-  else if (S.mode === "grid" || phone.matches) body = `<div class="shelf">${rows.map(e => { const t = titleOf(e);
-    return `<button class="pc" data-open="${esc(e["Entry ID"])}">${ribbonCover(e, `<span class="strip" style="background:${mcol(t["Media Type"])}"></span>`)}<span class="t">${esc(t["Title"])}</span><span class="by">${esc([t["Creator"], t["Year"]].filter(Boolean).join(", "))}</span><span class="st${seasonsOf(t).length ? " show" : ""}"><span>${esc(label(e["Status"], t["Media Type"]))}</span>${shelfMeta(e, t)}</span></button>`; }).join("")}</div>`;
-  else body = `<div class="scroll"><table class="ix"><thead><tr><th style="width:56px"><span hidden>Cover</span></th><th>Title</th><th>Status</th><th>Progress</th><th>Score</th><th>Length</th></tr></thead><tbody>${rows.map(e => { const t = titleOf(e), ns = newestScore(e);
-    return `<tr data-row="${esc(e["Entry ID"])}" tabindex="0"><td><div class="th" data-thumb-of="${esc(t["Title ID"])}">${thumbHTML(t)}</div></td><td><div class="tt">${esc(t["Title"])}</div><div class="sub">${esc([mediaName(t["Media Type"]).replace(/s$/, ""), t["Creator"], t["Year"]].filter(Boolean).join(", "))}</div></td><td>${esc(label(e["Status"], t["Media Type"]))}${e["Status"] === "Finished" && e["Finished"] ? " " + esc(/^\d{4}$/.test(e["Finished"]) ? e["Finished"] : shortDate(e["Finished"])) : ""}</td><td>${esc(progressText(e, t))}</td><td>${ns ? stamp(ns.score) : '<span class="muted">none yet</span>'}</td><td>${esc(lengthText(t))}</td></tr>`; }).join("")}</tbody></table></div>`;
+  else if (!rows.length) body = `<p class="empty">${S.loaded ? (S.q ? rest.length ? "No titles here match that search." : "Flipped every page. No titles match that search." : all.length ? "No titles with this status yet." : canEdit() && !mineAll().length ? "First page, nothing on it. Log the last thing you loved." : "Nothing logged yet.") : "Reading your log…"}</p>`;
+  else body = show(rows);
+  if (rest.length) body += `<section class="rest"><h2 class="sec">Elsewhere in your library</h2>${show(rest)}</section>`;
   $("v-library").innerHTML = `<div class="pad">
    <div class="headrow"><div><h1 class="h1">Library</h1><p class="lede">${all.some(e => e.Example) ? "Example titles, only for the tour." : all.length ? `${plural(all.length, "title")}: ${mediaCount(all)}.` : "Nothing here yet."}</p></div>${libTabs("library")}
     <div class="ctl"><label><span hidden>Search the library</span><input id="lq" type="search" placeholder="Search titles, creators, tags" value="${esc(S.q)}"></label>
