@@ -61,13 +61,41 @@ async function games(q: string): Promise<Suggestion[]> {
 }
 
 const FORMATS: Record<string, string> = { MOVIE: "Movie", SPECIAL: "Special", OVA: "OVA", ONA: "Web series", MUSIC: "Music video", NOVEL: "Light novel", ONE_SHOT: "One-shot" };
+const ANI_LIST = `{ ${ANI_FIELDS} format popularity synonyms }`;
 async function anime(q: string, type: AniType): Promise<Suggestion[]> {
-  const found = (await ani(`query ($q: String, $t: MediaType) { Page(perPage: 15) { media(search: $q, type: $t, sort: SEARCH_MATCH, isAdult: false) {
-    ${ANI_FIELDS} format popularity synonyms } } }`, { q, t: type }))?.Page?.media ?? [];
-  return rank(q, found.map((m: any) => ({
+  const found = (await ani(`query ($q: String, $t: MediaType) { Page(perPage: 15) { media(search: $q, type: $t, sort: SEARCH_MATCH, isAdult: false) ${ANI_LIST} } }`, { q, t: type }))?.Page?.media ?? [];
+  const hits = found.map((m: any) => aniHit(m, type)), t = bare(q);
+  if (t.length > 1 && !hits.some((h: Hit) => h.names.some((n) => fits(t, n)))) {
+    try { const made = await animeBy(q, type); if (made.length) return made; } catch (e) { if (!hits.length) throw e; }
+  }
+  return rank(q, hits);
+}
+function aniHit(m: any, type: AniType): Hit {
+  return {
     title: { ...aniTitle(m, type), kind: FORMATS[m.format] ?? "", thumb: m.coverImage?.medium ?? null },
     names: [m.title?.english, m.title?.romaji, ...(m.synonyms ?? [])].filter(Boolean), fame: m.popularity ?? 0,
-  })));
+  };
+}
+/* AniList only searches titles, so "Monster Naoki Urasawa" finds nothing there. Then the last one, two or three words are taken for a name,
+   and only titles with someone of that name behind them count. All the ways to split it go in one request. */
+async function animeBy(q: string, type: AniType): Promise<Suggestion[]> {
+  const w = words(q), splits = [1, 2, 3].filter((n) => n < w.length).map((n) => {
+    const name = w.slice(-n), title = w.slice(0, -n);
+    if (title.length > 1 && title.at(-1) === "by") title.pop();
+    return { title: title.join(" "), name };
+  }).filter((x) => x.name[0] !== "by");
+  if (!splits.length) return [];
+  const vars = Object.fromEntries(splits.map((x, i) => ["q" + i, x.title]));
+  const got = await ani(`query ($t: MediaType, ${splits.map((_, i) => `$q${i}: String`).join(", ")}) { ${splits.map((_, i) =>
+    `p${i}: Page(perPage: 8) { media(search: $q${i}, type: $t, sort: SEARCH_MATCH, isAdult: false) ${ANI_LIST} }`).join(" ")} }`, { t: type, ...vars });
+  for (let i = splits.length - 1; i >= 0; i--) {   // the longest name first: it says the most
+    const { title, name } = splits[i], hits = (got?.[`p${i}`]?.media ?? []).filter((m: any) => {
+      const people = [...(m.staff?.edges ?? []).map((e: any) => e.node?.name?.full), ...(m.studios?.nodes ?? []).map((s: any) => s.name)].map(words);
+      return people.some((p) => name.every((n) => p.some((x) => x.startsWith(n))));
+    }).map((m: any) => aniHit(m, type)).filter((h: Hit) => h.names.some((n) => fits(bare(title), n)));
+    if (hits.length) return rank(title, hits);
+  }
+  return [];
 }
 
 /* Open Library matches whole words, so a title that's still being typed ("harry pott") often finds nothing well known.
