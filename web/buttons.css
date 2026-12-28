@@ -35,13 +35,5 @@
 [data-look=paper] .btn{border-radius:5px}
 [data-look=print] .btn{border-radius:3px}
 
-/* the pen on phones is a tab: it only takes the material, and it stays where it is when pressed */
-@media (max-width:700px){
- [data-look] body #addBtn.logit:not(#z):active{transform:none;filter:brightness(.88)}
- [data-look=cloth] body #addBtn.logit:not(#z){border-radius:0 0 12px 12px}
- [data-look=cloth] body #addBtn.logit:not(#z)::before{top:0;border-top:0;border-radius:0 0 8px 8px}
- [data-look=paper] body #addBtn.logit:not(#z){border-radius:0 0 8px 8px}
- [data-look=print] body #addBtn.logit:not(#z){border-radius:0 0 4px 4px;box-shadow:none}
-}
 @media (max-width:350px){[data-look=cloth] .quick .btn.act{padding:0}[data-look=cloth] .quick .btn.act::before{inset:3px 1px!important}}
 @media (prefers-reduced-motion:reduce){[data-look] :is(.btn.act,.btn.logit,.upbar .btn,.df .btn[type=button]:not(.ghost,.stay,.del,.danger)):active{transform:none!important}}
