@@ -67,7 +67,8 @@ final class LogNotesTests: XCTestCase {
         XCTAssertFalse(app.web.url!.path().contains("terms"))
     }
 
-    func testConfirmAsks() async throws {
+    /// Runs last (tests go in name order): nobody answers the question here, and the page waits until somebody does.
+    func testZConfirmAsks() async throws {
         _ = await js("setTimeout(() => { window.said = confirm('Log out anyway?'); }, 0); return 1")
         try await until("the question") { (self.app.presentedViewController as? UIAlertController)?.message == "Log out anyway?" }
     }

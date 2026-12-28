@@ -32,6 +32,7 @@ jobs:
           gh release view test-builds >/dev/null 2>&1 || gh release create test-builds --draft --title "Test builds" --notes "Made by the app workflows. Not published."
           gh release upload test-builds out/LogNotes.ipa --clobber
       - name: Test in a simulator
+        timeout-minutes: 15
         run: |
           id=$(xcrun simctl list devices available -j | python3 -c "import json,sys; print([d['udid'] for r, l in sorted(json.load(sys.stdin)['devices'].items()) if 'iOS' in r for d in l if d['name'].startswith('iPhone')][-1])")
           xcrun simctl list devices | grep "$id"
