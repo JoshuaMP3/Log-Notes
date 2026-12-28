@@ -1919,7 +1919,7 @@ function profButtons(me, any, small){
 /* Goals has no tab of its own on a phone, so the profile has a row that opens it. */
 function goalsRow(){
   const yr = thisYear(), names = (S.goals || []).filter(g => g["Member"] === S.viewing && String(g["Year"]) === yr).map(g => goalBrief(g).title), low = s => s.charAt(0).toLowerCase() + s.slice(1);
-  const say = !names.length ? "Nothing set yet" : names.length > 2 ? `${names[0]}, and ${names.length - 1} more` : names.map((n, i) => i ? low(n) : n).join(", ");
+  const say = !names.length ? "Nothing set yet" : names.length > 2 ? `${names[0]}, plus ${names.length - 1} more goals` : names.map((n, i) => i ? low(n) : n).join(", ");
   return `<button class="goalrow" data-tab="goals"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5.5 21V4"/><path d="M5.5 4.6c4-2 6.5 1.7 13 .3l-2.5 4.5 2.5 4.5c-6.5 1.4-9-2.3-13-.3"/></svg><span><b>Goals for ${esc(yr)}</b><small>${esc(say)}</small></span><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg></button>`;
 }
 function renderProfile(){
