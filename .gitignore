@@ -5,3 +5,4 @@ supabase/functions/.env
 
 ios/build/
 ios/out/
+android/out/

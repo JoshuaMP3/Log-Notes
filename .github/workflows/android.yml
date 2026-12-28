@@ -1,0 +1,48 @@
+# Builds the Android app with a throwaway key and tries it in an emulator. It never touches the website.
+name: Check Android app
+
+on:
+  push:
+    paths: ["android/**", ".github/workflows/android.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: write   # to put the pictures in a draft release, which only the owner sees
+
+jobs:
+  android:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      GH_TOKEN: ${{ github.token }}
+    defaults:
+      run:
+        working-directory: android
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Build
+        run: |
+          sudo apt-get update -q && sudo apt-get install -y -q aapt apksigner zipalign dalvik-exchange
+          curl -sSfo /tmp/android.jar https://repo1.maven.org/maven2/org/robolectric/android-all/14-robolectric-10818077/android-all-14-robolectric-10818077.jar
+          keytool -genkeypair -keystore /tmp/test.p12 -storetype PKCS12 -storepass throwaway -alias t -keyalg RSA -validity 30 -dname CN=Test
+          DEBUGGABLE=1 ANDROID_JAR=/tmp/android.jar KEYSTORE=/tmp/test.p12 KEYSTORE_PASS=throwaway ./build.sh
+      - name: Let the emulator use the processor directly
+        run: echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules && sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - name: Try it in an emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          working-directory: android
+          script: adb install out/LogNotes.apk && node check.mjs 2>&1 | tee out/result.txt && ! grep -qE "^FAIL|Error" out/result.txt
+      - name: Keep the pictures
+        if: always()
+        run: |
+          mkdir -p out/pictures && (cd out && zip -qry android-check.zip pictures result.txt || true)
+          gh release view test-builds >/dev/null 2>&1 || gh release create test-builds --draft --title "Test builds" --notes "Made by the app workflows. Not published."
+          gh release upload test-builds out/android-check.zip --clobber
