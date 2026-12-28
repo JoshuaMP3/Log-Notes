@@ -24,7 +24,7 @@
 <meta name="twitter:card" content="summary_large_image">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Familjen+Grotesk:wght@400;500;600;700&family=Courier+Prime:ital,wght@0,400;0,700;1,400&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="dark.css?v=6">
+<link rel="stylesheet" href="dark.css?v=7">
 <link rel="stylesheet" href="front.css?v=1">
 <style>
 :root{color-scheme:light;--paper:#F1F6FD;--desk:#E8EDF5;--tab:#DCE3ED;--white:#FFFFFF;--ink:#091726;--muted:#5B6775;--line:#CFD5DE;
@@ -66,7 +66,7 @@ h1,h2,h3{margin:0;color:var(--ink)}
 .logo{display:flex;align-items:center;gap:10px;background:none;border:0;padding:0 0 12px;color:var(--ink);font:700 24px var(--sans);letter-spacing:-.02em}
 .lnmark{display:block;flex:none}
 .brand .logo{padding-bottom:8px}
-.tabs{display:flex;gap:4px}
+.tabs{display:flex;gap:4px}.tabs .ic{display:none}
 .tabs button{border:0;background:var(--tab);color:var(--muted);font:500 16px var(--sans);padding:10px 20px 12px;border-radius:12px 12px 0 0;min-height:44px}
 .tabs button:hover{color:var(--ink)}
 .tabs button[aria-selected=true]{background:var(--paper);color:var(--ink);font-weight:600;padding:12px 20px 14px}
@@ -225,10 +225,10 @@ h1,h2,h3{margin:0;color:var(--ink)}
  <div class="brand">
   <button class="logo" id="t-logo" aria-label="Log Notes home" title="Log Notes home"><svg class="lnmark" width="46" height="46" aria-hidden="true"><use href="#lnmark"/></svg></button>
   <nav class="tabs" role="tablist" aria-label="Sections">
-   <button role="tab" id="t-home" aria-selected="true">Home</button>
-   <button role="tab" id="t-library" aria-selected="false">Library</button>
-   <button role="tab" id="t-reviews" aria-selected="false">Reviews</button>
-   <button role="tab" id="t-goals" aria-selected="false">Goals</button>
+   <button role="tab" id="t-home" aria-selected="true"><svg class="ic" width="26" height="26" viewBox="0 0 24 24" aria-hidden="true"><g class="o" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 10.8 12 4l8 6.8V19a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 19Z"/><path d="M9.5 20.5V15h5v5.5"/></g><g class="f" fill="currentColor"><path fill-rule="evenodd" d="M11.35 3.2a1 1 0 0 1 1.3 0l8 6.8a1 1 0 0 1 .35.8V19a2.5 2.5 0 0 1-2.5 2.5h-3V15a1 1 0 0 0-1-1h-5a1 1 0 0 0-1 1v6.5h-3A2.5 2.5 0 0 1 3 19v-8.2a1 1 0 0 1 .35-.8Z"/></g></svg><span>Home</span></button>
+   <button role="tab" id="t-library" aria-selected="false"><svg class="ic" width="26" height="26" viewBox="0 0 24 24" aria-hidden="true"><g class="o" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="4" width="4.6" height="16.5" rx="1"/><rect x="8.1" y="7" width="4.6" height="13.5" rx="1"/><path d="m14.4 7.3 3.5-.95a.9.9 0 0 1 1.1.63l3 11.6a.9.9 0 0 1-.63 1.1l-3.1.82a.9.9 0 0 1-1.1-.63Z"/></g><g class="f" fill="currentColor"><rect x="2.6" y="3.2" width="5.2" height="18.2" rx="1.4"/><rect x="8.8" y="6.2" width="4.6" height="15.2" rx="1.4"/><path d="M14.9 6.4 17.8 5.6a1.7 1.7 0 0 1 2.1 1.2l3 11.7a1.7 1.7 0 0 1-1.2 2.1l-2.9.8a1.7 1.7 0 0 1-2.1-1.2L13.7 8.5a1.7 1.7 0 0 1 1.2-2.1Z"/></g></svg><span>Library</span></button>
+   <button role="tab" id="t-reviews" aria-selected="false"><svg class="ic" width="26" height="26" viewBox="0 0 24 24" aria-hidden="true"><g class="o" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m12 3.6 2.6 5.3 5.8.85-4.2 4.1 1 5.8L12 16.9l-5.2 2.75 1-5.8-4.2-4.1 5.8-.85Z"/></g><g class="f" fill="currentColor"><path stroke="currentColor" stroke-width="2" stroke-linejoin="round" d="m12 3.6 2.6 5.3 5.8.85-4.2 4.1 1 5.8L12 16.9l-5.2 2.75 1-5.8-4.2-4.1 5.8-.85Z"/></g></svg><span>Reviews</span></button>
+   <button role="tab" id="t-goals" aria-selected="false"><svg class="ic" width="26" height="26" viewBox="0 0 24 24" aria-hidden="true"><g class="o" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5.5 21V4"/><path d="M5.5 4.6c4-2 6.5 1.7 13 .3l-2.5 4.5 2.5 4.5c-6.5 1.4-9-2.3-13-.3"/></g><g class="f" fill="currentColor"><path stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M5.5 21V4.6c4-2 6.5 1.7 13 .3l-2.5 4.5 2.5 4.5c-6.5 1.4-9-2.3-13-.3"/></g></svg><span>Goals</span></button>
   </nav>
  </div>
  <div class="tools">
@@ -1039,10 +1039,11 @@ dialog:has(.qlist)>form{display:flex;flex-direction:column;min-height:0}
 </style>
 <link rel="stylesheet" href="recap.css?v=1">
 <link rel="stylesheet" href="tour.css?v=1">
-<link rel="stylesheet" href="phone.css?v=26">
-<link rel="stylesheet" href="looks.css?v=4">
+<link rel="stylesheet" href="phone.css?v=27">
+<link rel="stylesheet" href="looks.css?v=5">
 <link rel="stylesheet" href="card.css?v=1">
-<link rel="stylesheet" href="buttons.css?v=1">
+<link rel="stylesheet" href="buttons.css?v=2">
+<link rel="stylesheet" href="bar.css?v=1">
 <div class="note-ov" id="post" hidden>
  <div class="note-wrap">
   <div class="note-pg" id="notePg">

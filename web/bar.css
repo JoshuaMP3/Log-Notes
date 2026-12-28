@@ -1,0 +1,47 @@
+/* The menu bar on phones: one strip of the look's material with an icon for each page and the pen in the middle.
+   A paper tab pulls up from the bottom edge behind the icon of the open page. The names are there for screen readers only.
+   Its height is --bar in phone.css. Loaded last; #app keeps these rules ahead of the tab textures wider screens use. */
+@media (max-width:700px){
+ :root{--off:#465261}
+ [data-look=cloth],[data-theme=dark]{--off:rgba(255,255,255,.8)}
+ [data-look=print]:not([data-theme=dark]){--off:rgba(9,23,38,.82)}
+
+ #app .tabs{position:fixed;left:0;right:0;bottom:0;z-index:45;width:auto;height:var(--bar);padding:0 4px;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:0;overflow:hidden;overflow:clip;background:var(--strip);box-shadow:inset 0 1px 0 rgba(9,23,38,.14)}
+ #app .tabs button{position:relative;isolation:isolate;min-height:0;padding:0;border-radius:0;background:none;box-shadow:none;color:var(--off);display:grid;place-items:center;transition:color .16s}
+ #app .tabs button[aria-selected=true]{color:var(--ink)}
+ #app #t-reviews{grid-column:4}
+ #app .tabs button>span,#app .btn.logit>span{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+ #app .tabs .ic{display:block;transition:transform .18s cubic-bezier(.3,1.6,.5,1)}
+ .tabs button:active .ic{transform:scale(.88)}
+ .tabs [aria-selected=false] .f,.tabs [aria-selected=true] .o{display:none}
+ #app .tabs button:focus-visible{outline:2.5px solid currentColor;outline-offset:-5px;border-radius:12px}
+
+ /* the paper tab: it waits below the edge, and what's below the edge is cut off */
+ .tabs button::before{content:"";position:absolute;z-index:-1;inset:5px 3px 0;border-radius:13px 13px 0 0;background:var(--paper);box-shadow:inset 0 1px 0 #fff,0 -2px 7px -2px rgba(5,8,30,.45);transform:translateY(110%);transition:transform .16s ease-in}
+ .tabs button[aria-selected=true]::before{transform:none;transition:transform .3s cubic-bezier(.25,1.35,.5,1)}
+ [data-theme=dark] .tabs button::before{background-color:color-mix(in srgb,var(--paper) 86%,#fff);box-shadow:inset 0 1.5px 0 rgba(255,255,255,.3),0 -2px 7px -2px #000}
+
+ /* the pen: a patch on the strip, in Log It's violet */
+ #app #addBtn{--w:calc((100vw - 8px)/5 - 14px);position:fixed;left:50%;bottom:5px;z-index:46;width:var(--w);height:42px;min-height:0;margin-left:calc(var(--w)/-2);padding:0;border:0;border-radius:13px;box-shadow:none;transform:none}
+ #app #addBtn .pencil{width:24px;height:24px}
+ #app #addBtn:active{transform:scale(.95)}
+ #app #addBtn:focus-visible{outline-color:#fff;outline-offset:-4px}
+
+ /* Cloth */
+ [data-look=cloth] #app .tabs{background:var(--weave) 0 0/256px,var(--cloth);box-shadow:0 -6px 12px -4px rgba(5,8,30,.42)}
+ [data-look=cloth] .tabs button::before{background-image:var(--grain);background-size:256px}
+ [data-look=cloth] #app #addBtn{box-shadow:inset 0 1px 0 rgba(255,255,255,.35),0 2px 5px -1px rgba(5,8,30,.55)}
+ [data-look=cloth] #addBtn::before{border-radius:9px}
+
+ /* Paper */
+ [data-look=paper] #app .tabs{background:var(--grain) 0 0/256px,var(--strip);box-shadow:inset 0 2px 3px rgba(9,23,38,.2)}
+ [data-look=paper] .tabs button::before{background-image:var(--grain);background-size:256px;border-radius:8px 8px 0 0}
+ [data-look=paper] #app #addBtn{border-radius:9px;box-shadow:inset 0 1.5px 0 rgba(255,255,255,.38),0 1px 0 #EDF2F9,0 2px 0 #9FADC0,0 5px 6px -3px rgba(9,23,38,.5)}
+
+ /* Print */
+ [data-look=print] #app .tabs{background:var(--specks) 0 0/256px,var(--print);box-shadow:none}
+ [data-look=print] .tabs button::before{border-radius:4px 4px 0 0;box-shadow:none}
+ [data-look=print] #app #addBtn{border-radius:4px;box-shadow:3px 3px 0 #091726}
+ [data-look=print][data-theme=dark] #app #addBtn{box-shadow:3px 3px 0 #0A0818}
+}
+@media (max-width:700px) and (prefers-reduced-motion:reduce){.tabs button::before,.tabs button[aria-selected=true]::before,#app .tabs .ic{transition:none}#app #addBtn:active{transform:none}}

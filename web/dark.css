@@ -40,9 +40,6 @@
 [data-theme=dark] .note-rule{background:#B3A2E6}
 [data-theme=dark] .toast{box-shadow:0 12px 30px -10px #000}
 @media (max-width:700px){
- [data-theme=dark] .tabs button{color:#A3B2C5;background:#1C2C3E;box-shadow:inset 0 5px 5px -5px #000}
- [data-theme=dark] .tabs button[aria-selected=true]{color:var(--ink);background:var(--paper);box-shadow:none}
- [data-theme=dark] .btn.logit{box-shadow:none}
  [data-theme=dark] .plate-act .btn.ink{border-color:#5C7089;background:var(--paper);color:var(--ink)}
  [data-theme=dark] .upbar .btn{background:var(--action);border-color:var(--action);color:#fff}
  [data-theme=dark] :is(.ctl input,.seg button[aria-pressed=false],.more select,.narrow select:not([data-on])){border-color:#5C7089}
