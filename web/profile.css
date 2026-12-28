@@ -1,0 +1,57 @@
+/* The profile on phones, and the ways to it and to Goals. It opens on the paper someone picked, edge to edge, with their stamp, name and line on it.
+   Under that: four icons (profButtons() in app.js), a count of each medium on one line, and the rest of the page.
+   Someone else's shared log keeps its own nameplate from phone.css. */
+#t-profile,#goalsBtn{display:none}   /* wider screens have the Goals tab and the stamp in the corner instead */
+@media (max-width:700px){
+ .prof .plate{margin:-14px calc(var(--edge)*-1) 0}
+ .prof .plate-in{padding:24px var(--edge) 0;grid-template-columns:auto minmax(0,1fr);gap:0 16px;border:0;border-bottom:1px solid var(--line);border-radius:0;background-color:transparent}
+ .prof .paper-ruled{border:0;background-image:repeating-linear-gradient(to top,var(--line) 0 1px,transparent 1px 32px)}   /* counted from the bottom, so the last line always closes it */
+ .prof .mono:not(.two){font-size:42px}
+ .prof .mono{width:80px;height:80px}
+ .prof .plate-tx>h1{line-height:1.25;margin:0!important;overflow-wrap:anywhere}
+ .prof .plate-tx>.h1.long{font-size:26px!important;letter-spacing:-.02em}
+ .prof .plate-tx .ruled{margin-top:20px;padding-top:4px;min-height:12px;font-size:16px}
+ .prof .plate-tx .ruled .hi{position:relative;top:5px}
+ [data-look=cloth] .prof .plate{margin-top:-24px}
+ [data-look=cloth] .prof .plate-in{padding-top:34px;border-radius:20px 20px 0 0}
+
+ .pacts{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);margin:20px -6px 0}
+ .pacts button{display:grid;justify-items:center;gap:6px;padding:0;border:0;border-radius:12px;background:none;color:var(--ink);font-size:14px;font-weight:500}
+ .pacts i{display:grid;place-items:center;width:48px;height:48px;border:1.5px solid var(--line);border-radius:50%;background:var(--paper);transition:transform .16s}
+ .pacts button>span{position:relative;line-height:18px}
+ .pacts button:active i{transform:scale(.92)}
+ .pacts button:focus-visible{outline:none}
+ .pacts button:focus-visible i{outline:3px solid var(--action);outline-offset:2px}
+ .prof>.plate-act{margin-top:20px}
+ .prof>.plate-act .btn{width:100%;min-height:48px}
+
+ .mcounts{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:0;margin-top:24px}
+ .mcounts div,.mcounts div.zero{display:grid;justify-items:center;gap:0;min-width:0;padding:10px 0 0;border:0;border-top:6px solid;border-radius:0;background:none}
+ .mcounts div:first-child{border-top-left-radius:3px}
+ .mcounts div:last-child{border-top-right-radius:3px}
+ .mcounts b{font-size:22px;line-height:1.1}
+ .mcounts span{font-size:14px;font-weight:400;line-height:1.3}
+ .prof .favs{margin-top:0}
+
+ /* Goals: a row on the profile, the flag at the top of every page, and a link under This year on Home */
+ .goalrow{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:14px;width:100%;margin-top:22px;padding:12px 0;border:0;border-block:1px solid var(--line);background:none;color:var(--ink);text-align:left}
+ .goalrow b{display:block;font-size:17px;font-weight:600}
+ .goalrow small{display:block;font-size:15px;color:var(--muted);overflow-wrap:anywhere}
+ .seegoals{margin-top:10px;min-height:44px}
+ #goalsBtn{display:grid}
+ #goalsBtn .f,#goalsBtn[aria-current] .o{display:none}
+ #goalsBtn[aria-current] .f{display:inline}
+ #goalsBtn[aria-current]{background:var(--ink);color:var(--paper)}
+
+ /* the profile is the menu bar's last tab, shown as the person's own stamp */
+ #app #t-goals,#app #pBtn{display:none}
+ #app #t-profile{grid-column:5}
+ .pstamp{display:grid;place-items:center;width:32px;height:32px;border:2px solid var(--accent);border-radius:50%;background:var(--atint);color:var(--accent);font:700 18px/1 var(--type);transition:transform .18s cubic-bezier(.3,1.6,.5,1)}
+ .pstamp.sq{border-radius:9px}
+ .pstamp.two{font-size:14px}
+ .pstamp b{transform:rotate(-6deg) translateY(1px)}
+ #t-profile[aria-selected=true] .pstamp{background:var(--accent);color:var(--paper)}
+ #t-profile:active .pstamp{transform:scale(.88)}
+}
+@media (max-width:350px){.pacts button,.mcounts span{font-size:13px}}
+@media (prefers-reduced-motion:reduce){.pacts i,.pstamp{transition:none}.pacts button:active i,#t-profile:active .pstamp{transform:none}}

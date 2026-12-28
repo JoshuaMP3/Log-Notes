@@ -31,7 +31,7 @@ window.LNTour = (() => {
 
   /* ----- drawing ----- */
   const $ = s => box.querySelector(s), page = s => [...document.querySelectorAll(s)].find(x => x.offsetWidth);
-  const parts = () => ({desk: page("#v-home .ph-lead") || page("#v-home .desk") || page("#v-home .going") || page("#v-home .firsts") || page("#v-home .home-in>.empty"), lib: page("#t-library"), pro: page("#pBtn"), log: page("#addBtn")});
+  const parts = () => ({desk: page("#v-home .ph-lead") || page("#v-home .desk") || page("#v-home .going") || page("#v-home .firsts") || page("#v-home .home-in>.empty"), lib: page("#t-library"), pro: page("#pBtn") || page("#t-profile"), log: page("#addBtn")});
   function draw(){
     const s = STOPS()[at];
     box.className = at ? "at-" + s.of : "asks";
@@ -59,9 +59,8 @@ window.LNTour = (() => {
     window.scrollTo(0, 0);
     const r = lit(); if (!r) return;
     const of = STOPS()[at].of, small = app.phone(), end = small && of === "desk" ? noteTop() - 26 : innerHeight - 24;
-    if (of === "lib" || of === "log" && small) return;
+    if (of === "lib" || of !== "desk" && small) return;
     if (r.b > end) window.scrollTo(0, Math.max(0, small ? r.b - end : Math.min(r.b - end, r.t - 26)));   // on a short phone the top of the cover may go, never the buttons
-    if (of === "pro" && small) window.scrollTo(0, Math.max(0, Math.min(r.t - 14, r.b + 24 + $(".tr-note").offsetHeight - innerHeight + 90)));
   }
   const noteTop = () => $(".tr-note").getBoundingClientRect().top;
   function place(){
@@ -73,8 +72,7 @@ window.LNTour = (() => {
     const w = note.offsetWidth, h = note.offsetHeight, mid = (r.l + r.r) / 2, fit = (x, most) => Math.max(14, Math.min(most, x));
     const put = (x, y) => { note.style.left = x + "px"; note.style.top = y + "px"; note.style.right = note.style.bottom = "auto"; };
     const point = (x, up) => { arr.style.left = Math.max(18, Math.min(w - 38, mid - x - 10)) + "px"; arr.style[up ? "top" : "bottom"] = "-9px"; };
-    if (small && of !== "pro") return of === "desk" ? note.classList.add("free") : point(note.getBoundingClientRect().left, false);   // the note's own place, above the bar at the bottom
-    if (small) { note.style.bottom = "auto"; note.style.top = r.b + 22 + "px"; return point(14, true); }
+    if (small) return of === "desk" ? note.classList.add("free") : point(note.getBoundingClientRect().left, false);   // the note's own place, above the bar at the bottom
     if (of !== "desk") { const x = fit(of === "lib" ? r.l : r.r + 2 - w, innerWidth - w - 14); put(x, r.b + 24); return point(x, true); }
     if (r.r + pad + 26 + w <= innerWidth - 14) { put(r.r + pad + 26, fit(r.t + 36, innerHeight - h - 14)); arr.style.left = "-9px"; arr.style.top = "44px"; return; }
     note.classList.add("free"); put(fit(r.r + 20 - w, innerWidth - w - 14), fit(r.b - 60, innerHeight - h - 14));   // no room beside it, so the note covers a corner

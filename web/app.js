@@ -554,6 +554,11 @@ function renderHeader(){
   pb.querySelector("span").textContent = ps.initials; pb.className = "pbtn " + stampClass(ps);
   pb.setAttribute("aria-label", S.me ? "Your profile" : S.canWrite === false ? "About this page" : "Start your log"); pb.title = pb.getAttribute("aria-label");
   if (S.view === "profile" && S.me) pb.setAttribute("aria-current", "page"); else pb.removeAttribute("aria-current");
+  /* on a phone the profile is the menu bar's last tab, and Goals sits at the top of the page, next to search */
+  const tp = $("t-profile"), gb = $("goalsBtn");
+  tp.querySelector("i").className = "pstamp " + stampClass(ps); tp.querySelector("b").textContent = ps.initials; tp.querySelector("span").textContent = S.me ? "Profile" : pb.title;
+  tp.setAttribute("aria-selected", S.view === "profile" || S.view === "stats" || (S.view === "history" && HIST.from === "profile"));
+  if (S.view === "goals" || S.view === "recap") gb.setAttribute("aria-current", "page"); else gb.removeAttribute("aria-current");
   $("addBtn").hidden = $("findBtn").hidden = !canEdit();
   ["home","library","reviews","goals"].forEach(k => $("t-" + k).setAttribute("aria-selected", S.view === k || (k === "goals" && S.view === "recap") || (k === "home" && S.view === "history" && !HIST.from) || (k === "library" && ["browse", "lists", "list"].includes(S.view))));
   VIEWS.forEach(k => { $("v-" + k).hidden = S.view !== k; });
@@ -827,7 +832,7 @@ function renderHome(){
    <div class="yearcard"><h2 style="font-size:18px">This year</h2>
     ${target ? `<p class="muted" style="margin:4px 0 12px;font-size:15px">Goal: finish ${target}${aim.media ? " " + MNOUN[aim.media][1] : ""} in ${yr}.</p>
      <div style="display:flex;align-items:baseline;gap:8px"><span class="type" style="font-size:40px;font-weight:700">${doneYear}</span><span class="muted">of ${target}${goal["Pace"] ? ", " + esc(String(goal["Pace"]).toLowerCase()) : ""}</span></div>
-     <div class="ticks" style="grid-template-columns:repeat(${Math.min(target, 30)},minmax(0,1fr))" aria-hidden="true">${Array.from({length: Math.min(target, 30)}, (_, i) => `<i class="${i < doneYear ? "on" : ""}"></i>`).join("")}</div>`
+     <div class="ticks" style="grid-template-columns:repeat(${Math.min(target, 30)},minmax(0,1fr))" aria-hidden="true">${Array.from({length: Math.min(target, 30)}, (_, i) => `<i class="${i < doneYear ? "on" : ""}"></i>`).join("")}</div>${canEdit() ? `<button class="lnk under ph-only seegoals" data-tab="goals">See your goals</button>` : ""}`
      : `<p style="margin:4px 0 0;display:flex;align-items:baseline;gap:8px"><span class="type" style="font-size:40px;font-weight:700">${doneYear}</span><span class="muted">finished in ${yr}</span></p>${canEdit() ? `<button class="lnk" data-tab="goals" style="margin-top:6px">Set a goal</button>` : ""}`}
    </div>
    <div><h2 class="sec" style="font-size:18px;margin-bottom:10px">Coming soon</h2>
@@ -1857,7 +1862,8 @@ function goalBrief(g){
   const pct = t ? Math.min(100, n / t * 100) : 0;
   return {title, n, t, pct, note, color: pct >= 100 || /^on pace/i.test(g["Pace"] || "") ? "var(--good)" : "var(--primary)"};
 }
-const sinceText = (prof, all) => { const d = [prof["Since"], ...all.map(e => dateOnly(e["Added"]))].filter(Boolean).sort()[0]; return d ? "Keeping notes since " + new Date(d + "T12:00").toLocaleDateString(undefined, {month:"long", year:"numeric"}) + "." : "No notes yet."; };
+const sinceWhen = (prof, all) => { const d = [prof["Since"], ...all.map(e => dateOnly(e["Added"]))].filter(Boolean).sort()[0]; return d ? new Date(d + "T12:00").toLocaleDateString(undefined, {month:"long", year:"numeric"}) : ""; };
+const sinceText = (prof, all) => { const d = sinceWhen(prof, all); return d ? "Keeping notes since " + d + "." : "No notes yet."; };
 const NOTES_SHOWN = 5;   // on the profile, until "Show all" is chosen
 /* ----- the look of a profile and its public page. The first choice of each is the standard one ----- */
 const PAGE = {
@@ -1897,6 +1903,25 @@ function topsHTML(tops, who, me, st){
       return `<div style="min-width:0"><p class="grp"><i style="background:${x.col}" aria-hidden="true"></i>${esc(x.name)}</p>${e ? `<button class="pc" data-open="${esc(e["Entry ID"])}">${taped(t, i, st)}<span class="t">${esc(t["Title"])}</span><span class="row"><span>${esc(MKEY[m] || m)}</span>${stamp(scoreOf(e))}</span></button>` : `<div class="none">Nothing rated yet</div>`}</div>`; }).join("")}</div>
     ${me && mineAll().length ? `<div class="favask"><p>Pick up to four favorites to show here instead.</p><button class="btn" id="editFavs">Pick favorites</button></div>` : ""}`;
 }
+/* On a phone the four buttons are icons in a row, with a short name under each. The full name stays for screen readers. */
+const PROF_ICONS = {
+  share: '<path d="M12 15V3.6"/><path d="m7.8 7.6 4.2-4.2 4.2 4.2"/><path d="M7.5 11H6.2A1.7 1.7 0 0 0 4.5 12.7v6.6A1.7 1.7 0 0 0 6.2 21h11.6a1.7 1.7 0 0 0 1.7-1.7v-6.6a1.7 1.7 0 0 0-1.7-1.7h-1.3"/>',
+  history: '<path d="M3.6 12a8.5 8.5 0 1 0 2.7-6.2L3.6 8.3"/><path d="M3.6 3.8v4.5h4.5"/><path d="M12 7.6V12l3 1.9"/>',
+  edit: '<circle cx="9.5" cy="7.8" r="3.8"/><path d="M3 20.2c.2-3.7 2.8-6 6.5-6 .9 0 1.7.1 2.5.4"/><path d="m13.5 20.8.5-2.6 4.9-4.9a1.5 1.5 0 0 1 2.1 2.1l-4.9 4.9Z"/>',
+  settings: '<path d="M4 7h7.5"/><path d="M16.5 7H20"/><circle cx="14" cy="7" r="2.4"/><path d="M4 16.8h3.5"/><path d="M12.5 16.8H20"/><circle cx="10" cy="16.8" r="2.4"/>'
+};
+const profIcon = (icon, attr, name) => `<button ${attr}><i><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${PROF_ICONS[icon]}</svg></i><span>${name}</span></button>`;
+function profButtons(me, any, small){
+  if (!me) return !S.me && S.canWrite !== false && S.uid ? `<div class="plate-act"><button class="btn ink" id="joinBtn">Start your log</button></div>` : "";
+  if (small) return `<div class="pacts">${profIcon("share", `id="openShare"`, `Share<span class="sr"> your log</span>`)}${any ? profIcon("history", `data-tab="history"`, `<span class="sr">Full </span>History`) : ""}${profIcon("edit", `id="editProf"`, `Edit<span class="sr"> profile</span>`)}${profIcon("settings", `id="openSet"`, "Settings")}</div>`;
+  return `<div class="plate-act"><button class="btn ink" id="editProf">Edit profile</button><button class="btn" id="openSet">Settings</button><button class="btn" id="openShare">Share your log</button>${any ? `<button class="btn" data-tab="history">Full history</button>` : ""}</div>`;
+}
+/* Goals has no tab of its own on a phone, so the profile has a row that opens it. */
+function goalsRow(){
+  const yr = thisYear(), names = (S.goals || []).filter(g => g["Member"] === S.viewing && String(g["Year"]) === yr).map(g => goalBrief(g).title), low = s => s.charAt(0).toLowerCase() + s.slice(1);
+  const say = !names.length ? "Nothing set yet" : names.length > 2 ? `${names[0]}, plus ${names.length - 1} more goals` : names.map((n, i) => i ? low(n) : n).join(", ");
+  return `<button class="goalrow" data-tab="goals"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5.5 21V4"/><path d="M5.5 4.6c4-2 6.5 1.7 13 .3l-2.5 4.5 2.5 4.5c-6.5 1.4-9-2.3-13-.3"/></svg><span><b>Goals for ${esc(yr)}</b><small>${esc(say)}</small></span><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg></button>`;
+}
 function renderProfile(){
   const who = S.viewing, all = mineAll(), me = who === S.me && canEdit();
   const prof = (S.profiles || []).find(p => p["Member"] === who) || {}, st = pageStyle(DB.prof && DB.prof.page_style, who);
@@ -1906,24 +1931,27 @@ function renderProfile(){
   const notes = all.filter(e => linesOf(e).length).sort((a, b) => String(linesOf(b)[0].written_at || "").localeCompare(String(linesOf(a)[0].written_at || ""))), few = S.allNotes ? notes : notes.slice(0, NOTES_SHOWN);
   const others = (S.set ? S.set.members : []).filter(m => m !== who);
   setCtx(favs.length ? favs : tops.filter(x => x.best).map(x => x.best));
+  const small = phone.matches, acts = profButtons(me, all.length > 0, small), taping = me && favs.length ? favsHTML(favs, st) : "", since = sinceWhen(prof, all);   // on a phone the buttons and favorites come after the name, not next to it
   $("v-profile").innerHTML = `<div class="prof">
   <section class="plate" aria-label="Nameplate"><div class="plate-in paper-${st.paper}">
    ${monoHTML(st)}
    <div class="plate-tx"><p style="margin:0;font-size:15px;color:var(--muted)"><span class="hi">This log belongs to</span></p>
-    <h1 class="h1" style="font-size:52px;margin:2px 0 0"><span class="hi">${esc(who || "Nobody yet")}</span></h1>
-    <div class="ruled"><div><span class="hi">${esc(sinceText(prof, all))}</span></div>${prof["Bio"] ? `<div class="bio"><span class="hi">${esc(prof["Bio"])}</span></div>` : me ? `<div style="font-style:italic"><span class="hi">Add a line about what you play, watch and read.</span></div>` : ""}</div></div>
-   ${me ? `<div class="plate-act"><button class="btn ink" id="editProf">Edit profile</button><button class="btn" id="openSet">Settings</button><button class="btn" id="openShare">Share your log</button>${all.length ? `<button class="btn" data-tab="history">Full history</button>` : ""}</div>` : !S.me && S.canWrite !== false && S.uid ? `<div class="plate-act"><button class="btn ink" id="joinBtn">Start your log</button></div>` : ""}
-   ${me && favs.length ? favsHTML(favs, st) : ""}
+    <h1 class="h1${String(who || "").length > 13 ? " long" : ""}" style="font-size:52px;margin:2px 0 0"><span class="hi">${esc(who || "Nobody yet")}</span></h1>
+    <div class="ruled">${small ? "" : `<div><span class="hi">${esc(sinceText(prof, all))}</span></div>`}${prof["Bio"] ? `<div class="bio"><span class="hi">${esc(prof["Bio"])}</span></div>` : me ? `<div style="font-style:italic"><span class="hi">Add a line about what you play, watch and read.</span></div>` : ""}</div></div>
+   ${small ? "" : acts + taping}
   </div></section>
+  ${small ? acts : ""}
   <section class="mcounts" aria-label="Titles by medium">${counts.map(([k, l, n]) => `<div class="${n ? "" : "zero"}" style="border-top-color:${mcol(k)}"><b>${n}</b><span>${esc(l)}</span></div>`).join("")}</section>
+  ${small && me ? goalsRow() : ""}
   <div class="pcols">
    <div class="pmain">
-    ${favs.length ? "" : topsHTML(tops, who, me, st)}
+    ${favs.length ? small ? taping : "" : topsHTML(tops, who, me, st)}
     <h2>${me ? "Your margin notes" : "Margin notes"}</h2>
     ${notes.length ? `<ul class="pnotes">${few.map(e => { const t = titleOf(e), [n] = linesOf(e), more = linesOf(e).length - 1; return `<li><button class="pc" data-open="${esc(e["Entry ID"])}" aria-label="Open ${esc(t["Title"])}">${coverBox(t)}</button><div><h3><button data-open="${esc(e["Entry ID"])}">${esc(t["Title"])}</button></h3><p>${esc(n.line)}</p><small>${esc([n.place, lineDay(n)].filter(Boolean).join(", "))}${more ? `, and ${plural(more, "more line", "more lines")}` : ""}</small></div></li>`; }).join("")}</ul>${few.length < notes.length ? `<button class="lnk" id="allNotes">Show all ${notes.length} titles</button>` : ""}` : `<p class="empty">No margin notes yet.${me ? " To add one, open a title and write a line." : ""}</p>`}
    </div>
    <aside class="pside">
     <section class="nums"><h2>By the numbers</h2><dl>
+     ${small && since ? `<div><dt>Keeping notes since</dt><dd>${esc(since)}</dd></div>` : ""}
      <div><dt>Titles</dt><dd>${all.length}</dd></div>
      <div><dt>Finished</dt><dd>${all.filter(e => e["Status"] === "Finished").length}</dd></div>
      <div><dt>In progress</dt><dd>${all.filter(e => e["Status"] === "In Progress").length}</dd></div>
@@ -4008,7 +4036,7 @@ document.addEventListener("click", ev => {
   if (t.id === "lookNext") { addDialog({title: d.series + " ", media: d.med}); return; }
   if (t.id === "meBtn" || t.id === "joinBtn") return joinDialog();
   if (t.id === "saveJoin") return saveJoin(t);
-  if (t.id === "pBtn") { if (!S.me) return joinDialog(); return setView("profile"); }
+  if (t.id === "pBtn" || t.id === "t-profile") { if (!S.me) return joinDialog(); return setView("profile"); }
   if (t.id === "editProf") return profileDialog();
   if (t.id === "saveProf") return saveProfile(t);
   if (t.id === "resetLook") { for (const k in PAGE) dlg.querySelector(`input[name=s-${k}]`).checked = true; $("s-initials").value = pageStyle({}, S.me).initials; return drawLook(); }
