@@ -65,6 +65,35 @@ dialog[open]:has(>.lcard){display:flex;flex-direction:column}
 .lcard .df:not(.ask){border-top:1px solid var(--rule)}
 .lcard .df.ask{border-radius:0 0 12px 12px}
 
+/* A card for one title: Update progress, Finish and Set episode. The medium can't change here, so there's one tab and the cover is up in the heading. */
+.lcard .utab{display:inline-flex;align-items:center;justify-content:center;min-width:104px;height:100%;padding:0 18px;border-radius:9px 9px 0 0;background:var(--mc);color:var(--mt,#091726);font:700 15px var(--sans)}
+.lcard .dh-cover{display:flex;align-items:center;gap:20px;padding-right:64px}
+.lcard .dh-cover>div:last-of-type{min-width:0}
+.lcard .dh-cover h3{overflow-wrap:anywhere;font-size:30px}
+.lcard .dh-cover h3.long{font-size:24px}
+.lcard .dh-cover p{margin-top:5px}
+.lcard .dh-cover .prev,.lcard .dh-cover .prev .pp{flex:none;width:64px}
+.ucard .uprog,.ucard .ustat{display:grid;grid-template-columns:calc(var(--sd) - var(--px)) minmax(0,1fr);gap:8px var(--px);align-items:start;padding-left:var(--px)}
+.ucard .ustat>.lab{margin:11px 0 0}
+.ucard .uprog>div{display:grid;gap:16px}
+.ucard .uprog .empty-note{margin:0}
+/* where you are, typed on the line */
+.ucard .unum{display:flex;align-items:baseline;gap:10px;font-size:18px;color:var(--ink)}
+.ucard .unum #d-prog{flex:none;width:3.4em;min-height:0;margin:0;padding:0 0 2px;font:700 40px/1.1 var(--type);text-align:center}
+/* the slider is a ribbon that moves along the line, like the ones on the covers */
+.ucard #d-slide{--at:0%;-webkit-appearance:none;appearance:none;width:100%;height:44px;margin:0;background:none;cursor:pointer}
+.ucard #d-slide::-webkit-slider-runnable-track{height:10px;border-radius:3px;background:linear-gradient(90deg,var(--mc) var(--at),color-mix(in srgb,var(--mc) 24%,transparent) 0)}
+.ucard #d-slide::-moz-range-track{height:10px;border-radius:3px;background:linear-gradient(90deg,var(--mc) var(--at),color-mix(in srgb,var(--mc) 24%,transparent) 0)}
+.ucard #d-slide::-webkit-slider-thumb{-webkit-appearance:none;width:22px;height:36px;margin-top:-8px;border:0;border-radius:0;background:var(--accent);clip-path:polygon(0 0,100% 0,100% 100%,50% 78%,0 100%)}
+.ucard #d-slide::-moz-range-thumb{width:22px;height:36px;border:0;border-radius:0;background:var(--accent);clip-path:polygon(0 0,100% 0,100% 100%,50% 78%,0 100%)}
+.ucard #d-slide:focus-visible{outline:2.5px solid var(--action);outline-offset:0;border-radius:6px}
+.lcard .eps button{border:1.5px solid #AEBBCB;border-radius:5px;background:none;font:400 16px var(--type)}
+.lcard .eps .seen{background:color-mix(in srgb,var(--mc) 34%,transparent);border-color:var(--mc)}
+.lcard .eps .soon{border-style:dashed}
+.lcard .eps [aria-pressed=true]{border:2.5px solid var(--accent);background:var(--atint);color:#5B4790;font-weight:700;transform:rotate(-2.5deg)}
+.lcard .fin{border:0;border-bottom:1px solid var(--rule);border-radius:0;background:none}
+.lcard .fin h4{font:700 23px/1.2 var(--type);letter-spacing:0}
+
 /* out of the button as a printed card, and then it fills in from the top */
 dialog.pull:has(>.lcard){animation-duration:.8s}
 dialog.pull>.lcard{animation:none}
@@ -96,6 +125,14 @@ dialog.pull>.lcard .db>:nth-child(2)>*{animation-delay:.48s}dialog.pull>.lcard .
  .lcard .db .seg button,.lcard .halfrow button{min-height:44px;background:none}
  .lcard .more.always>summary,.lcard details>summary{min-height:30px;font-size:15px;font-weight:400;padding:0}
  .lcard .df{padding:12px var(--px) 20px}
+ .lcard .dh-cover{gap:16px;padding-right:58px}
+ .lcard .dh-cover h3{font-size:25px}.lcard .dh-cover h3.long{font-size:21px}
+ .lcard .dh-cover .prev,.lcard .dh-cover .prev .pp{width:52px}
+ .ucard .uprog,.ucard .ustat{display:block;padding-left:var(--px)}
+ .ucard :is(.uprog,.ustat)>.lab{margin:0 0 8px}
+ .ucard .uprog>div{gap:12px}
+ .lcard .db .more>summary{min-height:44px;align-items:center}
+ .ucard .uprog:has(.place)>.lab{display:none}
  .lcard .df.ask{border-radius:0}
 }
 
@@ -108,7 +145,8 @@ dialog.pull>.lcard .db>:nth-child(2)>*{animation-delay:.48s}dialog.pull>.lcard .
 [data-look=print] .lcard .df.ask{border-radius:0 0 3px 3px}
 [data-look=print] .lcard .lc-tabs button{border-radius:3px 3px 0 0;box-shadow:none}
 [data-theme=dark] .lcard{--rule:#34506E;--hl:#A65A54}
-[data-theme=dark] .lcard .db .seg button[aria-pressed=true]{color:#D9CEF5}
+[data-theme=dark] .lcard :is(.db .seg,.eps) button[aria-pressed=true]{color:#D9CEF5}
+[data-theme=dark] .lcard .eps button:not(.seen,[aria-pressed=true]){border-color:#5C7089}
 [data-theme=dark] .lcard .db [data-seg=arec] button[data-v=Recommended][aria-pressed=true]{color:#CDEBD5}
 [data-theme=dark] .lcard .db .seg button[aria-pressed=false]{border-color:#5C7089}
 [data-look=cloth][data-theme=dark] .lcard::before{box-shadow:1px 1px 0 var(--e2),2px 2px 0 var(--e1),3px 3px 0 var(--e2),4px 4px 0 var(--e3),18px 28px 42px -12px #000}

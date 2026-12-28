@@ -61,7 +61,7 @@ Log Notes is a notebook-style tracker for the games, movies, books, manga and an
 - `web/top.css`: the strip at the top on phones. It goes away while someone scrolls down and comes back when they scroll up, with the page's name on it (`watchTop()` in `app.js`). The menu bar sits inside the same header, so never put a transform or filter on `header.top`.
 - `web/profile.css`: the profile on phones, its tab in the menu bar, and the ways to Goals there (a flag at the top of every page, a row on the profile, a link on Home). The paper someone picked runs edge to edge behind their name, then come four icons, the count of each medium on one line, and the rest. Wider screens keep the framed nameplate from `index.html`.
 - `web/buttons.css`: the action buttons. Log It is always violet, like the logo; with Cloth, Paper or Print the others are a patch, a cut card or a block of ink in the color picked for that look.
-- `web/card.css`: the Log It window, drawn as an index card (`form.lcard`). The card that comes out of the button is the form itself: `pullCard()` and `tuckCard()` in `app.js`.
+- `web/card.css`: the Log It window, drawn as an index card (`form.lcard`). Update progress, Finish and Set episode are the same card for one title (`.ucard`, with `cardTop()` in `app.js`). The card that comes out of the button is the form itself: `pullCard()` and `tuckCard()` in `app.js`.
 - `config.js` holds the project URL and the *publishable* key. That key is meant to be public; the row-level security rules decide what each person can read or change.
 
 ### Putting it online (GitHub Pages)
