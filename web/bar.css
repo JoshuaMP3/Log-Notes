@@ -11,7 +11,7 @@
  #app .tabs button[aria-selected=true]{color:var(--ink)}
  #app #t-reviews{grid-column:4}
  #app .tabs button>span,#app .btn.logit>span{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
- #app .tabs .ic{display:block;transition:transform .18s cubic-bezier(.3,1.6,.5,1)}
+ #app .tabs .ic{display:block;width:27px;height:27px;transition:transform .18s cubic-bezier(.3,1.6,.5,1)}
  .tabs button:active .ic{transform:scale(.88)}
  .tabs [aria-selected=false] .f,.tabs [aria-selected=true] .o{display:none}
  #app .tabs button:focus-visible{outline:2.5px solid currentColor;outline-offset:-5px;border-radius:12px}
@@ -22,7 +22,7 @@
  [data-theme=dark] .tabs button::before{background-color:color-mix(in srgb,var(--paper) 86%,#fff);box-shadow:inset 0 1.5px 0 rgba(255,255,255,.3),0 -2px 7px -2px #000}
 
  /* the pen: a patch on the strip, in Log It's violet */
- #app #addBtn{--w:calc((100vw - 8px)/5 - 14px);position:fixed;left:50%;bottom:5px;z-index:46;width:var(--w);height:42px;min-height:0;margin-left:calc(var(--w)/-2);padding:0;border:0;border-radius:13px;box-shadow:none;transform:none}
+ #app #addBtn{--w:calc((100vw - 8px)/5 - 14px);position:fixed;left:50%;bottom:6px;z-index:46;width:var(--w);height:46px;min-height:0;margin-left:calc(var(--w)/-2);padding:0;border:0;border-radius:13px;box-shadow:none;transform:none}
  #app #addBtn .pencil{width:24px;height:24px}
  #app #addBtn:active{transform:scale(.95)}
  #app #addBtn:focus-visible{outline-color:#fff;outline-offset:-4px}
