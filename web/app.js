@@ -2119,6 +2119,10 @@ const opt = (arr, sel, blank = "—") => `<option value="">${esc(blank)}</option
 const TRASH = `<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 4.5h11M6 4.5V2.8h4v1.7M4 4.5l.6 8.7h6.8l.6-8.7M6.7 7v3.8M9.3 7v3.8"/></svg>`;
 const LN = size => `<svg class="lnmark" width="${size}" height="${size}" aria-hidden="true"><use href="#lnflat"/></svg>`;
 const dlgHead = (h, p) => `<div class="dh"><h3>${h}</h3>${p ? `<p>${p}</p>` : ""}<button class="x" value="cancel" aria-label="Close">×</button></div>`;
+/* The top of the card for one title: a file tab with its medium, its cover taped on, and its name. card.css draws it. */
+const cardInk = t => `--mc:${mcol(t["Media Type"])}${t["Media Type"] === "Movie" ? ";--mt:#fff" : ""}`;
+const cardTop = (t, say) => `<div class="lc-tabs"><span class="utab">${esc(MKEY[t["Media Type"]] || t["Media Type"])}</span></div>
+  <div class="dh dh-cover"><div class="prev" aria-hidden="true">${prevHTML(t)}</div><div><h3${t["Title"].length > 20 ? ` class="long"` : ""}>${esc(t["Title"])}</h3>${say ? `<p>${say}</p>` : ""}</div><button class="x" value="cancel" aria-label="Close">×</button></div>`;
 /* Tags offered for a medium: the ones marked "All" on the Settings tab plus the ones marked for that medium. */
 const tagsFor = media => (S.set.tags || []).filter(tg => { const f = (S.set.tagFor || {})[tg] || ["All"]; return f.includes("All") || f.includes(media); });
 const tagsField = (sel, media, typed = "") => { const all = [...new Set([...tagsFor(media), ...sel])];
@@ -2521,11 +2525,13 @@ function autoFinish(){
   else if (autoFrom) { set(autoFrom); autoFrom = ""; }
   else if (dlg.querySelector("#place") && ["Caught Up", "Finished"].includes(st)) set("In Progress");   // back to a show that has more to watch
 }
-/* The slider on a phone and the progress box are the same number. */
+/* The slider on a phone and the progress box are the same number. --at is how far along it is, for the colored part of the line. */
+const paintSlide = sl => sl.style.setProperty("--at", Math.round(sl.value / sl.max * 1000) / 10 + "%");
 function slideProgress(el){
   const box = dlg.querySelector("#d-prog"), sl = dlg.querySelector("#d-slide"); if (!box || !sl) return;
   if (el === box) sl.value = num(box.value) ?? 0;
   if (el === sl) { box.value = sl.value; autoFinish(); paintFinish(); }
+  paintSlide(sl);
 }
 function paintFinish(){
   const b = dlg.querySelector("#saveEdit"); if (!b) return;
@@ -2576,9 +2582,9 @@ function whereDialog(e){
   const t = titleOf(e), id = e["Entry ID"], box = () => dlg.querySelector("#w-line"), long = () => dlg.querySelector("#d-ep") || v("w-line"), now = () => ({...e, "Progress": place.p, "Status": "In Progress"});
   const paint = () => { dlg.querySelector("#saveWhere").hidden = !long(); dlg.querySelector("#w-line-at").textContent = v("w-line") ? savedAt(now()) : ""; };
   const save = () => setEpisode(e, place.p, lineRow(now(), box()));
-  openDlg(`<form method="dialog" class="wherewin" data-keep="where:${esc(id)}">${dlgHead("Where are you in " + esc(t["Title"]) + "?", "Your pick saves right away, unless you write a line.")}
-  <div class="db">${placeField(t, e["Progress"], (p, wait) => { if (wait || v("w-line")) paint(); else setEpisode(e, p); })}
-   ${lineField("w-line", "How’s it going?", "", typed.get(id))}</div>
+  openDlg(`<form method="dialog" class="lcard ucard wherewin" style="${cardInk(t)}" data-keep="where:${esc(id)}">${cardTop(t, "Where are you? Your pick saves right away, unless you write a line.")}
+  <div class="db"><div class="uprog"><p class="lab">Progress</p><div>${placeField(t, e["Progress"], (p, wait) => { if (wait || v("w-line")) paint(); else setEpisode(e, p); })}</div></div>
+   <div class="lc-note">${lineField("w-line", "How’s it going?", "", typed.get(id))}</div></div>
   <div class="df"><button type="button" class="lnk first" data-edit="${esc(id)}">Change the status or details</button><button type="button" class="btn" id="saveWhere" hidden>Save</button></div></form>`);
   box().addEventListener("input", paint);
   dlg.querySelector("#saveWhere").onclick = save;
@@ -2613,36 +2619,37 @@ function paintSeen(){
   line.textContent = ["Caught Up", "Finished"].includes(st) && st !== e["Status"] && p < (out || t["Total"]) ? `Saving marks all ${out || t["Total"]} episodes${out && out < t["Total"] ? " that are out" : ""} as watched.`
     : `${p} of ${plural(t["Total"], "episode")} watched.`;
 }
+const PERCENT = "percent complete";
 /* finishing: opened by a Finish button, so it only asks how it was. The other fields are there but out of sight, and keep their values. */
 function editDialog(e, finishing){
   const t = titleOf(e), media = t["Media Type"], unit = t["Unit"] || S.set.units[media] || "", was = e["Status"] === "Finished", end = unit === "%" ? 100 : stillOn(t) ? null : num(t["Total"]), show = seasonsOf(t).length > 0, game = media === "Video Game", hrs = inHours(e, t);
   const when = whenField("df", e["Finished"], e["Status"] === "In Progress" ? "today" : "unknown", {"Movie":"When did you watch it?","TV Series":"When did you finish watching?","Anime":"When did you finish watching?","Book":"When did you finish reading?","Manga":"When did you finish reading?"}[media]);
   autoFrom = "";
-  openDlg(`<form method="dialog" data-keep="edit:${esc(e["Entry ID"])}"${finishing ? ' class="justfin"' : ""}>${finishing ? dlgHead(esc(t["Title"])) : dlgHead("Update: " + esc(t["Title"]), "Progress, status and details")}
+  const place = show ? `${placeField(t, e["Progress"], p => { dlg.querySelector("#d-prog").value = p; autoFinish(); paintFinish(); })}<input type="hidden" id="d-prog" value="${esc(e["Progress"] ?? "")}">
+     <p class="empty-note" id="d-seen" role="status"></p>` : `<label class="f unum"><span class="sr">Progress, </span><input id="d-prog" inputmode="decimal" data-unit="${hrs ? "" : "%"}" value="${esc(e["Progress"] ?? "")}"><span id="d-plab">${esc(unit === "%" ? PERCENT : (t["Total"] ? `of ${t["Total"]} ` : "") + unit)}</span></label>
+     ${end ? `<input class="ph-only" id="d-slide" type="range" min="0" max="${esc(end)}" step="${end % 1 ? 0.1 : 1}" value="${esc(hrs ? 0 : e["Progress"] ?? 0)}" aria-label="Progress">` : ""}`;
+  openDlg(`<form method="dialog" class="lcard ucard${finishing ? " justfin" : ""}" style="${cardInk(t)}" data-keep="edit:${esc(e["Entry ID"])}">${cardTop(t, finishing ? "" : was ? "Edit details" : "Update progress")}
   <div class="db">
-   <div><p class="lab">Status</p>${statusSeg(media, finishing ? "Finished" : e["Status"], t["Ended"])}</div>
+   <div class="uprog"><p class="lab">Progress</p><div>${place}
+     ${game ? `<div><p class="lab">Track progress by</p>${seg("punit", [["%","Percentage"],["hours","Hours played"]], hrs ? "hours" : "%")}</div>
+     <p class="empty-note" id="d-hours" hidden>${t["Hours (Main)"] ? `The main story takes about ${esc(t["Hours (Main)"])} hours. ` : ""}Set the status to Finished when you’re done.</p>` : ""}</div></div>
+   <div class="ustat"><p class="lab">Status</p>${statusSeg(media, finishing ? "Finished" : e["Status"], t["Ended"])}</div>
    ${was ? "" : `<section class="fin" id="dfWrap" aria-labelledby="finHead" hidden>
     <div><h4 id="finHead">Finished! How was it?</h4><p class="empty-note" style="margin:4px 0 0">All optional. Leave it blank to rate it later.</p></div>
     ${scoreField(e["Rating"])}
     <div><p class="lab">Do you recommend it?</p>${seg("frec", [["Recommended","Recommended"],["Not Recommended","Not recommended"]], e["Recommended"], false, true)}</div>
     ${reviewField("d-review", e, `placeholder="A few words, if you like"`)}
     ${when}</section>`}
-   ${game ? `<div><p class="lab">Track progress by</p>${seg("punit", [["%","Percentage"],["hours","Hours played"]], hrs ? "hours" : "%")}</div>` : ""}
-   ${show ? `${placeField(t, e["Progress"], p => { dlg.querySelector("#d-prog").value = p; autoFinish(); paintFinish(); })}<input type="hidden" id="d-prog" value="${esc(e["Progress"] ?? "")}">
-   <p class="empty-note" id="d-seen" role="status" style="margin:-6px 0 0"></p>` : ""}${end && !show ? `<input class="ph-only" id="d-slide" type="range" min="0" max="${esc(end)}" step="${end % 1 ? 0.1 : 1}" value="${esc(hrs ? 0 : e["Progress"] ?? 0)}" aria-label="Progress">` : ""}
-   <div class="row2 prog${show ? " dateonly" : ""}">
-    ${show ? "" : `<label class="f"><span id="d-plab">Progress (${esc(unit === "%" ? "percent complete" : unit)}${t["Total"] && unit !== "%" ? " of " + esc(t["Total"]) : ""})</span><input id="d-prog" inputmode="decimal" data-unit="${hrs ? "" : "%"}" value="${esc(e["Progress"] ?? "")}"></label>`}
-    <label class="f">Started<input id="d-start" type="date" value="${esc(String(e["Started"]).slice(0,10))}"></label>
-   </div>
-   ${game ? `<p class="empty-note" id="d-hours" style="margin:-6px 0 0" hidden>${t["Hours (Main)"] ? `The main story takes about ${esc(t["Hours (Main)"])} hours. ` : ""}Set the status to Finished when you’re done.</p>` : ""}
    ${was ? `<div id="dfWrap">${when}</div>` : ""}
-   ${lineField("d-line", was ? "Margin note" : "How’s it going?", "", finishing ? "" : typed.get(e["Entry ID"]))}
-   ${more("Start date, format, store and tags", `${ownershipFields(e, media, e["Status"])}
+   <div class="lc-note">${lineField("d-line", was ? "Margin note" : "How’s it going?", "", finishing ? "" : typed.get(e["Entry ID"]))}</div>
+   ${more("Start date, format, store and tags", `<label class="f">Started<input id="d-start" type="date" value="${esc(String(e["Started"]).slice(0,10))}"></label>
+   ${ownershipFields(e, media, e["Status"])}
    ${tagsField(list(e["Tags"]), media)}
-   ${media === "Video Game" ? `<label class="f">DLC &amp; expansions<input id="d-dlc" value="${esc(e["DLC & Expansions"])}" placeholder="e.g. Shadow of the Erdtree: finished"></label>` : ""}`)}
+   ${media === "Video Game" ? `<label class="f">DLC &amp; expansions<input id="d-dlc" value="${esc(e["DLC & Expansions"])}" placeholder="e.g. Shadow of the Erdtree: finished"></label>` : ""}`, !was)}
   </div>
   <div class="df"><button class="btn ghost" value="cancel">Cancel</button><button type="button" class="btn" id="saveEdit" data-id="${esc(e["Entry ID"])}" data-end="${esc(end ?? "")}" data-out="${esc(outNow(t) ?? "")}">Save</button></div></form>`);
   if (hrs) paintUnit("hours");
+  if (dlg.querySelector("#d-slide")) paintSlide(dlg.querySelector("#d-slide"));
   paintSeen(); paintLineAt(e);
   ["input", "click"].forEach(k => dlg.querySelector("form").addEventListener(k, () => setTimeout(paintLineAt, 0, e)));
   if (finishing) paintFinish();
@@ -2656,10 +2663,10 @@ function paintUnit(unit){
   if (box.dataset.unit === unit) return;
   if (box.dataset.unit) [box.value, box.dataset.other] = [box.dataset.other || "", box.value];
   box.dataset.unit = unit;
-  dlg.querySelector("#d-plab").textContent = hrs ? "Hours played" : "Progress (percent complete)";
+  dlg.querySelector("#d-plab").textContent = hrs ? "hours played" : PERCENT;
   dlg.querySelector("#d-hours").hidden = !hrs;
   dlg.querySelector("#saveEdit").dataset.end = hrs ? "" : 100;
-  if (sl) { sl.classList.toggle("ph-only", !hrs); sl.style.display = hrs ? "none" : ""; if (!hrs) sl.value = num(box.value) ?? 0; }
+  if (sl) { sl.classList.toggle("ph-only", !hrs); sl.style.display = hrs ? "none" : ""; if (!hrs) { sl.value = num(box.value) ?? 0; paintSlide(sl); } }
   autoFinish(); paintFinish();
 }
 function applyRules(before, after, t){
