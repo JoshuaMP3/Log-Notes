@@ -2,9 +2,7 @@
 name: Build iPhone app
 
 on:
-  push:
-    paths: ["ios/**", ".github/workflows/ios.yml"]
-  workflow_dispatch:
+  workflow_dispatch:   # by hand only: the app is normally tried from Xcode
 
 permissions:
   contents: write   # to put the IPA and pictures in a draft release, which only the owner sees
