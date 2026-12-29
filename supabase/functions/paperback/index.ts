@@ -104,9 +104,10 @@ async function search(q: string, who: Who): Promise<Shown[]> {
   return hits;
 }
 
-/* Paperback can mark everything up to the log's chapter as read, and sends all of it here. It goes by volume first, so in a series that starts
-   again at chapter 1 (Dragon Ball), or whose newest chapters have no volume yet, some of those have a higher number. So of three or more
-   chapters marked in one go, with the log's own chapter among them, none count. at: when each was marked, in milliseconds. */
+/* Marking many chapters in one go happens in two ways: the reader catches up to a chapter, or Paperback itself marks everything up to the
+   log's chapter. It goes by volume first, so in a series that starts again at chapter 1 (Dragon Ball), or whose newest chapters have no
+   volume yet, some of those have a higher number than the chapter it was about. So of three or more marked in one go, only the last one in
+   reading order counts, and none when that is no further than the log. at: when each was marked, in milliseconds. */
 async function reallyRead(id: string, reads: any[], who: Who): Promise<any[]> {
   const inOrder = [...reads].sort((a, b) => a.at - b.at), goes: any[][] = [];
   for (const r of inOrder) {
@@ -115,14 +116,30 @@ async function reallyRead(id: string, reads: any[], who: Who): Promise<any[]> {
   }
   if (!goes.some((g) => g.length > 2)) return reads;
   const now = (await title(id, who)).progress;
-  return now == null ? reads : goes.filter((g) => g.length < 3 || !g.some((r) => r.chapter <= now && r.chapter > now - 1)).flat();
+  return goes.flatMap((g) => {
+    if (g.length < 3) return g;
+    const own = now != null && g.some((r) => r.chapter <= now && r.chapter > now - 1);
+    if (g.some((r) => r.volume === undefined)) return own ? [] : g;   // before 1.2.3 the volume wasn't sent
+    const end = lastRead(g);
+    return own && end.volumed.chapter <= now! ? [] : [end.last];
+  });
+}
+/* Chapters without a volume may come first or last in Paperback, so they only count where they carry on from the ones with a volume. */
+function lastRead(go: any[]) {
+  const byChapter = [...go].sort((a, b) => a.chapter - b.chapter), loose = byChapter.filter((r) => !r.volume);
+  if (loose.length === go.length) return { volumed: loose.at(-1), last: loose.at(-1) };
+  const volumed = byChapter.filter((r) => r.volume).reduce((a, b) => b.volume >= a.volume ? b : a);
+  let last = volumed;
+  for (const r of loose) if (r.chapter > last.chapter && r.chapter <= Math.floor(last.chapter) + 1) last = r;
+  return { volumed, last };
 }
 /* Only the furthest chapter of each manga counts, so a long queue is one change for each. */
 async function read(items: any[], finish: boolean, who: Who) {
   const done: string[] = [], failed: string[] = [], byTitle = new Map<string, any[]>();
   for (const i of items.slice(0, 1000)) {
     const id = text(i?.id);
-    byTitle.set(id, [...(byTitle.get(id) ?? []), { ref: text(i?.ref), chapter: typeof i?.chapter === "number" && isFinite(i.chapter) ? i.chapter : -1, day: dayOf(i?.day), at: typeof i?.at === "number" ? i.at : NaN }]);
+    byTitle.set(id, [...(byTitle.get(id) ?? []), { ref: text(i?.ref), chapter: typeof i?.chapter === "number" && isFinite(i.chapter) ? i.chapter : -1, day: dayOf(i?.day), at: typeof i?.at === "number" ? i.at : NaN,
+      volume: i?.volume === undefined ? undefined : typeof i.volume === "number" && i.volume > 0 ? i.volume : 0 }]);
   }
   for (const [id, reads] of byTitle) {
     const refs = reads.map((r) => r.ref), valid = reads.filter((r) => r.chapter >= 0 && r.chapter <= 9999);
