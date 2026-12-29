@@ -7,6 +7,8 @@ export type Title = {
   status: string | null; progress: number | null; rating: number | null; started: string | null; changed?: string | null;   // status is empty when it isn't in the log
 };
 
+export const STATUSES = ["In Progress", "Planned", "On Hold", "Caught Up", "Finished", "Dropped"];
+
 /* The key opens the log, so it's kept where Paperback keeps secrets. */
 export const myKey = () => (Application.getSecureState("key") as string | undefined) || "";
 export const keepKey = (key: string) => Application.setSecureState(key, "key");

@@ -1,5 +1,5 @@
 import { ButtonRow, Form, InputRow, LabelRow, Section, SelectRow, StepperRow, ToggleRow } from "@paperback/types";
-import { ask, dayOf, finishes, keepFinishes, keepKey, keepName, myKey, myName, type Title } from "./api";
+import { ask, dayOf, finishes, keepFinishes, keepKey, keepName, myKey, myName, STATUSES, type Title } from "./api";
 
 /* The extension's own settings: the key, and whether the last chapter finishes a series. */
 export class SettingsForm extends Form {
@@ -33,8 +33,6 @@ export class SettingsForm extends Form {
   async forget() { keepKey(""); keepName(""); this.reloadForm(); }
   async setFinish(on: boolean) { keepFinishes(on); this.reloadForm(); }
 }
-
-const STATUSES = ["In Progress", "Planned", "On Hold", "Caught Up", "Finished", "Dropped"];
 
 /* One linked manga: what Log Notes has for it. Nothing is sent until "Submit". */
 export class TrackForm extends Form {
