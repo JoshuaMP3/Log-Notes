@@ -3088,7 +3088,7 @@ function drawPbOn(now, asking){
   $("pbWin").innerHTML = `${dlgHead("Paperback")}
   <div class="db"><p class="pb-on"><span class="stamp">Connected</span> Since ${esc(fmtDate(dayOf(new Date(now.made))))}</p>
    <div><h4 class="pb-h">Latest from Paperback</h4>${now.latest.length ? `<ul class="pb-list">${now.latest.map(r => `<li><span><b>${esc(r.title)}</b>${esc(pbSaid(r))}</span><small>${esc(pbWhen(r.at))}</small></li>`).join("")}</ul>`
-    : `<p class="empty-note" style="margin:0">Nothing yet. Open a manga in Paperback, link it to Log Notes with the tracker button, and read a chapter.</p>`}</div></div>
+    : `<p class="empty-note" style="margin:0">Nothing yet. Open a manga in Paperback, link it to Log Notes, and read a chapter.</p>`}</div></div>
   <div class="df">${asking ? `<p class="first rm-ask" id="pbAsk">Disconnect Paperback? Your log stays as it is, but new chapters won’t be added.</p><button type="button" class="btn stay" id="pbKeep">Keep it connected</button><button type="button" class="btn danger" id="pbYes" aria-describedby="pbAsk">Disconnect</button>`
     : `<button type="button" class="lnk del first" id="pbOff">Disconnect</button><button class="btn" value="cancel">Done</button>`}</div>`;
   PB = now; if (asking) $("pbKeep").focus();
@@ -4277,7 +4277,7 @@ async function nameWrong(name){
 }
 const authMsg = (txt, kind = "bad") => txt ? `<p class="auth-msg ${kind}" role="${kind === "bad" ? "alert" : "status"}">${esc(txt)}</p>` : "";
 const A = {view: "login", email: "", who: "", msg: "", kind: "bad", user: "", agreed: false};
-const TERMS = "2026-12-26";   // the later of the dates on terms.html and privacy.html, saved with the account of whoever accepts them
+const TERMS = "2026-12-29";   // the later of the dates on terms.html and privacy.html, saved with the account of whoever accepts them
 const agreeBox = () => `<label class="agree"><input type="checkbox" id="agree"${A.agreed ? " checked" : ""}><span>I’m 16 or older and I accept the <a href="terms.html" target="_blank" rel="noopener">terms of use</a>. The <a href="privacy.html" target="_blank" rel="noopener">privacy notice</a> says what we keep.</span></label>`;
 const NOT_AGREED = "Tick the box to say you’re 16 or older and accept the terms.";
 const hasAgreed = () => !!(S.session && S.session.user.user_metadata && S.session.user.user_metadata.terms);
