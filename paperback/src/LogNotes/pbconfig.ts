@@ -4,7 +4,7 @@ import { ContentRating, type ExtensionInfo, SourceIntents } from "@paperback/typ
 export default {
   name: "Log Notes",
   description: "Logs the manga chapters you read. Needs a key from Log Notes, under Settings, Paperback.",
-  version: "1.0.0",
+  version: "1.1.0",
   icon: "icon.png",
   language: "en",
   contentRating: ContentRating.EVERYONE,

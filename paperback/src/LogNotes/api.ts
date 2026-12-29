@@ -4,7 +4,7 @@ export const SITE = "https://joshuamp3.github.io/Log-Notes/";
 
 export type Title = {
   id: string; title: string; creator: string | null; cover: string | null; total: number | null;
-  status: string | null; progress: number | null; rating: number | null; started: string | null;   // status is empty when it isn't in the log
+  status: string | null; progress: number | null; rating: number | null; started: string | null; changed?: string | null;   // status is empty when it isn't in the log
 };
 
 /* The key opens the log, so it's kept where Paperback keeps secrets. */

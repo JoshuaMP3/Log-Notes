@@ -25,7 +25,7 @@ const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json", "Cache-Control": "no-store" } });
 
 type Who = { log: string; user: string; name: string };
-type Shown = { id: string; title: string; creator: string | null; cover: string | null; total: number | null; status: string | null; progress: number | null; rating: number | null; started: string | null };
+type Shown = { id: string; title: string; creator: string | null; cover: string | null; total: number | null; status: string | null; progress: number | null; rating: number | null; started: string | null; changed: string | null };
 class Wrong extends Error {}   // something in the request isn't right: the message goes back to the extension
 
 const STATUSES = ["In Progress", "Planned", "On Hold", "Caught Up", "Finished", "Dropped"];
@@ -42,7 +42,7 @@ function dayOf(v: unknown): string {
 const idOf = (t: any): string => t.source === "AniList" && t.source_id ? `anilist-${t.source_id}` : t.id;
 const shown = (t: any, e?: any): Shown => ({
   id: idOf(t), title: t.title, creator: t.creator, cover: t.cover_url, total: (t.unit ?? "chapters") === "chapters" ? t.total : null,
-  status: e?.status ?? null, progress: e?.progress ?? null, rating: e?.rating ?? null, started: e?.started ?? null,
+  status: e?.status ?? null, progress: e?.progress ?? null, rating: e?.rating ?? null, started: e?.started ?? null, changed: e?.updated_at ?? null,
 });
 
 const aniId = (id: string) => /^anilist-(\d{1,9})$/.exec(id)?.[1];
@@ -77,7 +77,7 @@ async function title(id: string, who: Who): Promise<Shown> {
     const f = await fromAniList(id);
     return shown({ ...f, source_id: f.sourceId, cover_url: f.coverUrl });
   }
-  const { data, error } = await db.from("entries").select("status,progress,rating,started").eq("profile_id", who.log).eq("title_id", t.id).maybeSingle();
+  const { data, error } = await db.from("entries").select("status,progress,rating,started,updated_at").eq("profile_id", who.log).eq("title_id", t.id).maybeSingle();
   if (error) throw error;
   return shown(t, data);
 }

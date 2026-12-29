@@ -33,8 +33,16 @@ class LogNotesExtension implements Extension, SearchResultsProviding, MangaProgr
     return new TrackForm((await ask<{ title: Title }>({ do: "title", id: sourceManga.mangaId })).title);
   }
 
-  /* Paperback isn't told how far Log Notes is yet, so it never marks chapters as read by itself. */
-  async getMangaProgress(): Promise<MangaProgress | undefined> { return undefined; }
+  /* How far Log Notes is. Nothing for a manga that isn't in the log or hasn't been started. */
+  async getMangaProgress(sourceManga: SourceManga): Promise<MangaProgress | undefined> {
+    const { title: t } = await ask<{ title: Title }>({ do: "title", id: sourceManga.mangaId });
+    const chapter = t.progress ?? (t.status === "Finished" ? t.total : null);   // some were finished without a chapter number
+    if (!t.status || !chapter) return undefined;
+    return {
+      sourceManga, lastReadChapter: { chapterId: String(chapter), sourceManga, langCode: "unknown", chapNum: chapter },
+      lastReadTime: t.changed ? new Date(t.changed) : undefined, userRating: t.rating ?? undefined,
+    };
+  }
 
   /* Paperback keeps what fails and offers it again later. Nothing may be thrown here. */
   async processChapterReadActionQueue(actions: TrackedMangaChapterReadAction[]): Promise<ChapterReadActionQueueProcessingResult> {
