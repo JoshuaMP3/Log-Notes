@@ -882,7 +882,9 @@ const foldChar = c => { if ("‘’ʼ".includes(c)) return "'"; if ("“”".inc
 const fold = s => { const x = String(s || ""); return /^[\x00-\x7f]*$/.test(x) ? x.toLowerCase() : Array.from(x.normalize("NFC"), foldChar).join(""); };
 /* The same without punctuation, so "assassins creed" finds "Assassin's Creed" and "spiderman" finds "Spider-Man". */
 const plainWord = s => s.replace(/[^\p{L}\p{N}\s]+/gu, "");
-const both = s => { const x = plainWord(s); return x === s ? s : s + " " + x; };
+/* Sequels go by either kind of number: "final fantasy 7" is "Final Fantasy VII". Each number from 2 to 20, both ways. */
+const NUMERAL = new Map("ii iii iv v vi vii viii ix x xi xii xiii xiv xv xvi xvii xviii xix xx".split(" ").flatMap((r, i) => [[r, String(i + 2)], [String(i + 2), r]]));
+const both = s => { const x = plainWord(s), n = s.split(/[^\p{L}\p{N}]+/u).map(w => NUMERAL.get(w)).filter(Boolean); return [s, ...(x === s ? [] : [x]), ...n].join(" "); };
 /* What each title can be found by. Every save makes new entries, so these never go out of date. */
 const FOLDED = new WeakMap();
 function wordsOf(e){
@@ -897,7 +899,7 @@ function fitsWords(e, q){
 /* The same for the catalog, as a pattern the database can search with: any accent on a letter, and punctuation inside a word or not. Empty when nothing typed is a letter or a number. */
 const ALIKE = {a: "aàáâãäåāă", c: "cçćč", e: "eèéêëēę", i: "iìíîïī", l: "lł", n: "nñńň", o: "oòóôõöøōő", s: "sśşš", u: "uùúûüūů", y: "yýÿ", z: "zźżž"};
 const looseTitle = q => q.normalize("NFC").replace(/['‘’ʼ]/g, "").slice(0, 80).split(/[^\p{L}\p{N}]+/u).filter(Boolean)
-  .map(w => Array.from(w, c => { const f = foldChar(c); return ALIKE[f] ? `[${ALIKE[f]}]` : c; }).join("[^[:alnum:]]?")).join(".*");
+  .map((w, i) => { const other = i && NUMERAL.get(w.toLowerCase()), it = Array.from(w, c => { const f = foldChar(c); return ALIKE[f] ? `[${ALIKE[f]}]` : c; }).join("[^[:alnum:]]?"); return other ? `(${it}|\\m${other}\\M)` : it; }).join(".*");
 const FOUND = 5;   // of each kind
 /* A list fits when every word is in its name or the line about it. Titles first: those that start with the words, then those with a word that does, then the rest. */
 function findIn(q){
@@ -2400,6 +2402,7 @@ function addDialog(prefill){
   const reopen = () => { if (!sugg.open && !found && !picked && !sugg.byHand) showSugg(); };
   inp.addEventListener("click", reopen);
   inp.addEventListener("keydown", ev => {
+    if (ev.isComposing) return;   // the keyboard is still building a word, such as a Japanese one, and Enter only accepts it
     const n = (sugg.rows || []).length;
     if (ev.key === "Enter") {
       ev.preventDefault();
@@ -2464,6 +2467,13 @@ async function postAnimation(o){
   post.hidden = true; car.style.visibility = "hidden";
   els.forEach(n => n.getAnimations().forEach(x => x.cancel()));
 }
+/* What someone typed as a release date. The database takes a whole date or TBA, so "2019" or "2019-05" only gives the year. Nothing back for anything else. */
+function releaseOf(text, year){
+  const s = text.trim(), y = (s.match(/^(\d{4})(-\d\d?)?$/) || [])[1];
+  if (!s || /^\d{4}-\d\d-\d\d$/.test(s)) return {release: s, year};
+  if (/^tba$/i.test(s)) return {release: "TBA", year};
+  return y ? {release: y > thisYear() ? "TBA" : "", year: year || y} : null;
+}
 async function saveAdd(){
   if (picked && picked.more) {   // the director or the length is still on its way
     const b = dlg.querySelector("#saveAdd"), form = b.closest("form"), was = b.textContent;
@@ -2472,9 +2482,10 @@ async function saveAdd(){
   }
   const title = v("a-title"); if (!title) return toast("An entry needs a title.");
   const media = segVal("media") || "Video Game"; let status = segVal("status") || "Planned";
-  const release = v("a-release"), days = daysUntil(release);
+  const out = releaseOf(v("a-release"), v("a-year")); if (!out) return toast("Type the release date as YYYY-MM-DD, or TBA.");
+  const {release, year} = out, days = daysUntil(release);
   if ((release === "TBA" || (days != null && days > 0)) && (status === "Wishlist" || status === "Planned")) status = "Coming Soon";
-  const ex = found || inCatalog(picked || {title, year: v("a-year")}, media);
+  const ex = found || inCatalog(picked || {title, year}, media);
   if (ex && S.entries.some(e => e["Member"] === S.me && e["Title ID"] === ex["Title ID"])) return toast(`“${ex["Title"]}” is already in your library.`);
   const titleId = ex ? ex["Title ID"] : rid("", 16);
   const entry = {"Entry ID": rid("e-", 6), "Member": S.me, "Title ID": titleId, "Format": v("f-format"), "Access": v("f-access"), "Copy": v("f-copy"),
@@ -2495,7 +2506,7 @@ async function saveAdd(){
   const save = (async () => {
     if (!ex) {
       const unit = S.set.units[media] || "", src = v("a-source"), sid = v("a-sid");
-      await appendRow("Titles", {"Title ID": titleId, "Title": title, "Media Type": media, "Creator": v("a-creator"), "Year": v("a-year"),
+      await appendRow("Titles", {"Title ID": titleId, "Title": title, "Media Type": media, "Creator": v("a-creator"), "Year": year,
         "Release Date": release, "Genres": v("a-genres"), "Series": v("a-series"), "Series Order": num(v("a-order")), "Part Type": v("a-part"),
         "Total": media === "Video Game" ? (S.set.defTotal[media] || 100) : num(v("a-total")), "Unit": unit, "Source": sid ? src : "", "Source ID": sid,
         "Cover URL": /^https:\/\//.test(v("a-img")) ? v("a-img") : "", "Added": new Date().toISOString(), ...(S.lk || {})});
@@ -2508,7 +2519,9 @@ async function saveAdd(){
   LNDraft.forget(kept);
   toast(`“${title}” is in your library.${line && typed.has(line.entry_id) ? " Your line didn’t save, so it’s waiting on the title’s page." : ""}`);
   if (S.cur && pageOf(S.cur)["Title ID"] === titleId) return load();   // it was logged from its own page, which stays open
-  S.filter = (GROUPS.find(g => g[1].includes(status)) || GROUPS[0])[0]; S.narrow = {}; S.q = ""; S.view = "library"; route(); S.userFilter = true;
+  S.filter = (GROUPS.find(g => g[1].includes(status)) || GROUPS[0])[0]; S.narrow = {}; S.q = ""; S.view = "library"; S.userFilter = true;
+  if (S.media !== "All" && S.media !== media) { S.media = "All"; try { localStorage.setItem("ln-media", "All"); } catch {} }   // or the new title wouldn't show
+  route();
   await load();
 }
 
