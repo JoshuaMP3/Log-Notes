@@ -1770,7 +1770,7 @@ window.addEventListener("popstate", ev => {
   back();
   if (page && S.cur !== spot.t) showEntry(spot.t);
   else if (!page && S.loaded && spot.t && spot.t.startsWith(NEW)) openNew(spot.t);
-  if (!st && asked === "#settings" && S.me && canEdit()) settingsDialog();
+  if (!st && S.me && canEdit()) { if (asked === "#settings") settingsDialog(); else if (asked === "#paperback") paperbackDialog(); }
 });
 
 /* "Skip to the page", for people on a keyboard: past the menu, to whatever is showing. */
@@ -3051,14 +3051,13 @@ function settingsDialog(sharing){
    ${setRow("<b>Recently removed</b>Put back anything from the last 30 days.", "openGone", "Open")}
    ${setRow("<b>Your data</b>Keep a copy of your log.", "getData", "Download")}
    ${setRow(`<b>Bring in a log</b>${S.guest ? "To import one, sign up first. This log comes with you." : "From another app or a backup."}`, "getLog", S.guest ? "Sign up" : "Import")}
-   ${PAPERBACK_ROW ? setRow(`<b>Paperback</b>${S.guest ? "To log manga as you read, sign up first." : "Log manga chapters as you read them."}`, "openPb", S.guest ? "Sign up" : "Connect") : ""}
+   ${setRow(`<b>Paperback</b>${S.guest ? "To log manga as you read, sign up first." : "Log manga chapters as you read them."}`, "openPb", S.guest ? "Sign up" : "Connect")}
    ${setRow("<b>Leave a note</b>Report a bug, share an idea or say hi.", "setNote", "Write")}
    ${setRow(S.guest ? "<b>Guest log</b>Sign up, log out or delete this log." : `<b>Account</b>You’re logged in as ${esc(S.me)}.`, "openAcc", "Manage")}</div></div>
   <div class="df"><button class="btn ghost" value="cancel">Cancel</button><button type="button" class="btn" id="saveSet"${sharing ? " data-sharing" : ""}>Save changes</button></div></form>`);
 }
 /* ----- Paperback: a manga reader for iPhone and iPad that can log the chapters someone reads (paperback/ and supabase/functions/paperback).
-   Until it has been tried on a real phone, the row stays out of Settings, and only #paperback opens the window. ----- */
-const PAPERBACK_ROW = false;
+   It opens from Settings, or from the address #paperback. ----- */
 let PB = null;   // what the window shows, once connected
 const pbAt = () => new URL("paperback", here()).href;
 async function pbAsk(what){ const {data, error} = await SB.rpc(what); if (error) throw error; return data; }
