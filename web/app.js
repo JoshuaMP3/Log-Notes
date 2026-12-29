@@ -2482,7 +2482,7 @@ async function saveAdd(){
   }
   const title = v("a-title"); if (!title) return toast("An entry needs a title.");
   const media = segVal("media") || "Video Game"; let status = segVal("status") || "Planned";
-  const out = releaseOf(v("a-release"), v("a-year")); if (!out) return toast("Type the release date as YYYY-MM-DD, or TBA.");
+  const out = releaseOf(v("a-release"), v("a-year")); if (!out) return toast("Type the release date like 2027-03-15, or TBA if it isn’t known yet.");
   const {release, year} = out, days = daysUntil(release);
   if ((release === "TBA" || (days != null && days > 0)) && (status === "Wishlist" || status === "Planned")) status = "Coming Soon";
   const ex = found || inCatalog(picked || {title, year}, media);
