@@ -55,7 +55,7 @@ class LogNotesExtension implements Extension, SearchResultsProviding, MangaProgr
       try {
         const { done, failed } = await ask<{ done: string[]; failed: string[] }>({
           do: "read", finish: finishes(),
-          items: some.map((a) => ({ ref: a.id, id: a.sourceManga.mangaId, chapter: a.readChapter?.chapNum ?? a.chapterNum, day: dayOf(a.creationDate) })),
+          items: some.map((a) => ({ ref: a.id, id: a.sourceManga.mangaId, chapter: a.readChapter?.chapNum ?? a.chapterNum, day: dayOf(a.creationDate), at: new Date(a.creationDate).getTime() })),
         });
         result.successfulItems.push(...done);
         result.failedItems.push(...failed);

@@ -2,7 +2,7 @@
 //   {do: "me"}                                    -> {name}, whose log the key opens
 //   {do: "search", q}                             -> {titles}, this person's own manga first, then others. An empty search lists what they're reading.
 //   {do: "title", id}                             -> {title}, one manga and where they are in it
-//   {do: "read", items: [{ref, id, chapter, day}], finish} -> {done, failed}, the refs of the chapters that were and weren't taken
+//   {do: "read", items: [{ref, id, chapter, day, at}], finish} -> {done, failed}, the refs of the chapters that were and weren't taken
 //   {do: "save", id, status, progress, rating, day}        -> {title}, after a change made by hand
 //   {do: "lists"}                                 -> {lists}, all the manga in the log by status, for Paperback's own lists
 //   {do: "sort", items: [{ref, id, status}], day} -> {failed: [{ref, reason}]}, after manga were moved between those lists
@@ -104,16 +104,30 @@ async function search(q: string, who: Who): Promise<Shown[]> {
   return hits;
 }
 
+/* Paperback can mark everything up to the log's chapter as read, and sends all of it here. It goes by volume first, so in a series that starts
+   again at chapter 1 (Dragon Ball), or whose newest chapters have no volume yet, some of those have a higher number. So of three or more
+   chapters marked in one go, with the log's own chapter among them, none count. at: when each was marked, in milliseconds. */
+async function reallyRead(id: string, reads: any[], who: Who): Promise<any[]> {
+  const inOrder = [...reads].sort((a, b) => a.at - b.at), goes: any[][] = [];
+  for (const r of inOrder) {
+    const last = goes.at(-1);
+    if (last && r.at - last.at(-1).at <= 5000) last.push(r); else goes.push([r]);   // NaN, from an older extension, always starts a new one
+  }
+  if (!goes.some((g) => g.length > 2)) return reads;
+  const now = (await title(id, who)).progress;
+  return now == null ? reads : goes.filter((g) => g.length < 3 || !g.some((r) => r.chapter <= now && r.chapter > now - 1)).flat();
+}
 /* Only the furthest chapter of each manga counts, so a long queue is one change for each. */
 async function read(items: any[], finish: boolean, who: Who) {
   const done: string[] = [], failed: string[] = [], byTitle = new Map<string, any[]>();
   for (const i of items.slice(0, 1000)) {
     const id = text(i?.id);
-    byTitle.set(id, [...(byTitle.get(id) ?? []), { ref: text(i?.ref), chapter: typeof i?.chapter === "number" && isFinite(i.chapter) ? i.chapter : -1, day: dayOf(i?.day) }]);
+    byTitle.set(id, [...(byTitle.get(id) ?? []), { ref: text(i?.ref), chapter: typeof i?.chapter === "number" && isFinite(i.chapter) ? i.chapter : -1, day: dayOf(i?.day), at: typeof i?.at === "number" ? i.at : NaN }]);
   }
   for (const [id, reads] of byTitle) {
-    const refs = reads.map((r) => r.ref), sane = reads.filter((r) => r.chapter >= 0 && r.chapter <= 9999);
+    const refs = reads.map((r) => r.ref), valid = reads.filter((r) => r.chapter >= 0 && r.chapter <= 9999);
     try {
+      const sane = await reallyRead(id, valid, who);
       if (sane.length) {
         const last = sane.reduce((a, b) => b.chapter > a.chapter ? b : a);
         const { error } = await db.rpc("paperback_read", { log: who.log, title: await catalogId(id, who), chapter: last.chapter, day: last.day, may_finish: finish });
