@@ -1,0 +1,15 @@
+{
+  "name": "Log Notes",
+  "description": "Logs the manga chapters you read in Paperback.",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "check": "tsc",
+    "build": "paperback-cli bundle && node build.mjs"
+  },
+  "devDependencies": {
+    "@paperback/toolchain": "1.0.0-alpha.95",
+    "@paperback/types": "1.0.0-alpha.95",
+    "typescript": "^5.9.0"
+  }
+}
