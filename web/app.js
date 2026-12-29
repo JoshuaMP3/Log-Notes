@@ -195,10 +195,10 @@ async function loadTitle(id){
 let sT = 0, lastQ = "";
 function searchCatalog(q, media){
   const s = String(q || "").trim(), key = media + ":" + s; clearTimeout(sT);
-  if (s.length < 2 || key === lastQ) return;
+  if (s.length < 2 || key === lastQ || !looseTitle(s)) return;
   sT = setTimeout(async () => {
     lastQ = key;
-    const {data} = await SB.from("titles").select("*").eq("media_type", media).ilike("title", "%" + s.replace(/[^\p{L}\p{N}]+/gu, "%") + "%").order("added_at", {ascending: false}).limit(40);
+    const {data} = await SB.from("titles").select("*").eq("media_type", media).filter("title", "imatch", looseTitle(s)).order("added_at", {ascending: false}).limit(40);
     (data || []).forEach(r => { if (!DB.tit.has(r.id)) DB.tit.set(r.id, fromRow(T_MAP, r)); });
     const inp = dlg.querySelector("#a-title");
     if (inp && inp.value.trim() === s && segVal("media") === media) drawSugg();
@@ -880,14 +880,26 @@ function renderHistory(){
 /* Text without capitals or accents, and with straight quotation marks, one character for each one of the original, so a match can be shown in place. */
 const foldChar = c => { if ("‘’ʼ".includes(c)) return "'"; if ("“”".includes(c)) return '"'; const f = c.normalize("NFKD").replace(/\p{M}/gu, "").toLowerCase(); return Array.from(f).length === 1 ? f : c.toLowerCase(); };
 const fold = s => { const x = String(s || ""); return /^[\x00-\x7f]*$/.test(x) ? x.toLowerCase() : Array.from(x.normalize("NFC"), foldChar).join(""); };
+/* The same without punctuation, so "assassins creed" finds "Assassin's Creed" and "spiderman" finds "Spider-Man". */
+const plainWord = s => s.replace(/[^\p{L}\p{N}\s]+/gu, "");
+/* Sequels go by either kind of number: "final fantasy 7" is "Final Fantasy VII". Each number from 2 to 20, both ways. */
+const NUMERAL = new Map("ii iii iv v vi vii viii ix x xi xii xiii xiv xv xvi xvii xviii xix xx".split(" ").flatMap((r, i) => [[r, String(i + 2)], [String(i + 2), r]]));
+const both = s => { const x = plainWord(s), n = s.split(/[^\p{L}\p{N}]+/u).map(w => NUMERAL.get(w)).filter(Boolean); return [s, ...(x === s ? [] : [x]), ...n].join(" "); };
 /* What each title can be found by. Every save makes new entries, so these never go out of date. */
 const FOLDED = new WeakMap();
 function wordsOf(e){
-  if (!FOLDED.has(e)) { const t = titleOf(e); FOLDED.set(e, {name: fold(t["Title"]), all: fold([t["Title"], t["Creator"], t["Genres"], t["Series"], e["Format"], e["Tags"]].join(" ")), said: [e["Review"], ...linesOf(e).map(n => n.line)].filter(Boolean).map(x => [x, fold(x)])}); }
+  if (!FOLDED.has(e)) { const t = titleOf(e); FOLDED.set(e, {name: fold(t["Title"]), all: both(fold([t["Title"], t["Creator"], t["Genres"], t["Series"], e["Format"], e["Tags"]].join(" "))), said: [e["Review"], ...linesOf(e).map(n => n.line)].filter(Boolean).map(x => [x, fold(x)])}); }
   return FOLDED.get(e);
 }
 /* A title fits when every word is somewhere in its name, creator, genres, series, format or tags. "by" only joins a title to its creator, as in "Monster by Naoki Urasawa". */
-const fitsWords = (e, q) => fold(q).split(/[\s,]+/).filter((w, _, all) => w && (w !== "by" || all.length === 1)).every(w => wordsOf(e).all.includes(w));
+function fitsWords(e, q){
+  const typed = fold(q).split(/[\s,]+/).filter(Boolean), some = typed.filter(plainWord), words = some.length ? some : typed, all = wordsOf(e).all;
+  return words.filter(w => w !== "by" || words.length === 1).every(w => all.includes(w) || plainWord(w) && all.includes(plainWord(w)));
+}
+/* The same for the catalog, as a pattern the database can search with: any accent on a letter, and punctuation inside a word or not. Empty when nothing typed is a letter or a number. */
+const ALIKE = {a: "aàáâãäåāă", c: "cçćč", e: "eèéêëēę", i: "iìíîïī", l: "lł", n: "nñńň", o: "oòóôõöøōő", s: "sśşš", u: "uùúûüūů", y: "yýÿ", z: "zźżž"};
+const looseTitle = q => q.normalize("NFC").replace(/['‘’ʼ]/g, "").slice(0, 80).split(/[^\p{L}\p{N}]+/u).filter(Boolean)
+  .map((w, i) => { const other = i && NUMERAL.get(w.toLowerCase()), it = Array.from(w, c => { const f = foldChar(c); return ALIKE[f] ? `[${ALIKE[f]}]` : c; }).join("[^[:alnum:]]?"); return other ? `(${it}|\\m${other}\\M)` : it; }).join(".*");
 const FOUND = 5;   // of each kind
 /* A list fits when every word is in its name or the line about it. Titles first: those that start with the words, then those with a word that does, then the rest. */
 function findIn(q){
@@ -912,15 +924,15 @@ function findDialog(){
 }
 const whatIs = e => { const m = titleOf(e)["Media Type"], n = m === "Video Game" ? "game" : NOUN[m] || "title"; return n[0].toUpperCase() + n.slice(1) + ", " + label(e["Status"], m).toLowerCase(); };
 /* The catalog is searched while someone types, and its matches come in under the ones from the log. */
-let CAT = {q: "", ids: []}, catT = 0;
+let CAT = {q: "", ids: [], wrong: false}, catT = 0;
 function searchAll(q){
-  clearTimeout(catT); if (fold(q) === fold(CAT.q) || q.length < 2) return;
+  clearTimeout(catT); if (fold(q) === fold(CAT.q) && !CAT.wrong || q.length < 2) return;
   catT = setTimeout(async () => {
-    let ids = [];
-    try { ids = rowsOf(await catalog().ilike("title", "%" + q.replace(/[^\p{L}\p{N}]+/gu, "%") + "%").order("popular_rank", {nullsFirst: false}).order("id").limit(40)); }
-    catch (err) { console.warn("catalog search", err); }
+    let ids = [], wrong = false; const like = looseTitle(q);
+    try { if (like) ids = rowsOf(await catalog().filter("title", "imatch", like).order("popular_rank", {nullsFirst: false}).order("id").limit(40)); }
+    catch (err) { console.warn("catalog search", err); wrong = true; }
     const box = $("findQ"); if (!box || box.value.trim() !== q) return;
-    CAT = {q, ids}; drawFound(true);
+    CAT = {q, ids, wrong}; drawFound(true);
   }, 220);
 }
 /* later: the catalog has answered. The rest stays as it was, so nobody loses their place. */
@@ -938,7 +950,7 @@ function drawFound(later){
      ${said.length ? `<h4>In your reviews and notes</h4>${said.slice(0, FOUND).map(x => row(x.e, `<small class="typ">${esc(x.bit[0])}<mark>${esc(x.bit[1])}</mark>${esc(x.bit[2])}</small>`)).join("")}` : ""}
      ${lists.length ? `<h4>Lists</h4>${lists.slice(0, FOUND).map(l => `<button type="button" class="fr wide" data-list="${esc(l.id)}" data-shut><span><b>${esc(l.name)}</b><small>${listSays(l)}</small></span></button>`).join("")}` : ""}
      <div id="findCat">${more}</div>
-     ${any || others.length ? "" : `<p class="hint">${asked ? `Nothing matches “${esc(q)}”. Log It can still look it up online.` : "Looking in the catalog…"}</p>`}
+     ${any || others.length ? "" : `<p class="hint">${asked && CAT.wrong && q.length > 1 ? "The catalog isn’t answering right now. Try again in a minute." : asked ? `Nothing matches “${esc(q)}”. Log It can still look it up online.` : "Looking in the catalog…"}</p>`}
      <div class="notyet"><span>Not in your log yet?</span><button type="button" class="btn act" id="findLog">Log “${esc(q.length > 18 ? q.slice(0, 17).trim() + "…" : q)}”</button></div>`;
   $("findRes").scrollTop = 0;
 }
@@ -1008,7 +1020,7 @@ function renderLibrary(){
   else if (!rows.length) body = `<p class="empty">${S.loaded ? (S.q ? rest.length ? "No titles here match that search." : "Flipped every page. No titles match that search." : all.length ? "No titles with this status yet." : canEdit() && !mineAll().length ? "First page, nothing on it. Log the last thing you loved." : "Nothing logged yet.") : "Reading your log…"}</p>`;
   else body = show(rows);
   if (rest.length) body += `<section class="rest"><h2 class="sec">Elsewhere in your library</h2>${show(rest)}</section>`;
-  $("v-library").innerHTML = `<div class="pad">
+  const page = `<div class="pad">
    <div class="headrow"><div><h1 class="h1">Library</h1><p class="lede">${all.some(e => e.Example) ? "Example titles, only for the tour." : all.length ? `${plural(all.length, "title")}: ${mediaCount(all)}.` : "Nothing here yet."}</p></div>${libTabs("library")}
     <div class="ctl"><label><span hidden>Search the library</span><input id="lq" type="search" placeholder="Search titles, creators, tags" value="${esc(S.q)}"></label>
      <label class="muted" style="display:flex;gap:8px;align-items:center;font-size:14px">Sort <select id="sortSel"><option value="added">Recently added</option><option value="title">Title A to Z</option><option value="score">Highest score</option><option value="progress">Most progress</option><option value="release">Release date</option></select></label>
@@ -1016,6 +1028,10 @@ function renderLibrary(){
    ${mediaRow()}<div class="ph-only ph-pick"><select id="phStatus" aria-label="Status">${[["All",[],"Any status"]].concat(groups).map(g => `<option value="${esc(g[0])}">${esc(g[0] === "All" ? "Any status" : groupLabel(g, S.media))} (${counts(g[0])})</option>`).join("")}</select>
     <select id="phSort" aria-label="Sort by"><option value="added">Recently added</option><option value="title">Title A to Z</option><option value="score">Highest score</option><option value="progress">Most progress</option><option value="release">Release date</option></select></div>
    ${chips && `<div class="filters" role="group" aria-label="Status">${chips}</div>${narrowRow(all, narrowed() && rows.length ? plural(rows.length, "title") : "")}`}${body}</div>`;
+  /* While someone types in the search box, only what's under it is drawn again. A new box would break keyboards that build up a word, such as Japanese ones. */
+  const box = $("lq"), typing = box && document.activeElement === box && box.value === S.q;
+  if (typing) { const old = box.closest(".pad"), made = document.createElement("template"); made.innerHTML = page; [...old.children].slice(1).forEach(x => x.remove()); old.append(...[...made.content.firstElementChild.children].slice(1)); }
+  else $("v-library").innerHTML = page;
   $("sortSel").value = $("phSort").value = S.sort; $("phStatus").value = S.filter;
   const again = used && $("nr-" + used); if (again) again.focus({preventScroll: true});   // the drop-down that was just used was drawn again
 }
@@ -2386,6 +2402,7 @@ function addDialog(prefill){
   const reopen = () => { if (!sugg.open && !found && !picked && !sugg.byHand) showSugg(); };
   inp.addEventListener("click", reopen);
   inp.addEventListener("keydown", ev => {
+    if (ev.isComposing) return;   // the keyboard is still building a word, such as a Japanese one, and Enter only accepts it
     const n = (sugg.rows || []).length;
     if (ev.key === "Enter") {
       ev.preventDefault();
@@ -2450,6 +2467,13 @@ async function postAnimation(o){
   post.hidden = true; car.style.visibility = "hidden";
   els.forEach(n => n.getAnimations().forEach(x => x.cancel()));
 }
+/* What someone typed as a release date. The database takes a whole date or TBA, so "2019" or "2019-05" only gives the year. Nothing back for anything else. */
+function releaseOf(text, year){
+  const s = text.trim(), y = (s.match(/^(\d{4})(-\d\d?)?$/) || [])[1];
+  if (!s || /^\d{4}-\d\d-\d\d$/.test(s)) return {release: s, year};
+  if (/^tba$/i.test(s)) return {release: "TBA", year};
+  return y ? {release: y > thisYear() ? "TBA" : "", year: year || y} : null;
+}
 async function saveAdd(){
   if (picked && picked.more) {   // the director or the length is still on its way
     const b = dlg.querySelector("#saveAdd"), form = b.closest("form"), was = b.textContent;
@@ -2458,9 +2482,10 @@ async function saveAdd(){
   }
   const title = v("a-title"); if (!title) return toast("An entry needs a title.");
   const media = segVal("media") || "Video Game"; let status = segVal("status") || "Planned";
-  const release = v("a-release"), days = daysUntil(release);
+  const out = releaseOf(v("a-release"), v("a-year")); if (!out) return toast("Type the release date like 2027-03-15, or TBA if it isn’t known yet.");
+  const {release, year} = out, days = daysUntil(release);
   if ((release === "TBA" || (days != null && days > 0)) && (status === "Wishlist" || status === "Planned")) status = "Coming Soon";
-  const ex = found || inCatalog(picked || {title, year: v("a-year")}, media);
+  const ex = found || inCatalog(picked || {title, year}, media);
   if (ex && S.entries.some(e => e["Member"] === S.me && e["Title ID"] === ex["Title ID"])) return toast(`“${ex["Title"]}” is already in your library.`);
   const titleId = ex ? ex["Title ID"] : rid("", 16);
   const entry = {"Entry ID": rid("e-", 6), "Member": S.me, "Title ID": titleId, "Format": v("f-format"), "Access": v("f-access"), "Copy": v("f-copy"),
@@ -2481,7 +2506,7 @@ async function saveAdd(){
   const save = (async () => {
     if (!ex) {
       const unit = S.set.units[media] || "", src = v("a-source"), sid = v("a-sid");
-      await appendRow("Titles", {"Title ID": titleId, "Title": title, "Media Type": media, "Creator": v("a-creator"), "Year": v("a-year"),
+      await appendRow("Titles", {"Title ID": titleId, "Title": title, "Media Type": media, "Creator": v("a-creator"), "Year": year,
         "Release Date": release, "Genres": v("a-genres"), "Series": v("a-series"), "Series Order": num(v("a-order")), "Part Type": v("a-part"),
         "Total": media === "Video Game" ? (S.set.defTotal[media] || 100) : num(v("a-total")), "Unit": unit, "Source": sid ? src : "", "Source ID": sid,
         "Cover URL": /^https:\/\//.test(v("a-img")) ? v("a-img") : "", "Added": new Date().toISOString(), ...(S.lk || {})});
@@ -2494,7 +2519,9 @@ async function saveAdd(){
   LNDraft.forget(kept);
   toast(`“${title}” is in your library.${line && typed.has(line.entry_id) ? " Your line didn’t save, so it’s waiting on the title’s page." : ""}`);
   if (S.cur && pageOf(S.cur)["Title ID"] === titleId) return load();   // it was logged from its own page, which stays open
-  S.filter = (GROUPS.find(g => g[1].includes(status)) || GROUPS[0])[0]; S.narrow = {}; S.q = ""; S.view = "library"; route(); S.userFilter = true;
+  S.filter = (GROUPS.find(g => g[1].includes(status)) || GROUPS[0])[0]; S.narrow = {}; S.q = ""; S.view = "library"; S.userFilter = true;
+  if (S.media !== "All" && S.media !== media) { S.media = "All"; try { localStorage.setItem("ln-media", "All"); } catch {} }   // or the new title wouldn't show
+  route();
   await load();
 }
 
@@ -4138,7 +4165,7 @@ dlg.addEventListener("keydown", ev => {
 dlg.addEventListener("submit", ev => { if (!ev.submitter || ev.submitter.value !== "cancel") ev.preventDefault(); });
 phone.addEventListener("change", () => { if (S.loaded) render(); });
 dlg.addEventListener("input", ev => { slideProgress(ev.target); if (ev.target.id === "d-ep") typeEpisode(ev.target); if (ev.target.id === "d-prog") autoFinish(); if (ev.target.id === "d-prog" || ev.target.id === "d-review") paintFinish(); if (ev.target.id === "favQ") drawFavGrid(); if (ev.target.id === "findQ") drawFound(); if (ev.target.id === "laddQ") drawListAdd(); if (ev.target.id === "l-ids") drawListRows(); if (ev.target.id === "s-initials") drawLook(); if (ev.target.id === "g-year") goalTypeFields(); });
-document.addEventListener("input", ev => { if (ev.target.id !== "lq") return; const pos = ev.target.selectionStart; S.q = ev.target.value; renderLibrary(); const q = $("lq"); q.focus(); try { q.setSelectionRange(pos, pos); } catch {} });
+document.addEventListener("input", ev => { if (ev.target.id !== "lq") return; S.q = ev.target.value; renderLibrary(); });
 document.addEventListener("keydown", ev => {
   const r = ev.target.closest && ev.target.closest("tr[data-row]");
   if (r && (ev.key === "Enter" || ev.key === " ")) { ev.preventDefault(); return openEntry(r.dataset.row, 0, r); }
