@@ -1,5 +1,5 @@
 import { ButtonRow, Form, InputRow, LabelRow, Section, SelectRow, StepperRow, ToggleRow } from "@paperback/types";
-import { ask, dayOf, finishes, keepFinishes, keepKey, keepName, myKey, myName, STATUSES, type Title } from "./api";
+import { ask, dayOf, finishes, keepFinishes, keepKey, keepName, myKey, myName, STATUSES, statusId, statusOf, type Title } from "./api";
 
 /* The extension's own settings: the key, and whether the last chapter finishes a series. */
 export class SettingsForm extends Form {
@@ -50,7 +50,7 @@ export class TrackForm extends Form {
     const t = this.was;
     return [Section({ id: "log", header: t.status ? "In your log" : "Not in your log yet", footer: "Chapters you read are added by themselves. Change the number only to fix a mistake." }, [
       SelectRow("status", {
-        title: "Status", layout: "list", value: [this.status], items: STATUSES.map((s) => ({ id: s, title: s })), minItemCount: 1, maxItemCount: 1,
+        title: "Status", layout: "list", value: [statusId(this.status)], items: STATUSES.map((s) => ({ id: statusId(s), title: s })), minItemCount: 1, maxItemCount: 1,
         onValueChange: Application.Selector(this as TrackForm, "setStatus"),
       }),
       StepperRow("chapter", {
@@ -63,7 +63,7 @@ export class TrackForm extends Form {
       }),
       t.started ? LabelRow("started", { title: "Started", value: t.started }) : undefined])];
   }
-  async setStatus(value: string[]) { this.status = value[0] ?? this.status; this.reloadForm(); }
+  async setStatus(value: string[]) { this.status = statusOf(value[0]) || this.status; this.reloadForm(); }
   async setChapter(value: number) { this.chapter = value; this.reloadForm(); }
   async setScore(value: number) { this.score = value; this.reloadForm(); }
 
