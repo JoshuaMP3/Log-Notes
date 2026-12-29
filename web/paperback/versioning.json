@@ -1,0 +1,40 @@
+{
+  "buildTime": "2026-12-29T16:02:19.274Z",
+  "builtWith": {
+    "toolchain": "1.0.0-alpha.95",
+    "types": "1.0.0-alpha.95"
+  },
+  "repository": {
+    "name": "Log Notes",
+    "description": "Logs the manga chapters you read in Paperback."
+  },
+  "sources": [
+    {
+      "name": "Log Notes",
+      "description": "Logs the manga chapters you read. Needs a key from Log Notes, under Settings, Paperback.",
+      "version": "1.0.0",
+      "icon": "icon.png",
+      "language": "en",
+      "contentRating": "SAFE",
+      "badges": [
+        {
+          "label": "Tracker",
+          "textColor": "#4A3A7A",
+          "backgroundColor": "#E9E4F4"
+        }
+      ],
+      "capabilities": [
+        64,
+        2,
+        32
+      ],
+      "developers": [
+        {
+          "name": "Log Notes",
+          "website": "https://joshuamp3.github.io/Log-Notes/"
+        }
+      ],
+      "id": "LogNotes"
+    }
+  ]
+}

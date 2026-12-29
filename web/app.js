@@ -214,8 +214,8 @@ async function afterLoad(){
   else if (S.pendingOpen.startsWith(NEW)) openNew(S.pendingOpen);
   else if (spot.t && !S.cur) route(true);   // the title in the address isn't in this log
   S.pendingOpen = "";
-  if (S.wantSet && S.me && canEdit()) settingsDialog();
-  S.wantSet = false;
+  if (S.wantSet && S.me && canEdit()) S.wantSet === "paperback" ? paperbackDialog() : settingsDialog();
+  S.wantSet = "";
   LNDraft.reopen();
   greet();
 }
@@ -1714,7 +1714,7 @@ function watchTop(){
   addEventListener("scroll", look, {passive: true}); look();
 }
 /* The view an address asks for, such as #library. #settings is the profile with its Settings window open. */
-const viewIn = h => h === "settings" ? {v: "profile", y: ""} : h.startsWith("list/") ? {v: "list", y: h.slice(5)} : h !== "list" && VIEWS.includes(h) ? {v: h, y: ""} : null;
+const viewIn = h => h === "settings" || h === "paperback" ? {v: "profile", y: ""} : h.startsWith("list/") ? {v: "list", y: h.slice(5)} : h !== "list" && VIEWS.includes(h) ? {v: h, y: ""} : null;
 const putState = (how, url) => { try { history[how](spot, "", url); } catch {} };
 const leaving = () => { try { history.replaceState({...spot, s: scrollY}, ""); } catch {} };
 /* Records where the page is now. swap: replace this step instead of adding one. */
@@ -3051,9 +3051,64 @@ function settingsDialog(sharing){
    ${setRow("<b>Recently removed</b>Put back anything from the last 30 days.", "openGone", "Open")}
    ${setRow("<b>Your data</b>Keep a copy of your log.", "getData", "Download")}
    ${setRow(`<b>Bring in a log</b>${S.guest ? "To import one, sign up first. This log comes with you." : "From another app or a backup."}`, "getLog", S.guest ? "Sign up" : "Import")}
+   ${PAPERBACK_ROW ? setRow(`<b>Paperback</b>${S.guest ? "To log manga as you read, sign up first." : "Log manga chapters as you read them."}`, "openPb", S.guest ? "Sign up" : "Connect") : ""}
    ${setRow("<b>Leave a note</b>Report a bug, share an idea or say hi.", "setNote", "Write")}
    ${setRow(S.guest ? "<b>Guest log</b>Sign up, log out or delete this log." : `<b>Account</b>You’re logged in as ${esc(S.me)}.`, "openAcc", "Manage")}</div></div>
   <div class="df"><button class="btn ghost" value="cancel">Cancel</button><button type="button" class="btn" id="saveSet"${sharing ? " data-sharing" : ""}>Save changes</button></div></form>`);
+}
+/* ----- Paperback: a manga reader for iPhone and iPad that can log the chapters someone reads (paperback/ and supabase/functions/paperback).
+   Until it has been tried on a real phone, the row stays out of Settings, and only #paperback opens the window. ----- */
+const PAPERBACK_ROW = false;
+let PB = null;   // what the window shows, once connected
+const pbAt = () => new URL("paperback", here()).href;
+async function pbAsk(what){ const {data, error} = await SB.rpc(what); if (error) throw error; return data; }
+/* A key that Paperback has never used can't be shown again, so opening the window makes a new one. */
+async function paperbackDialog(){
+  if (S.guest) return keepDialog();
+  openDlg(`<form method="dialog" id="pbWin">${dlgHead("Paperback")}<div class="db"><p class="empty-note" style="margin:0" role="status">Loading…</p></div></form>`);
+  try {
+    const now = await pbAsk("paperback_status"), key = now && now.used ? "" : await pbAsk("make_paperback_key");
+    if (!$("pbWin")) return;   // the window was closed meanwhile
+    if (key) drawPbKey(key); else drawPbOn(now);
+  } catch (err) { if ($("pbWin")) dlg.querySelector("#pbWin .db").innerHTML = `<p class="auth-msg bad" role="alert">${esc(errText(err))}</p>`; }
+}
+function drawPbKey(key){
+  const step = (head, body) => `<li><h4>${head}</h4>${body}</li>`;
+  $("pbWin").innerHTML = `${dlgHead("Connect Paperback")}
+  <div class="db"><ol class="pb-steps">
+   ${step("Copy your key", `<p>It’s only shown now. If you lose it, make a new one.</p><p class="share-link" id="pbKey">${esc(key)}</p><button type="button" class="btn stay" id="pbCopy">Copy key</button>`)}
+   ${step("Add Log Notes to Paperback", `<p>This opens Paperback on this iPhone or iPad.</p><a class="btn stay" id="pbOpen" href="paperback://addRepo?displayName=Log%20Notes&amp;url=${encodeURIComponent(pbAt())}">Open Paperback</a><p class="pb-alt">Or add this address there yourself: <span>${esc(pbAt().replace(/^https?:\/\//, ""))}</span></p>`)}
+   ${step("Paste the key", "<p>In Paperback, install the Log Notes extension, open its settings and paste the key.</p>")}</ol>
+   <p class="empty-note pb-safe">The key only works for manga. It can’t delete anything, or see your email or password.</p></div>
+  <div class="df"><button type="button" class="btn" id="pbDone">Done</button></div>`;
+  $("pbCopy").focus();
+}
+const pbWhen = at => { const d = Math.round((new Date(new Date().toDateString()) - new Date(new Date(at).toDateString())) / 864e5); return d < 1 ? "Today" : d === 1 ? "Yesterday" : fmtDate(dayOf(new Date(at))); };
+const pbSaid = r => r.finished ? "Finished" : r.from != null && r.from < r.to ? `Chapter ${r.from} to ${r.to}` : `Chapter ${r.to}`;
+function drawPbOn(now, asking){
+  $("pbWin").innerHTML = `${dlgHead("Paperback")}
+  <div class="db"><p class="pb-on"><span class="stamp">Connected</span> Since ${esc(fmtDate(dayOf(new Date(now.made))))}</p>
+   <div><h4 class="pb-h">Latest from Paperback</h4>${now.latest.length ? `<ul class="pb-list">${now.latest.map(r => `<li><span><b>${esc(r.title)}</b>${esc(pbSaid(r))}</span><small>${esc(pbWhen(r.at))}</small></li>`).join("")}</ul>`
+    : `<p class="empty-note" style="margin:0">Nothing yet. Open a manga in Paperback, link it to Log Notes with the tracker button, and read a chapter.</p>`}</div></div>
+  <div class="df">${asking ? `<p class="first rm-ask" id="pbAsk">Disconnect Paperback? Your log stays as it is, but new chapters won’t be added.</p><button type="button" class="btn stay" id="pbKeep">Keep it connected</button><button type="button" class="btn danger" id="pbYes" aria-describedby="pbAsk">Disconnect</button>`
+    : `<button type="button" class="lnk del first" id="pbOff">Disconnect</button><button class="btn" value="cancel">Done</button>`}</div>`;
+  PB = now; if (asking) $("pbKeep").focus();
+}
+async function pbCopy(){
+  try { await navigator.clipboard.writeText($("pbKey").textContent); $("pbCopy").textContent = "Copied"; }
+  catch (e) { getSelection().selectAllChildren($("pbKey")); toast("The key couldn’t be copied for you. It’s selected, so you can copy it yourself."); }
+}
+/* Shows the connection if Paperback has used the key by now. */
+async function pbDone(btn){
+  btn.disabled = true;
+  let now = null; try { now = await pbAsk("paperback_status"); } catch {}
+  if (!$("pbWin")) return;
+  if (now && now.used) drawPbOn(now); else closeDlg();
+}
+async function pbDrop(btn){
+  btn.disabled = true; btn.textContent = "Disconnecting…";
+  try { await pbAsk("drop_paperback_key"); if ($("pbWin")) closeDlg(); toast("Paperback is disconnected."); }
+  catch (err) { toast(errText(err)); if (btn.isConnected) { btn.disabled = false; btn.textContent = "Disconnect"; } }
 }
 /* ----- the account: email, password, logging out and deleting. Guests have only the last two, and a way to sign up. -----
    said: what was just done, shown at the top. */
@@ -4107,6 +4162,14 @@ document.addEventListener("click", ev => {
     return downloadDialog();
   }
   if (t.id === "saveData") return saveData(t);
+  if (t.id === "openPb") {
+    if (settingsChanged()) { toast("Save your changes first, then open this."); return $("saveSet").focus(); }
+    return paperbackDialog();
+  }
+  if (t.id === "pbCopy") return pbCopy();
+  if (t.id === "pbDone") return pbDone(t);
+  if (t.id === "pbOff" || t.id === "pbKeep") { drawPbOn(PB, t.id === "pbOff"); if (t.id === "pbKeep") $("pbOff").focus(); return; }
+  if (t.id === "pbYes") return pbDrop(t);
   if (t.id === "openAcc" || t.id === "openGone") {
     if (settingsChanged()) { toast("Save your changes first, then open this."); return $("saveSet").focus(); }
     return t.id === "openAcc" ? accountDialog() : removedDialog();
@@ -4563,7 +4626,7 @@ $("sharedBody").addEventListener("click", ev => {
 });
 
 const h0 = location.hash.slice(1);
-if (viewIn(h0)) { S.view = viewIn(h0).v; setPart(viewIn(h0).y); S.wantSet = h0 === "settings"; }
+if (viewIn(h0)) { S.view = viewIn(h0).v; setPart(viewIn(h0).y); S.wantSet = ["settings", "paperback"].includes(h0) ? h0 : ""; }
 S.pendingOpen = titleIn(h0) || "";
 if (history.state && VIEWS.includes(history.state.v) && (S.pendingOpen || history.state.v === S.view)) { S.view = history.state.v; if (history.state.y) setPart(history.state.y); }   // after a reload
 if (/type=recovery/.test(location.hash)) A.recovering = true;

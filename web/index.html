@@ -867,6 +867,20 @@ h4+.fr{border-top:0}.fr.wide{grid-template-columns:minmax(0,1fr)}.fr:hover b{tex
 .set-row b{display:block;font-size:16px;font-weight:600;color:var(--ink)}
 .set-row .btn{flex:none;min-width:116px;border-color:var(--line)}
 .rm-ask{margin:0;font-weight:600}
+/* connecting Paperback */
+.pb-steps{list-style:none;counter-reset:pb;margin:0;padding:0}
+.pb-steps li{counter-increment:pb;position:relative;padding:16px 0 16px 44px;border-top:1px solid var(--line)}.pb-steps li:first-child{border-top:0;padding-top:0}
+.pb-steps li::before{content:counter(pb);position:absolute;left:0;width:30px;height:30px;border:2px solid var(--accent);border-radius:50%;background:var(--atint);color:var(--accent);display:grid;place-items:center;font:700 16px/1 var(--type)}
+.pb-steps h4,.pb-h{margin:0 0 4px;font-size:17px;font-weight:600;line-height:1.7}
+.pb-steps p{margin:0;font-size:15px;color:var(--muted)}
+.pb-steps .share-link{margin:10px 0;font-weight:700;font-size:17px;color:var(--ink)}
+.pb-steps .btn{width:100%;margin-top:10px;text-decoration:none;border-color:var(--line)}.pb-steps .share-link+.btn{margin-top:0}
+.pb-steps .pb-alt{margin-top:10px;font-size:14px}.pb-alt span{font-family:var(--type);color:var(--ink);overflow-wrap:anywhere}
+.pb-safe{margin:0;padding-top:14px;border-top:1px solid var(--line)}
+.pb-on{display:flex;align-items:center;gap:12px;margin:0;font-size:15px;color:var(--muted)}
+.pb-list{list-style:none;margin:0;padding:0}
+.pb-list li{display:flex;justify-content:space-between;gap:12px;padding:12px 0;border-top:1px solid var(--line);font-size:15px;color:var(--muted)}
+.pb-list b{display:block;font-size:16px;font-weight:600;color:var(--ink)}.pb-list small{flex:none;font-size:14px}
 #rmRows .set-row:first-child{border-top:0;padding-top:0}
 /* deleting an account: what goes and what stays */
 .goes{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px 28px}
@@ -1070,6 +1084,6 @@ dialog:has(.qlist)>form{display:flex;flex-direction:column;min-height:0}
 <script src="front.js?v=1"></script>
 <script src="draft.js?v=3"></script>
 <script src="tour.js?v=3"></script>
-<script src="app.js?v=53"></script>
+<script src="app.js?v=54"></script>
 </body>
 </html>

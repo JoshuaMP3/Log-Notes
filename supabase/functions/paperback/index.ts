@@ -1,0 +1,159 @@
+// paperback: what the Log Notes extension in Paperback (paperback/src/LogNotes) talks to. Manga only.
+//   {do: "me"}                                    -> {name}, whose log the key opens
+//   {do: "search", q}                             -> {titles}, this person's own manga first, then others. An empty search lists what they're reading.
+//   {do: "title", id}                             -> {title}, one manga and where they are in it
+//   {do: "read", items: [{ref, id, chapter, day}], finish} -> {done, failed}, the refs of the chapters that were and weren't taken
+//   {do: "save", id, status, progress, rating, day}        -> {title}, after a change made by hand
+// Every request carries the key from Settings in the `x-log-notes-key` header. A key that isn't in use gets a 401.
+// People aren't logged in to Supabase when they call this, so it's deployed without the sign-in check (verify_jwt off).
+// What happens to the log is decided in the database: see paperback_read() and paperback_save().
+import "jsr:@supabase/functions-js/edge-runtime.d.ts";
+import { createClient } from "npm:@supabase/supabase-js@2";
+import { ani, ANI_FIELDS, aniTitle } from "../lookup/sources.ts";
+import { suggest } from "../lookup/suggest.ts";
+
+const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
+function secretKey(): string {
+  try {
+    const keys = JSON.parse(Deno.env.get("SUPABASE_SECRET_KEYS") ?? "{}");
+    if (keys.default) return keys.default;
+  } catch { /* fall through */ }
+  return Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
+}
+const db = createClient(SUPABASE_URL, secretKey(), { auth: { persistSession: false } });
+const json = (body: unknown, status = 200) =>
+  new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json", "Cache-Control": "no-store" } });
+
+type Who = { log: string; user: string; name: string };
+type Shown = { id: string; title: string; creator: string | null; cover: string | null; total: number | null; status: string | null; progress: number | null; rating: number | null; started: string | null };
+class Wrong extends Error {}   // something in the request isn't right: the message goes back to the extension
+
+const STATUSES = ["In Progress", "Planned", "On Hold", "Caught Up", "Finished", "Dropped"];
+const COLUMNS = "id,title,creator,cover_url,total,unit,source,source_id";
+const text = (v: unknown, most = 200) => String(v ?? "").trim().slice(0, most);
+const DAY = 864e5;
+/* The reader's own day, because it may already be tomorrow here. Anything that can't be right becomes today. */
+function dayOf(v: unknown): string {
+  const s = text(v), at = /^\d{4}-\d\d-\d\d$/.test(s) ? Date.parse(s) : NaN, now = Date.now();
+  return at <= now + DAY && at > now - 366 * DAY ? s : new Date(now).toISOString().slice(0, 10);
+}
+
+/* A title from AniList goes by its number there, so it has the same id in Paperback before and after it joins the catalog. */
+const idOf = (t: any): string => t.source === "AniList" && t.source_id ? `anilist-${t.source_id}` : t.id;
+const shown = (t: any, e?: any): Shown => ({
+  id: idOf(t), title: t.title, creator: t.creator, cover: t.cover_url, total: (t.unit ?? "chapters") === "chapters" ? t.total : null,
+  status: e?.status ?? null, progress: e?.progress ?? null, rating: e?.rating ?? null, started: e?.started ?? null,
+});
+
+const aniId = (id: string) => /^anilist-(\d{1,9})$/.exec(id)?.[1];
+async function inCatalog(id: string): Promise<any | null> {
+  const n = aniId(id), q = db.from("titles").select(COLUMNS).eq("media_type", "Manga");
+  const { data, error } = await (n ? q.eq("source", "AniList").eq("source_id", n) : q.eq("id", id)).maybeSingle();
+  if (error) throw error;
+  return data;
+}
+async function fromAniList(id: string) {
+  const n = aniId(id);
+  const m = n && (await ani(`query ($id: Int) { Media(id: $id, type: MANGA) { ${ANI_FIELDS} } }`, { id: Number(n) }))?.Media;
+  if (!m) throw new Wrong("That manga can’t be found any more.");
+  return aniTitle(m, "MANGA");
+}
+/* The catalog's id for a title. Adds it to the catalog if it isn't there yet. */
+async function catalogId(id: string, who: Who): Promise<string> {
+  const have = await inCatalog(id);
+  if (have) return have.id;
+  const f = await fromAniList(id);
+  const { error } = await db.from("titles").upsert({
+    title: f.title, media_type: "Manga", creator: f.creator, year: f.year, release_date: f.releaseDate, genres: f.genres, total: f.total, unit: f.unit,
+    source: f.source, source_id: f.sourceId, cover_url: f.coverUrl, created_by: who.user,
+  }, { onConflict: "media_type,source,source_id", ignoreDuplicates: true });   // someone else may have added it a moment ago
+  if (error) throw error;
+  return (await inCatalog(id)).id;
+}
+
+async function title(id: string, who: Who): Promise<Shown> {
+  const t = await inCatalog(id);
+  if (!t) {
+    const f = await fromAniList(id);
+    return shown({ ...f, source_id: f.sourceId, cover_url: f.coverUrl });
+  }
+  const { data, error } = await db.from("entries").select("status,progress,rating,started").eq("profile_id", who.log).eq("title_id", t.id).maybeSingle();
+  if (error) throw error;
+  return shown(t, data);
+}
+
+const plain = (s: unknown) => String(s ?? "").normalize("NFKD").toLowerCase().replace(/[\p{M}'’]/gu, "").replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+async function search(q: string, who: Who): Promise<Shown[]> {
+  const { data, error } = await db.from("entries").select(`status,progress,rating,started,updated_at,titles!inner(${COLUMNS})`)
+    .eq("profile_id", who.log).eq("titles.media_type", "Manga").order("updated_at", { ascending: false });
+  if (error) throw error;
+  const want = plain(q), own = data!.map((e: any) => shown(e.titles, e));
+  if (want.length < 2) {
+    const first = (t: Shown) => ["In Progress", "Caught Up", "On Hold", "Planned"].indexOf(t.status!);
+    return own.filter((t) => first(t) >= 0).sort((a, b) => first(a) - first(b)).slice(0, 60);
+  }
+  const hits = own.filter((t) => plain(t.title).includes(want)), byId = new Map(own.map((t) => [t.id, t]));
+  try {
+    for (const s of await suggest(q, "Manga")) {
+      const t = shown({ ...s, source_id: s.sourceId, cover_url: s.coverUrl }), mine = byId.get(t.id);
+      if (!hits.some((h) => h.id === t.id)) hits.push(mine ?? t);
+    }
+  } catch (e) { if (!hits.length) throw e; console.error("search:", (e as Error).message); }
+  return hits;
+}
+
+/* Only the furthest chapter of each manga counts, so a long queue is one change for each. */
+async function read(items: any[], finish: boolean, who: Who) {
+  const done: string[] = [], failed: string[] = [], byTitle = new Map<string, any[]>();
+  for (const i of items.slice(0, 1000)) {
+    const id = text(i?.id);
+    byTitle.set(id, [...(byTitle.get(id) ?? []), { ref: text(i?.ref), chapter: typeof i?.chapter === "number" && isFinite(i.chapter) ? i.chapter : -1, day: dayOf(i?.day) }]);
+  }
+  for (const [id, reads] of byTitle) {
+    const refs = reads.map((r) => r.ref), sane = reads.filter((r) => r.chapter >= 0 && r.chapter <= 9999);
+    try {
+      if (sane.length) {
+        const last = sane.reduce((a, b) => b.chapter > a.chapter ? b : a);
+        const { error } = await db.rpc("paperback_read", { log: who.log, title: await catalogId(id, who), chapter: last.chapter, day: last.day, may_finish: finish });
+        if (error) throw error;
+      }
+      done.push(...refs);
+    } catch (e) { console.error("read:", (e as Error).message); failed.push(...refs); }
+  }
+  return { done, failed };
+}
+
+async function save(b: any, who: Who): Promise<Shown> {
+  const n = (v: unknown, from: number, to: number, what: string) => {
+    if (v == null) return null;
+    if (typeof v !== "number" || !(v >= from && v <= to)) throw new Wrong(`That ${what} doesn’t look right.`);
+    return v;
+  };
+  if (b.status != null && !STATUSES.includes(b.status)) throw new Wrong("That status doesn’t look right.");
+  const progress = n(b.progress, 0, 9999, "chapter"), rating = n(b.rating, 1, 10, "score"), id = text(b.id);
+  const { error } = await db.rpc("paperback_save", { log: who.log, title: await catalogId(id, who), new_status: b.status ?? null, new_progress: progress, new_rating: rating, day: dayOf(b.day) });
+  if (error) throw error;
+  return title(id, who);
+}
+
+Deno.serve(async (req) => {
+  if (req.method !== "POST") return json({ error: "Use POST" }, 405);
+  let b: any = {};
+  try { b = await req.json(); } catch { /* empty */ }
+  try {
+    const key = text(req.headers.get("x-log-notes-key"), 60);
+    const { data: who, error } = key ? await db.rpc("paperback_who", { key }) : { data: null, error: null };
+    if (error) throw error;
+    if (!who) return json({ error: "This key doesn’t work. Make a new one in Log Notes, under Settings, Paperback." }, 401);
+    if (b?.do === "me") return json({ name: who.name });
+    if (b?.do === "search") return json({ titles: await search(text(b.q), who) });
+    if (b?.do === "title") return json({ title: await title(text(b.id), who) });
+    if (b?.do === "read" && Array.isArray(b.items)) return json(await read(b.items, b.finish !== false, who));
+    if (b?.do === "save") return json({ title: await save(b, who) });
+    return json({ error: "Unknown request" }, 400);
+  } catch (e) {
+    if (e instanceof Wrong) return json({ error: e.message }, 400);
+    console.error("paperback:", (e as Error).message ?? e);
+    return json({ error: "Log Notes couldn’t answer. Try again in a moment." }, 502);
+  }
+});
