@@ -583,7 +583,7 @@ function logEvents(all, whole){
     if (whole && e["Imported"]) came.set(e["Imported"], [...came.get(e["Imported"]) || [], e]);
     if (added && !(whole && e["Imported"] && added === dayOf(new Date(e["Imported"])))) ev.push({d: added, k: 0, e, text: e["Status"] === "Wishlist" ? "Added to the wishlist:" : "Logged"});
     if (dateOnly(e["Started"])) ev.push({d: dateOnly(e["Started"]), k: 1, e, text: start});
-    const f = dateOnly(e["Finished"]) || (whole && /^\d{4}$/.test(e["Finished"] || "") ? e["Finished"] : "");
+    const f = !["Finished", "Dropped"].includes(e["Status"]) ? "" : dateOnly(e["Finished"]) || (whole && /^\d{4}$/.test(e["Finished"] || "") ? e["Finished"] : "");
     if (f) ev.push({d: f, k: 2, e, text: e["Status"] === "Dropped" ? "Dropped" : fin, dropped: e["Status"] === "Dropped", score: e["Rating"]});
     if (dateOnly(e["Review Date"]) && (e["Review"] || e["Rating"] != null) && dateOnly(e["Review Date"]) !== dateOnly(e["Finished"])) ev.push({d: dateOnly(e["Review Date"]), k: 3, e, text: "Reviewed", score: newestScore(e) && newestScore(e).score, quote: e["Review"]});
     else if (f && e["Review"]) ev[ev.length - 1].quote = e["Review"];
@@ -2485,6 +2485,7 @@ async function saveAdd(){
   const out = releaseOf(v("a-release"), v("a-year")); if (!out) return toast("Type the release date like 2027-03-15, or TBA if it isn’t known yet.");
   const {release, year} = out, days = daysUntil(release);
   if ((release === "TBA" || (days != null && days > 0)) && (status === "Wishlist" || status === "Planned")) status = "Coming Soon";
+  const wrong = status === "Finished" ? whenWrong("af") : ""; if (wrong) return toast(wrong);
   const ex = found || inCatalog(picked || {title, year}, media);
   if (ex && S.entries.some(e => e["Member"] === S.me && e["Title ID"] === ex["Title ID"])) return toast(`“${ex["Title"]}” is already in your library.`);
   const titleId = ex ? ex["Title ID"] : rid("", 16);
@@ -2655,7 +2656,7 @@ const PERCENT = "percent complete";
 /* finishing: opened by a Finish button, so it only asks how it was. The other fields are there but out of sight, and keep their values. */
 function editDialog(e, finishing){
   const t = titleOf(e), media = t["Media Type"], unit = t["Unit"] || S.set.units[media] || "", was = e["Status"] === "Finished", end = unit === "%" ? 100 : stillOn(t) ? null : num(t["Total"]), show = seasonsOf(t).length > 0, game = media === "Video Game", hrs = inHours(e, t);
-  const when = whenField("df", e["Finished"], e["Status"] === "In Progress" ? "today" : "unknown", {"Movie":"When did you watch it?","TV Series":"When did you finish watching?","Anime":"When did you finish watching?","Book":"When did you finish reading?","Manga":"When did you finish reading?"}[media]);
+  const when = whenField("df", e["Status"] === "In Progress" ? "" : e["Finished"], e["Status"] === "In Progress" ? "today" : "unknown", {"Movie":"When did you watch it?","TV Series":"When did you finish watching?","Anime":"When did you finish watching?","Book":"When did you finish reading?","Manga":"When did you finish reading?"}[media]);
   autoFrom = "";
   const place = show ? `${placeField(t, e["Progress"], p => { dlg.querySelector("#d-prog").value = p; autoFinish(); paintFinish(); })}<input type="hidden" id="d-prog" value="${esc(e["Progress"] ?? "")}">
      <p class="empty-note" id="d-seen" role="status"></p>` : `<label class="f unum"><span class="sr">Progress, </span><input id="d-prog" inputmode="decimal" data-unit="${hrs ? "" : "%"}" value="${esc(e["Progress"] ?? "")}"><span id="d-plab">${esc(unit === "%" ? PERCENT : (t["Total"] ? `of ${t["Total"]} ` : "") + unit)}</span></label>
@@ -2725,6 +2726,7 @@ async function landStamp(more){
   return sendoff === mark && !S.cur && !dlg.open;
 }
 async function saveEdit(e){
+  const wrong = v("d-prog") && !((num(v("d-prog")) ?? -1) >= 0) ? "Type your progress as a number, such as 12." : segVal("status") === "Finished" ? whenWrong("df") : ""; if (wrong) return toast(wrong);
   const t = titleOf(e), pu = t["Media Type"] === "Video Game" ? {"Progress Unit": segVal("punit") === "hours" ? "hours" : ""} : {}, total = endOf(pu, t);
   const after = applyRules(e, {...pu, "Status": segVal("status"), "Progress": num(v("d-prog")), "Started": v("d-start"), "Finished": segVal("status") === "Finished" || (num(v("d-prog")) != null && num(v("d-prog")) >= (total || Infinity)) ? whenVal("df") : e["Finished"],
     "Format": v("f-format"), "Access": v("f-access"), "Copy": v("f-copy"), "Store": v("f-store"), "Target Price": num(v("f-target")),
@@ -2758,10 +2760,12 @@ function reviewDialog(e){
    <label class="f">Date filed<input id="r-date" type="date" value="${esc(String(e["Review Date"] || today()).slice(0,10))}"></label>
    ${reviewField("r-text", e, `style="min-height:140px"`)}
    ${tagsField(list(e["Tags"]), titleOf(e)["Media Type"])}
-   <label style="display:flex;gap:10px;align-items:center;min-height:44px"><input type="checkbox" id="r-fin" style="width:20px;height:20px" ${e["Status"] === "Finished" ? "checked" : ""}> Mark as finished</label>
+   <label id="r-finl" style="display:flex;gap:10px;align-items:center;min-height:44px${e["Status"] === "Finished" ? ";display:none" : ""}"${e["Status"] === "Finished" ? " hidden" : ""}><input type="checkbox" id="r-fin" style="width:20px;height:20px"> Mark as finished</label>
   </div>
   <div class="df">${written ? `<button type="button" class="lnk del first" data-delreview="${esc(e["Entry ID"])}">${TRASH}Remove review</button>` : ""}<button class="btn ghost" value="cancel">Cancel</button><button type="button" class="btn" id="saveRev">Save review</button></div></form>`);
-  if (pick) { const sel = dlg.querySelector("#r-entry"); sel.onchange = () => { const o = S.entries.find(i => i["Entry ID"] === sel.value); dlg.querySelector("#scoreBox").dataset.value = o["Rating"] ?? ""; paintScore(); dlg.querySelector("#r-text").value = o["Review"]; dlg.querySelector("#r-text-sp").checked = !!o["Review Spoilers"]; refreshTags(titleOf(o)["Media Type"], list(o["Tags"])); }; }
+  if (pick) { const sel = dlg.querySelector("#r-entry"); sel.onchange = () => { const o = S.entries.find(i => i["Entry ID"] === sel.value); dlg.querySelector("#scoreBox").dataset.value = o["Rating"] ?? ""; paintScore(); dlg.querySelector("#r-text").value = o["Review"]; dlg.querySelector("#r-text-sp").checked = !!o["Review Spoilers"]; refreshTags(titleOf(o)["Media Type"], list(o["Tags"]));
+    dlg.querySelectorAll('[data-seg="rec"] button').forEach(b => b.setAttribute("aria-pressed", b.dataset.v === o["Recommended"])); dlg.querySelector("#r-date").value = String(o["Review Date"] || today()).slice(0, 10);
+    const done = dlg.querySelector("#r-finl"); done.hidden = o["Status"] === "Finished"; done.style.display = done.hidden ? "none" : "flex"; dlg.querySelector("#r-fin").checked = false; }; }
 }
 async function saveReview(btn){
   const e = S.entries.find(i => i["Entry ID"] === v("r-entry")); if (!e) return;
@@ -2772,7 +2776,7 @@ async function saveReview(btn){
   const waited = finishing && inBacklog(e), kept = LNDraft.key();
   if (finishing) {
     const t = titleOf(e), r = applyRules(e, {...e, "Status": "Finished"}, t);
-    fields = {...fields, "Status": "Finished", "Finished": r["Finished"], "Progress": r["Progress"]};
+    fields = {...fields, "Status": "Finished", "Finished": (e["Status"] !== "In Progress" && r["Finished"]) || fields["Review Date"], "Progress": r["Progress"]};   // the day it's filed, so it counts for the year
   }
   btn.disabled = true; btn.textContent = "Saving…";
   try {
@@ -4161,6 +4165,12 @@ dlg.addEventListener("keydown", ev => {
   if (ev.key === "Enter" && box) { ev.preventDefault(); if (rows[0] && !ev.isComposing) rows[0].click(); return; }
   const to = ev.key === "ArrowDown" ? at + 1 : ev.key === "ArrowUp" ? at - 1 : null; if (to == null || at < 0 && !box) return;
   ev.preventDefault(); if (to < 0) $("findQ").focus(); else if (rows[to]) rows[to].focus();
+});
+/* Enter in a box saves, like the window's main button. The browser would press the first button there is, which is the one that closes the window. */
+dlg.addEventListener("keydown", ev => {
+  const el = ev.target; if (ev.key !== "Enter" || ev.isComposing || ev.defaultPrevented || el.tagName !== "INPUT") return;
+  ev.preventDefault(); if (["search", "checkbox", "radio", "range", "file"].includes(el.type)) return;
+  const b = dlg.querySelector(".df:not([hidden]) .btn[type=button]:not(.ghost,.stay,.danger,[hidden],:disabled)"); if (b) b.click();
 });
 dlg.addEventListener("submit", ev => { if (!ev.submitter || ev.submitter.value !== "cancel") ev.preventDefault(); });
 phone.addEventListener("change", () => { if (S.loaded) render(); });
