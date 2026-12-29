@@ -4,6 +4,8 @@
 //   {do: "title", id}                             -> {title}, one manga and where they are in it
 //   {do: "read", items: [{ref, id, chapter, day}], finish} -> {done, failed}, the refs of the chapters that were and weren't taken
 //   {do: "save", id, status, progress, rating, day}        -> {title}, after a change made by hand
+//   {do: "lists"}                                 -> {lists}, all the manga in the log by status, for Paperback's own lists
+//   {do: "sort", items: [{ref, id, status}], day} -> {failed: [{ref, reason}]}, after manga were moved between those lists
 // Every request carries the key from Settings in the `x-log-notes-key` header. A key that isn't in use gets a 401.
 // People aren't logged in to Supabase when they call this, so it's deployed without the sign-in check (verify_jwt off).
 // What happens to the log is decided in the database: see paperback_read() and paperback_save().
@@ -136,6 +138,35 @@ async function save(b: any, who: Who): Promise<Shown> {
   return title(id, who);
 }
 
+async function lists(who: Who): Promise<Record<string, Shown[]>> {
+  const out: Record<string, Shown[]> = Object.fromEntries(STATUSES.map((s) => [s, []])), page = 1000;
+  for (let at = 0; ; at += page) {
+    const { data, error } = await db.from("entries").select(`id,status,progress,rating,started,updated_at,titles!inner(${COLUMNS})`)
+      .eq("profile_id", who.log).eq("titles.media_type", "Manga").order("id").range(at, at + page - 1);
+    if (error) throw error;
+    for (const e of data as any[]) out[e.status]?.push(shown(e.titles, e));   // Wishlist and Coming Soon have no list there
+    if (data!.length < page) return out;
+  }
+}
+
+/* Only the status changes, and a finished manga gets its last chapter, as on the site. One that already has the status is left alone. */
+async function sort(items: any[], day: unknown, who: Who) {
+  const failed: { ref: string; reason: string }[] = [], todo = items.slice(0, 200);
+  const one = async (i: any) => {
+    try {
+      const id = text(i?.id), t = await title(id, who);
+      if (t.status === i?.status) return;
+      const end = i?.status === "Finished" && t.total && t.total > (t.progress ?? 0) ? t.total : undefined;
+      await save({ id, status: text(i?.status), progress: end, day }, who);
+    } catch (e) {
+      if (!(e instanceof Wrong)) console.error("sort:", (e as Error).message);
+      failed.push({ ref: text(i?.ref), reason: e instanceof Wrong ? e.message : "Log Notes couldn’t save this one. Try again in a moment." });
+    }
+  };
+  for (let n = 0; n < todo.length; n += 5) await Promise.all(todo.slice(n, n + 5).map(one));
+  return { failed };
+}
+
 Deno.serve(async (req) => {
   if (req.method !== "POST") return json({ error: "Use POST" }, 405);
   let b: any = {};
@@ -150,6 +181,8 @@ Deno.serve(async (req) => {
     if (b?.do === "title") return json({ title: await title(text(b.id), who) });
     if (b?.do === "read" && Array.isArray(b.items)) return json(await read(b.items, b.finish !== false, who));
     if (b?.do === "save") return json({ title: await save(b, who) });
+    if (b?.do === "lists") return json({ lists: await lists(who) });
+    if (b?.do === "sort" && Array.isArray(b.items)) return json(await sort(b.items, b.day, who));
     return json({ error: "Unknown request" }, 400);
   } catch (e) {
     if (e instanceof Wrong) return json({ error: e.message }, 400);
