@@ -119,10 +119,17 @@ async function reallyRead(id: string, reads: any[], who: Who): Promise<any[]> {
   return goes.flatMap((g) => {
     if (g.length < 3) return g;
     const own = now != null && g.some((r) => r.chapter <= now && r.chapter > now - 1);
-    if (g.some((r) => r.volume === undefined)) return own ? [] : g;   // before 1.2.3 the volume wasn't sent
+    if (g.some((r) => r.volume === undefined)) return own && !straight(g, now!) ? [] : g;   // before 1.2.3 the volume wasn't sent
     const end = lastRead(g);
     return own && end.volumed.chapter <= now! ? [] : [end.last];
   });
+}
+/* Without volumes: from the log's chapter on, no number is missing, and none is there twice. */
+function straight(go: any[], now: number) {
+  const all = go.map((r) => r.chapter).sort((a, b) => a - b);
+  let last = now;
+  for (const c of all) if (c > last) { if (c > Math.floor(last) + 1) return false; last = c; }
+  return new Set(all).size === all.length;
 }
 /* Chapters without a volume may come first or last in Paperback, so they only count where they carry on from the ones with a volume. */
 function lastRead(go: any[]) {
@@ -145,6 +152,8 @@ async function read(items: any[], finish: boolean, who: Who) {
     const refs = reads.map((r) => r.ref), valid = reads.filter((r) => r.chapter >= 0 && r.chapter <= 9999);
     try {
       const sane = await reallyRead(id, valid, who);
+      const all = valid.map((r) => r.chapter);
+      console.log("read:", id, JSON.stringify({ sent: reads.length, from: Math.min(...all), to: Math.max(...all), volumes: valid.some((r) => r.volume !== undefined), seconds: (Math.max(...valid.map((r) => r.at)) - Math.min(...valid.map((r) => r.at))) / 1000, counts: sane.length ? Math.max(...sane.map((r) => r.chapter)) : null }));
       if (sane.length) {
         const last = sane.reduce((a, b) => b.chapter > a.chapter ? b : a);
         const { error } = await db.rpc("paperback_read", { log: who.log, title: await catalogId(id, who), chapter: last.chapter, day: last.day, may_finish: finish });
