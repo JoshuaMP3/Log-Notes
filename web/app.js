@@ -3499,10 +3499,11 @@ function importSort(im){
   const key = (x, m) => m.id || (m.sourceId ? m.sourceId : x.titleId);
   [...im.items].sort((a, b) => (b.entry.status === "Finished") - (a.entry.status === "Finished")).forEach(x => {   // of two copies, the finished one is kept
     const pick = x.choices && x.picked != null ? x.choices[x.picked] : null, m = x.match || pick, mine = m && log.get(m.id);
-    const known = (x.match ? [x.match] : x.choices || []).map(c => log.get(c.id)).filter(Boolean);
+    /* A choice that's in the log settles it only if it has the name in the file. Otherwise it may just be another book by the same author. */
+    const known = (x.choices || []).filter(c => log.has(c.id)), same = known.some(c => simple(c.title) === simple(x.title));
     x.use = x.gets = null;
     if (mine) { x.gets = taken.has(m.id) ? null : importGaps(im, x, mine); x.kind = x.gets ? "fill" : "have"; taken.add(m.id); }
-    else if (known.length && !known.some(e => importGaps(im, x, e))) x.kind = "have";
+    else if (same && !known.some(c => importGaps(im, x, log.get(c.id)))) x.kind = "have";
     else if (x.choices && !pick) x.kind = "pick";
     else if (!m) x.kind = "none";
     else if (taken.has(key(x, m))) x.kind = "twice";
@@ -4607,7 +4608,7 @@ function saidHTML(key){
 const SHARED_LINES = 3, wholeNotes = new Set();   // of each title, until "Show all" is chosen
 function sharedLines(e){
   const all = linesOf(e), few = wholeNotes.has(e["Title ID"]) ? all : all.slice(0, SHARED_LINES);
-  return `<ul class="mlines">${few.map(n => `<li><div><span class="at">${esc(n.place || "")}</span> <div class="tx">${saidHTML("line:" + n.id)}</div> <small>${esc(lineDay(n))}</small></div></li>`).join("")}</ul>${few.length < all.length ? `<button class="lnk" data-morelines="${esc(e["Title ID"])}" aria-label="Show all ${all.length} lines about ${esc(titleOf(e)["Title"])}">Show all ${all.length} lines</button>` : ""}`;
+  return `<ul class="mlines" data-lines="${esc(e["Title ID"])}">${few.map(n => `<li><div><span class="at">${esc(n.place || "")}</span> <div class="tx">${saidHTML("line:" + n.id)}</div> <small>${esc(lineDay(n))}</small></div></li>`).join("")}</ul>${few.length < all.length ? `<button class="lnk" data-morelines="${esc(e["Title ID"])}" aria-label="Show all ${all.length} lines about ${esc(titleOf(e)["Title"])}">Show all ${all.length} lines</button>` : ""}`;
 }
 function renderShared(){
   const all = mineAll().sort((a, b) => SHARED_ORDER.indexOf(a["Status"]) - SHARED_ORDER.indexOf(b["Status"]) || b["Added"].localeCompare(a["Added"]));
@@ -4637,8 +4638,8 @@ $("sharedBody").addEventListener("click", ev => {
   }
   const more = ev.target.closest("[data-morelines]");
   if (more) {
-    const id = more.dataset.morelines, box = more.parentElement; wholeNotes.add(id); renderShared();
-    const row = [...$("sharedBody").querySelectorAll(".srow")].find(x => x.querySelector("h3").textContent === box.querySelector("h3").textContent && x.querySelector(".mlines")), at = row.querySelectorAll(".mlines li")[SHARED_LINES];
+    const id = more.dataset.morelines; wholeNotes.add(id); renderShared();
+    const at = $("sharedBody").querySelectorAll(`[data-lines="${CSS.escape(id)}"] li`)[SHARED_LINES];
     at.tabIndex = -1; at.focus({preventScroll: true});
   }
   if (ev.target.id === "sharedRetry") location.reload();

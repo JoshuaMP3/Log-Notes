@@ -138,7 +138,7 @@ window.LNImport = (() => {
   const ENTRY = ["status", "priority", "progress", "progress_unit", "up_next", "started", "finished", "format", "access", "copy", "store", "tags", "notes", "dlc_expansions", "rating", "recommended", "review", "review_date", "review_spoilers", "notes_spoilers", "added_at"];
   const LINE = ["place", "line", "spoilers", "written_at"];
   const RUN = ["run_no", "status", "format", "started", "finished", "how_its_going", "updated_rating", "added_at"];
-  const GOAL = ["year", "goal_type", "media_type", "target", "details", "goal", "visibility", "added_at"];
+  const GOAL = ["year", "goal_type", "media_type", "target", "details", "goal", "visibility", "count_repeats", "added_at"];
   const LIST = ["name", "about", "titles", "numbered", "is_public", "added_at"];
   /* "notes" in an entry, here and from the other apps, is one note without a date. The database turns it into the title's first margin note.
      Backups from before December 25, 2026 have it, and newer ones have margin_notes instead. */
