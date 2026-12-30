@@ -3970,7 +3970,7 @@ function passDialog(){
   <div class="df"><button class="btn ghost" value="cancel">Later</button><button type="button" class="btn" id="savePass">Save password</button></div></form>`);
 }
 async function savePass(btn){
-  const pass = v("np-pass");
+  const pass = $("np-pass").value;   // as typed: a space at either end is part of it
   if (pass.length < 8) return toast("Pick a longer password: at least 8 characters.");
   btn.disabled = true; btn.textContent = "Saving…";
   const {error} = await SB.auth.updateUser({password: pass, data: {needs_password: false}});
@@ -4524,7 +4524,7 @@ document.addEventListener("submit", async ev => {
     const pass = $("rp-pass").value;
     if (pass.length < 8) return showAuth("reset", "Pick a longer password: at least 8 characters.");
     busy(f, true, "Saving…");
-    const {error} = await SB.auth.updateUser({password: pass});
+    const {error} = await SB.auth.updateUser({password: pass, data: {needs_password: false}});   // a guest who signed up can set their first one here too
     if (error) return showAuth("reset", authErr(error));
     A.recovering = false; toast("Password saved."); const {data} = await SB.auth.getSession(); if (data.session) openNotebook(data.session);
   }
@@ -4536,7 +4536,8 @@ async function openNotebook(session){
   const firstTime = S.uid !== session.user.id;
   if (A.switching && !firstTime && session.user.is_anonymous) return;   // a guest is on the log-in page; coming back to the tab shouldn't close it, unless the email was confirmed in another one
   A.switching = false;
-  if (firstTime && S.uid) { DB.prof = null; DB.ent = []; DB.rep = []; DB.goa = []; DB.lis = []; S.loaded = false; S.view = "home"; S.list = ""; S.pendingOpen = ""; Object.assign(BR, BR_ANY, {shelves: null, grid: null}); hideEntry(); routeStart(true); rebuild(); }   // someone else's log was open here
+  const before = S.uid || A.last; A.last = session.user.id;   // A.last: whose log is still in this page after a log-out in another tab
+  if (firstTime && before && before !== session.user.id) { DB.prof = null; DB.ent = []; DB.rep = []; DB.goa = []; DB.lis = []; S.loaded = false; S.view = "home"; S.list = ""; S.pendingOpen = ""; S.q = ""; S.narrow = {}; Object.assign(BR, BR_ANY, {shelves: null, grid: null}); hideEntry(); routeStart(true); rebuild(); }   // someone else's log was open here
   S.session = session; S.uid = session.user.id; S.canWrite = true; S.sample = true;
   S.guest = !!session.user.is_anonymous;
   S.needsPass = !S.guest && !!(session.user.user_metadata && session.user.user_metadata.needs_password);
@@ -4656,7 +4657,8 @@ else SB.auth.onAuthStateChange((event, session) => {
   if (event === "PASSWORD_RECOVERY") { A.recovering = true; return setTimeout(() => showAuth("reset"), 0); }
   if (event === "SIGNED_OUT") { LNTour.stop(true); LNDraft.forgetAll(); closeDlg(); typed.clear(); closeJot(); S.uid = ""; if (A.leaving) return; return setTimeout(() => showAuth(A.gone ? "gone" : "login"), 0); }
   const half = event === "INITIAL_SESSION" && /(^|&)message=Confirmation/.test(h0) ? "That’s one of two. Now open the link we sent to your other address." : "";   // changing an email takes two links
-  if (session && (event === "SIGNED_IN" || event === "INITIAL_SESSION")) setTimeout(() => { openNotebook(session); if (half) toast(half); }, 0);
+  const oldLink = event === "INITIAL_SESSION" && /(^|&)error=/.test(h0) ? "That link has expired or was already used." : "";
+  if (session && (event === "SIGNED_IN" || event === "INITIAL_SESSION")) setTimeout(() => { openNotebook(session); if (half || oldLink) toast(half || oldLink); }, 0);
   else if (event === "INITIAL_SESSION" && !session) setTimeout(() => {
     if (A.recovering) return showAuth("reset");
     if (half) return showAuth("login", half, "good");
