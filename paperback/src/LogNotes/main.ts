@@ -4,15 +4,12 @@ import {
   type MangaProgress, type MangaProgressProviding, type PagedResults, type SearchQuery, type Metadata,
   type SearchResultItem, type SearchResultsProviding, type SettingsFormProviding, type SourceManga, type TrackedMangaChapterReadAction,
 } from "@paperback/types";
-import { ask, dayOf, finishes, place, SITE, STATUSES, type Title } from "./api";
+import { ask, dayOf, finishes, place, SITE, STATUSES, statusId, statusOf, type Title } from "./api";
 import { SettingsForm, TrackForm } from "./forms";
 
 const cover = (t: Title) => t.cover || SITE + "icon-512.png";
 const MOST = 500;   // chapters in one request
 const FEW = 50;   // manga moved in one request
-
-const listId = (status: string) => status.toLowerCase().replace(/ /g, "-");   // Paperback refuses an id with a space in it
-const statusOf = (list: ManagedCollection) => STATUSES.find((s) => listId(s) === list.id) ?? "";
 
 const manga = (t: Title): SourceManga => ({
   mangaId: t.id, mangaInfo: {
@@ -71,19 +68,19 @@ class LogNotesExtension implements Extension, SearchResultsProviding, MangaProgr
 
   /* One list for each status. A manga has one status, so it's in one list at most. */
   async getManagedCollections(): Promise<ManagedCollection[]> {
-    return STATUSES.map((s) => ({ id: listId(s), title: s, exclusiveGroup: "status" }));
+    return STATUSES.map((s) => ({ id: statusId(s), title: s, exclusiveGroup: "status" }));
   }
 
   async getManagedCollectionItems(collections: ManagedCollection[]): Promise<ManagedCollectionItems[]> {
     if (!collections.length) return [];
     const { lists } = await ask<{ lists: Record<string, Title[]> }>({ do: "lists" });
-    return collections.map((c) => ({ collectionId: c.id, items: (lists[statusOf(c)] ?? []).map(manga) }));
+    return collections.map((c) => ({ collectionId: c.id, items: (lists[statusOf(c.id)] ?? []).map(manga) }));
   }
 
   /* Moving a manga changes its status. Taking it out of every list doesn't: nothing in Paperback removes a title from the log. */
   async applyManagedCollectionChanges(changes: ManagedCollectionChange[]): Promise<ManagedCollectionChangeFailure[]> {
     const failed: ManagedCollectionChangeFailure[] = [], to = new Map<string, string>();
-    for (const c of changes) if (c.type !== "remove") to.set(c.sourceManga.mangaId, statusOf(c.to));   // the last one counts
+    for (const c of changes) if (c.type !== "remove") to.set(c.sourceManga.mangaId, statusOf(c.to.id));   // the last one counts
     for (const c of changes) if (c.type === "remove" && !to.has(c.sourceManga.mangaId)) failed.push({ changeId: c.id, reason: "Log Notes keeps a status for every title. Move it to another list, or remove it in Log Notes." });
     const moves = [...to];
     for (let i = 0; i < moves.length; i += FEW) {

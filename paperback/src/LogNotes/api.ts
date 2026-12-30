@@ -8,6 +8,9 @@ export type Title = {
 };
 
 export const STATUSES = ["In Progress", "Planned", "On Hold", "Caught Up", "Finished", "Dropped"];
+/* Paperback refuses an id with a space in it, in lists and in forms. */
+export const statusId = (status: string) => status.toLowerCase().replace(/ /g, "-");
+export const statusOf = (id: string | undefined) => STATUSES.find((s) => statusId(s) === id) ?? "";
 
 /* The key opens the log, so it's kept where Paperback keeps secrets. */
 export const myKey = () => (Application.getSecureState("key") as string | undefined) || "";
