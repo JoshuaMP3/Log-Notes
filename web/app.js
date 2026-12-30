@@ -158,20 +158,26 @@ async function allRows(query){
 }
 /* Reads this person's whole log again. */
 const stepping = new Map();   // entry id -> {want, kept}: see setProgress
+let asked = 0, shown = 0;   // readings started, and the newest one that's in use
 async function refresh(){
-  await listSaves;   // so an older order isn't read back
+  const turn = ++asked;
+  let before = listSaves; await before;   // so an older order isn't read back
   const {data: prof, error: pe} = await SB.from("profiles").select("*").eq("user_id", S.uid).maybeSingle();
   if (pe) throw pe;
+  if (turn < shown) return;   // a newer reading, from after a save, is already in use
   DB.prof = prof || null;
   LNLook.keep(prof && prof.page_style);
   if (!dlg.querySelector("[name=p-mat]")) LNLook.wear(LNLook.keptMaterial());   // the Settings window is showing a choice of its own
   if (prof) {
-    const [ents, gls, lis, reps, lins] = await Promise.all([
+    const readLists = () => allRows(() => SB.from("lists").select("*", EXACT).eq("profile_id", prof.id).order("added_at").order("id"));
+    let [ents, gls, lis, reps, lins] = await Promise.all([
       allRows(() => SB.from("entries").select("*, titles(*), entry_private(target_price)", EXACT).eq("profile_id", prof.id).order("id")),
       allRows(() => SB.from("goals").select("*", EXACT).eq("profile_id", prof.id).order("id")),
-      allRows(() => SB.from("lists").select("*", EXACT).eq("profile_id", prof.id).order("added_at").order("id")),
+      readLists(),
       allRows(() => SB.from("replays").select("*, entries!inner(profile_id)", EXACT).eq("entries.profile_id", prof.id).order("id")),
       allRows(() => SB.from("margin_notes").select("*, entries!inner(profile_id)", EXACT).eq("entries.profile_id", prof.id).order("id"))]);
+    while (before !== listSaves) { before = listSaves; await before; lis = await readLists(); }   // a list changed meanwhile
+    if (turn < shown) return;
     DB.ent = ents.map(row => {
       const t = one(row.titles); if (t) DB.tit.set(t.id, fromRow(T_MAP, t));
       const p = one(row.entry_private);
@@ -182,7 +188,7 @@ async function refresh(){
     DB.rep = reps.map(row => fromRow(R_MAP, row));
     DB.lin = lins;
   } else { DB.ent = []; DB.goa = []; DB.lis = []; DB.rep = []; DB.lin = []; }
-  rebuild();
+  shown = turn; rebuild();
   stepping.forEach((q, id) => { const e = byId(id); if (e) Object.assign(e, q.want); });   // quick taps still being saved
 }
 async function loadTitle(id){
@@ -1221,7 +1227,7 @@ function goalStats(g){
   const frac = now < start ? 0 : now >= end ? 1 : (now - start) / (end - start);
   return {yr, media, target, mineE, done, again, frac, daysLeft: Math.max(0, Math.ceil((end - now) / 864e5)), past: now >= end, future: now < start};
 }
-const backlogOf = s => ({added: s.mineE.filter(e => !e["Imported"] && String(e["Added"] || "").startsWith(s.yr)).length, done: s.done.filter(e => sinceImport(e, dateOnly(e["Finished"]))).length});
+const backlogOf = s => ({added: s.mineE.filter(e => !e["Imported"] && addedDay(e).startsWith(s.yr)).length, done: s.done.filter(e => sinceImport(e, dateOnly(e["Finished"]))).length});
 /* ----- the four goals that clear the backlog: how far each one is, and one line about where it stands -----
    on: the squares to fill in. note: HTML. */
 const nextYear = day => Number(day.slice(0, 4)) + 1 + day.slice(4);
@@ -1262,6 +1268,17 @@ function backlogGoal(g, s = goalStats(g)){
   }
   return null;
 }
+/* The titles in a "list you pick" goal, separated by semicolons. One in the middle of a title someone has, such as Steins;Gate, doesn't separate. */
+function pickedNames(details){
+  const parts = String(details || "").split(";"), have = parts.length > 1 ? new Set([...S.titles.values()].map(t => simple(t["Title"]))) : null, out = [];
+  for (let i = 0; i < parts.length; i++) {
+    const both = i + 1 < parts.length && /\S$/.test(parts[i]) && /^\S/.test(parts[i + 1]) ? parts[i] + ";" + parts[i + 1] : "";
+    if (both && have.has(simple(both))) { out.push(both.trim()); i++; } else out.push(parts[i].trim());
+  }
+  return out.filter(Boolean);
+}
+/* The one a name in that goal stands for. When a manga and its anime share the name, a finished one counts. */
+function pickedEntry(all, name){ const same = all.filter(e => simple(titleOf(e)["Title"]) === simple(name)); return same.find(e => e["Status"] === "Finished") || same[0]; }
 function paceClass(p){ p = String(p || "").toLowerCase(); return p.startsWith("on pace") ? "p-on" : p.startsWith("behind") || p.startsWith("missed") ? "p-behind" : p.startsWith("done") ? "p-done" : "p-other"; }
 function goalCard(g){
   const s = goalStats(g), type = g["Goal Type"], pace = g["Pace"] || "", scope = s.media ? mediaWord(s.media) : "any medium";
@@ -1283,8 +1300,8 @@ function goalCard(g){
      <span>Added</span><span class="bar"><i style="width:${added / max * 100}%;background:var(--line)"></i></span><span style="text-align:right;font-weight:700">${added}</span></div>
      <p class="muted" style="margin:0;font-size:15px;line-height:1.5">${n - added >= 0 ? `You’ve cleared <b style="color:var(--ink)">${n - added} more</b> than you added.` : `You’ve added <b style="color:var(--ink)">${added - n} more</b> than you finished.`} The goal is ${need} more.</p>`;
   } else if (type === "Challenge") {
-    const names = String(g["Details"] || "").split(";").map(x => x.trim()).filter(Boolean);
-    const items = names.map(nm => { const e = s.mineE.find(x => simple(titleOf(x)["Title"]) === simple(nm)); const t = e && titleOf(e); const ok = e && e["Status"] === "Finished";
+    const names = pickedNames(g["Details"]);
+    const items = names.map(nm => { const e = pickedEntry(s.mineE, nm); const t = e && titleOf(e); const ok = e && e["Status"] === "Finished";
       return `<li class="${ok ? "done" : ""}"><span class="bx">[${ok ? "x" : "&nbsp;"}]</span><span class="nm">${e ? `<button class="lnk" style="color:inherit;font-weight:500;min-height:0;text-align:left" data-open="${esc(e["Entry ID"])}">${esc(t["Title"])}</button>` : esc(nm)}</span><span class="note">${ok ? (dateOnly(e["Finished"]) ? "done " + esc(shortDate(e["Finished"])) : "done") : e ? esc(progressText(e, t) === "—" ? label(e["Status"], t["Media Type"]) : progressText(e, t)) : "not logged"}</span></li>`; });
     title = title || `Finish ${plural(names.length, "picked title")}`; sub = `Challenge, by Dec 31, ${s.yr}`;
     body = names.length ? `<ul class="checks">${items.join("")}</ul>` : `<p class="muted" style="margin:0">No titles in this goal yet. Choose Edit goal to add them.</p>`;
@@ -1874,7 +1891,7 @@ function goalBrief(g){
     const at = Math.round(t * s.frac); note = n >= t ? "Goal met." : s.past ? `Finished ${n} of ${t}.` : at > n ? `Behind by ${at - n}, with ${plural(s.daysLeft, "day")} left.` : `On pace, with ${plural(s.daysLeft, "day")} left.`; }
   else if (type === "Backlog Cleanup") { const {added, done} = backlogOf(s); t = s.target || 1; n = Math.max(0, done - added); title = title || "Finish more than you add";
     note = `${done} finished, ${added} added.`; }
-  else if (type === "Challenge") { const names = String(g["Details"] || "").split(";").map(x => x.trim()).filter(Boolean); t = names.length;
+  else if (type === "Challenge") { const names = pickedNames(g["Details"]); t = names.length;
     n = names.filter(nm => s.mineE.some(x => simple(titleOf(x)["Title"]) === simple(nm) && x["Status"] === "Finished")).length; title = title || `Finish ${plural(t, "picked title")}`; note = t - n ? `${t - n} to go.` : "Goal met."; }
   else if (type === "Variety") { const byMedia = String(g["Details"] || "").toLowerCase().includes("media");
     n = new Set(s.done.flatMap(e => byMedia ? [titleOf(e)["Media Type"]] : list(titleOf(e)["Genres"]))).size; t = s.target || n; title = title || `Try ${t} ${byMedia ? "media" : "genres"}`;
@@ -1883,7 +1900,7 @@ function goalBrief(g){
   const pct = t ? Math.min(100, n / t * 100) : 0;
   return {title, n, t, pct, note, color: pct >= 100 || /^on pace/i.test(g["Pace"] || "") ? "var(--good)" : "var(--primary)"};
 }
-const sinceWhen = (prof, all) => { const d = [prof["Since"], ...all.map(e => dateOnly(e["Added"]))].filter(Boolean).sort()[0]; return d ? new Date(d + "T12:00").toLocaleDateString(undefined, {month:"long", year:"numeric"}) : ""; };
+const sinceWhen = (prof, all) => { const d = [prof["Since"], ...all.map(addedDay)].filter(Boolean).sort()[0]; return d ? new Date(d + "T12:00").toLocaleDateString(undefined, {month:"long", year:"numeric"}) : ""; };
 const sinceText = (prof, all) => { const d = sinceWhen(prof, all); return d ? "Keeping notes since " + d + "." : "No notes yet."; };
 const NOTES_SHOWN = 5;   // on the profile, until "Show all" is chosen
 /* ----- the look of a profile and its public page. The first choice of each is the standard one ----- */
@@ -2834,7 +2851,7 @@ async function putBack(copy, what, name){
     if (data === "done") { await saved(); toast(what === "goal" ? "Your goal is back." : what === "review" ? `Your review of ${name} is back.` : `${name} is back.`); return true; }
     toast(data === "no title" ? `${name} isn’t in your library. Put the title back first, then its review.`
       : data === "gone" ? "This was already put back or deleted."
-      : what === "review" ? `${name} has a newer review. Delete that one first, then put this one back.`
+      : what === "review" ? `${name} has a newer review. Remove that one first, then put this one back.`
       : `${name} is already in your library. Remove that one first, then put this one back.`);
   } catch (err) { toast(errText(err)); }
   return false;
@@ -3845,14 +3862,17 @@ async function saveList(btn){
 let listSaves = Promise.resolve();
 function putOnList(l, titleId, on){
   if (on && l.titles.length >= LIST_MOST) { toast(`A list can have up to ${LIST_MOST.toLocaleString()} titles.`); return false; }
-  const was = l.titles, titles = l.titles = [...was.filter(x => x !== titleId), ...(on ? [titleId] : [])];
+  const was = l.titles, now = l.titles = [...was.filter(x => x !== titleId), ...(on ? [titleId] : [])];
   render();
   listSaves = listSaves.then(async () => {
-    const {data, error} = await SB.from("lists").update({titles}).eq("id", l.id).select("id");
+    const {data, error} = await SB.from("lists").update({titles: l.titles}).eq("id", l.id).select("id");
     if (error) throw error;
     if (!data.length) throw {code:"tool_error", message:"This list isn’t here anymore. It may have been removed on another device."};
     S.lastSave = Date.now(); liveLine();
-  }).catch(err => { l.titles = was; render(); drawListAdd(); toast(`${l.name} didn’t change: ${errText(err)}`); });
+  }).catch(err => {
+    l.titles = l.titles === now ? was : on ? l.titles.filter(x => x !== titleId) : [...l.titles, titleId];   // only this change is taken back
+    const box = dlg.querySelector(`[data-onlist="${CSS.escape(l.id)}"][data-id="${CSS.escape(titleId)}"]`); if (box) { box.checked = !on; box.closest("label").querySelector("span span").textContent = listSays(l); }
+    render(); drawListAdd(); toast(`${l.name} didn’t change: ${errText(err)}`); });
   return true;
 }
 const LADD_SHOWN = 40;
@@ -4020,7 +4040,7 @@ async function saveGoal(b){
   if (series && !details) return toast(NO_SERIES);
   if (NEEDS_NUMBER.includes(type) && !(target > 0)) return toast("The goal needs a number above zero.");
   if (type === "Challenge" && !details.trim()) return toast("Name at least one title for the challenge.");
-  const row = {"Year": year, "Goal Type": type, "Media Type": !series && v("g-media") || "All", "Target": type === "Challenge" ? (details.split(";").filter(x => x.trim()).length) : NEEDS_NUMBER.includes(type) ? target : null, "Details": details}, kept = LNDraft.key();
+  const row = {"Year": year, "Goal Type": type, "Media Type": !series && v("g-media") || "All", "Target": type === "Challenge" ? pickedNames(details).length : NEEDS_NUMBER.includes(type) ? target : null, "Details": details}, kept = LNDraft.key();
   b.disabled = true; b.textContent = "Saving…";
   try {
     if (b.dataset.id) await updateRow("Goals", b.dataset.id, row);
