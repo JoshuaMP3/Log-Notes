@@ -158,20 +158,26 @@ async function allRows(query){
 }
 /* Reads this person's whole log again. */
 const stepping = new Map();   // entry id -> {want, kept}: see setProgress
+let asked = 0, shown = 0;   // readings started, and the newest one that's in use
 async function refresh(){
-  await listSaves;   // so an older order isn't read back
+  const turn = ++asked;
+  let before = listSaves; await before;   // so an older order isn't read back
   const {data: prof, error: pe} = await SB.from("profiles").select("*").eq("user_id", S.uid).maybeSingle();
   if (pe) throw pe;
+  if (turn < shown) return;   // a newer reading, from after a save, is already in use
   DB.prof = prof || null;
   LNLook.keep(prof && prof.page_style);
   if (!dlg.querySelector("[name=p-mat]")) LNLook.wear(LNLook.keptMaterial());   // the Settings window is showing a choice of its own
   if (prof) {
-    const [ents, gls, lis, reps, lins] = await Promise.all([
+    const readLists = () => allRows(() => SB.from("lists").select("*", EXACT).eq("profile_id", prof.id).order("added_at").order("id"));
+    let [ents, gls, lis, reps, lins] = await Promise.all([
       allRows(() => SB.from("entries").select("*, titles(*), entry_private(target_price)", EXACT).eq("profile_id", prof.id).order("id")),
       allRows(() => SB.from("goals").select("*", EXACT).eq("profile_id", prof.id).order("id")),
-      allRows(() => SB.from("lists").select("*", EXACT).eq("profile_id", prof.id).order("added_at").order("id")),
+      readLists(),
       allRows(() => SB.from("replays").select("*, entries!inner(profile_id)", EXACT).eq("entries.profile_id", prof.id).order("id")),
       allRows(() => SB.from("margin_notes").select("*, entries!inner(profile_id)", EXACT).eq("entries.profile_id", prof.id).order("id"))]);
+    while (before !== listSaves) { before = listSaves; await before; lis = await readLists(); }   // a list changed meanwhile
+    if (turn < shown) return;
     DB.ent = ents.map(row => {
       const t = one(row.titles); if (t) DB.tit.set(t.id, fromRow(T_MAP, t));
       const p = one(row.entry_private);
@@ -182,7 +188,7 @@ async function refresh(){
     DB.rep = reps.map(row => fromRow(R_MAP, row));
     DB.lin = lins;
   } else { DB.ent = []; DB.goa = []; DB.lis = []; DB.rep = []; DB.lin = []; }
-  rebuild();
+  shown = turn; rebuild();
   stepping.forEach((q, id) => { const e = byId(id); if (e) Object.assign(e, q.want); });   // quick taps still being saved
 }
 async function loadTitle(id){
@@ -2845,7 +2851,7 @@ async function putBack(copy, what, name){
     if (data === "done") { await saved(); toast(what === "goal" ? "Your goal is back." : what === "review" ? `Your review of ${name} is back.` : `${name} is back.`); return true; }
     toast(data === "no title" ? `${name} isn’t in your library. Put the title back first, then its review.`
       : data === "gone" ? "This was already put back or deleted."
-      : what === "review" ? `${name} has a newer review. Delete that one first, then put this one back.`
+      : what === "review" ? `${name} has a newer review. Remove that one first, then put this one back.`
       : `${name} is already in your library. Remove that one first, then put this one back.`);
   } catch (err) { toast(errText(err)); }
   return false;
@@ -3856,14 +3862,17 @@ async function saveList(btn){
 let listSaves = Promise.resolve();
 function putOnList(l, titleId, on){
   if (on && l.titles.length >= LIST_MOST) { toast(`A list can have up to ${LIST_MOST.toLocaleString()} titles.`); return false; }
-  const was = l.titles, titles = l.titles = [...was.filter(x => x !== titleId), ...(on ? [titleId] : [])];
+  const was = l.titles, now = l.titles = [...was.filter(x => x !== titleId), ...(on ? [titleId] : [])];
   render();
   listSaves = listSaves.then(async () => {
-    const {data, error} = await SB.from("lists").update({titles}).eq("id", l.id).select("id");
+    const {data, error} = await SB.from("lists").update({titles: l.titles}).eq("id", l.id).select("id");
     if (error) throw error;
     if (!data.length) throw {code:"tool_error", message:"This list isn’t here anymore. It may have been removed on another device."};
     S.lastSave = Date.now(); liveLine();
-  }).catch(err => { l.titles = was; render(); drawListAdd(); toast(`${l.name} didn’t change: ${errText(err)}`); });
+  }).catch(err => {
+    l.titles = l.titles === now ? was : on ? l.titles.filter(x => x !== titleId) : [...l.titles, titleId];   // only this change is taken back
+    const box = dlg.querySelector(`[data-onlist="${CSS.escape(l.id)}"][data-id="${CSS.escape(titleId)}"]`); if (box) { box.checked = !on; box.closest("label").querySelector("span span").textContent = listSays(l); }
+    render(); drawListAdd(); toast(`${l.name} didn’t change: ${errText(err)}`); });
   return true;
 }
 const LADD_SHOWN = 40;
