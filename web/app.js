@@ -3449,13 +3449,14 @@ async function saveData(btn){
   const csv = dlg.querySelector("input[name=d-kind]:checked").value === "csv", id = DB.prof.id;
   btn.disabled = true; btn.textContent = "Preparing…";
   try {
-    const [entries, margin_notes, goals, lists, replays] = await Promise.all([
+    const [entries, margin_notes, goals, lists, replays, progress_steps] = await Promise.all([
       allRows(() => SB.from("entries").select("*, titles(*), entry_private(target_price)", EXACT).eq("profile_id", id).order("id")),
       allRows(() => SB.from("margin_notes").select("*, entries!inner(profile_id)", EXACT).eq("entries.profile_id", id).order("id")),
       csv ? [] : allRows(() => SB.from("goals").select("*", EXACT).eq("profile_id", id).order("id")),
       csv ? [] : allRows(() => SB.from("lists").select("*", EXACT).eq("profile_id", id).order("added_at").order("id")),
-      csv ? [] : allRows(() => SB.from("replays").select("*, entries!inner(profile_id)", EXACT).eq("entries.profile_id", id).order("id"))]);
-    const bare = ({entries: _, ...r}) => r, log = {profile: DB.prof, entries, goals, lists, replays: replays.map(bare), margin_notes: margin_notes.map(bare)};
+      csv ? [] : allRows(() => SB.from("replays").select("*, entries!inner(profile_id)", EXACT).eq("entries.profile_id", id).order("id")),
+      csv ? [] : allRows(() => SB.from("progress_steps").select("*, entries!inner(profile_id)", EXACT).eq("entries.profile_id", id).order("entry_id").order("saved_at"))]);
+    const bare = ({entries: _, ...r}) => r, log = {profile: DB.prof, entries, goals, lists, replays: replays.map(bare), margin_notes: margin_notes.map(bare), progress_steps: progress_steps.map(bare)};
     const name = `log-notes-${(S.me.toLowerCase().normalize("NFKD").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") + "-").replace(/^-$/, "")}${today()}.${csv ? "csv" : "json"}`;
     LNDownload.save(name, csv ? LNDownload.spreadsheet(log) : LNDownload.backup(log), csv ? "text/csv;charset=utf-8" : "application/json");
     closeDlg(); toast(csv ? "Spreadsheet downloaded." : "Backup downloaded.");
@@ -3657,6 +3658,7 @@ async function importAdd(btn){
     const added = new Set((await allRows(() => SB.from("entries").select("id", EXACT).eq("profile_id", by.profile_id).eq("import_id", im.id).order("id"))).map(r => r.id)), mine = use.filter(x => added.has(x.id));
     await saveNew("replays", mine.flatMap(x => (x.runs || []).map(r => ({...r, entry_id: x.id}))), "entry_id,run_no");
     await saveNew("margin_notes", mine.flatMap(x => (x.lines || []).map(n => ({...n, id: n.id = n.id || rid("n-", 6), entry_id: x.id}))), "id");
+    await saveNew("progress_steps", mine.flatMap(x => (x.steps || []).map(s => ({...s, entry_id: x.id}))), "entry_id,saved_at");
     await saveNew("entry_private", mine.filter(x => x.price != null).map(x => ({entry_id: x.id, target_price: x.price})), "entry_id");
     await saveNew("goals", im.goals.map(g => ({...g, id: g.id = g.id || rid("g-", 6), ...by})), "id");
     const now = new Map(im.items.map(x => [x.titleId, x.match && x.match.id]));   // a title can have another id in the catalog by now
@@ -4358,7 +4360,7 @@ async function nameWrong(name){
 }
 const authMsg = (txt, kind = "bad") => txt ? `<p class="auth-msg ${kind}" role="${kind === "bad" ? "alert" : "status"}">${esc(txt)}</p>` : "";
 const A = {view: "login", email: "", who: "", msg: "", kind: "bad", user: "", agreed: false};
-const TERMS = "2026-12-29";   // the later of the dates on terms.html and privacy.html, saved with the account of whoever accepts them
+const TERMS = "2026-12-31";   // the later of the dates on terms.html and privacy.html, saved with the account of whoever accepts them
 const agreeBox = () => `<label class="agree"><input type="checkbox" id="agree"${A.agreed ? " checked" : ""}><span>I’m 16 or older and I accept the <a href="terms.html" target="_blank" rel="noopener">terms of use</a>. The <a href="privacy.html" target="_blank" rel="noopener">privacy notice</a> says what we keep.</span></label>`;
 const NOT_AGREED = "Tick the box to say you’re 16 or older and accept the terms.";
 const hasAgreed = () => !!(S.session && S.session.user.user_metadata && S.session.user.user_metadata.terms);

@@ -1,5 +1,6 @@
 /* Log Notes: turns someone's log into a file they can keep. The file is made in the browser, so nothing is sent anywhere.
-   Both kinds are built from the database rows: entries (each with its title and target price), margin notes, replays, goals and lists. */
+   Both kinds are built from the database rows: entries (each with its title and target price), margin notes, replays, goals and lists.
+   Only the backup has every change of progress (progress_steps). */
 window.LNDownload = (() => {
   const KIND = {"Video Game": "Game", "TV Series": "TV"};
   const UNIT = {"%": "percent"};
@@ -32,7 +33,7 @@ window.LNDownload = (() => {
   const backup = d => JSON.stringify({app: "Log Notes", version: 1, exported_at: new Date().toISOString(),
     profile: {username: d.profile.username, bio: d.profile.bio, is_public: d.profile.is_public, since: d.profile.since, favorites: d.profile.favorites, page_style: d.profile.page_style, country: d.profile.country, services: d.profile.services},
     entries: d.entries.map(e => ({...without(e, "profile_id", "titles", "entry_private", "notes", "notes_spoilers"), target_price: target(e), title: without(e.titles, "created_by", "cover_drive_file_id")})),
-    margin_notes: d.margin_notes, replays: d.replays, goals: d.goals.map(g => without(g, "profile_id")), lists: d.lists.map(l => without(l, "profile_id", "import_id"))}, null, 2);
+    margin_notes: d.margin_notes, progress_steps: d.progress_steps, replays: d.replays, goals: d.goals.map(g => without(g, "profile_id")), lists: d.lists.map(l => without(l, "profile_id", "import_id"))}, null, 2);
 
   function save(name, text, type){
     const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([text], {type})); a.download = name;
