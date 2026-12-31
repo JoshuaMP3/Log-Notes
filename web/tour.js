@@ -59,7 +59,11 @@ window.LNTour = (() => {
     window.scrollTo(0, 0);
     const r = lit(); if (!r) return;
     const of = STOPS()[at].of, small = app.phone(), end = small && of === "desk" ? noteTop() - 26 : innerHeight - 24;
-    if (of === "lib" || of !== "desk" && small) return;
+    if (of !== "desk") {   // on a phone held sideways, the page moves up to make room for the note under the lit part
+      const over = r.b + 24 + $(".tr-note").offsetHeight - (innerHeight - 14);
+      if (!small && over > 0) window.scrollTo(0, Math.max(0, Math.min(over, r.t - 26)));
+      return;
+    }
     if (r.b > end) window.scrollTo(0, Math.max(0, small ? r.b - end : Math.min(r.b - end, r.t - 26)));   // on a short phone the top of the cover may go, never the buttons
   }
   const noteTop = () => $(".tr-note").getBoundingClientRect().top;
@@ -73,7 +77,7 @@ window.LNTour = (() => {
     const put = (x, y) => { note.style.left = x + "px"; note.style.top = y + "px"; note.style.right = note.style.bottom = "auto"; };
     const point = (x, up) => { arr.style.left = Math.max(18, Math.min(w - 38, mid - x - 10)) + "px"; arr.style[up ? "top" : "bottom"] = "-9px"; };
     if (small) return of === "desk" ? note.classList.add("free") : point(note.getBoundingClientRect().left, false);   // the note's own place, above the bar at the bottom
-    if (of !== "desk") { const x = fit(of === "lib" ? r.l : r.r + 2 - w, innerWidth - w - 14); put(x, r.b + 24); return point(x, true); }
+    if (of !== "desk") { const x = fit(of === "lib" ? r.l : r.r + 2 - w, innerWidth - w - 14); put(x, fit(r.b + 24, innerHeight - h - 14)); return point(x, true); }
     if (r.r + pad + 26 + w <= innerWidth - 14) { put(r.r + pad + 26, fit(r.t + 36, innerHeight - h - 14)); arr.style.left = "-9px"; arr.style.top = "44px"; return; }
     note.classList.add("free"); put(fit(r.r + 20 - w, innerWidth - w - 14), fit(r.b - 60, innerHeight - h - 14));   // no room beside it, so the note covers a corner
   }
