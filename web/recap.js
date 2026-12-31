@@ -1,4 +1,4 @@
-/* Log Notes: draws the yearly recap card.
+/* Log Notes: draws the yearly recap card, and the picture of someone's own best of the year.
    The card on the page is the same drawing that gets saved, so what you see is what you share. */
 window.LNRecap = (() => {
   const W = 1080, H = 1920, X = 172, R = W - 72;
@@ -120,13 +120,43 @@ window.LNRecap = (() => {
   });
   /* Returns "shared", "saved" or "cancelled". On a phone this opens the share sheet, which has Save Image. */
   async function save(d){
-    const cv = document.createElement("canvas"); draw(cv, d, true);
+    const cv = document.createElement("canvas"); draw(cv, d, true); return send(cv, `log-notes-${d.year}.png`);
+  }
+  async function send(cv, name){
     const blob = await picture(cv);
-    const file = new File([blob], `log-notes-${d.year}.png`, {type: "image/png"});
+    const file = new File([blob], name, {type: "image/png"});
     if (canShare(file)) { try { await navigator.share({files: [file]}); return "shared"; } catch (e) { if (e.name === "AbortError") return "cancelled"; } }
     const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = file.name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 30000); return "saved";
   }
   const canShare = file => matchMedia("(pointer: coarse)").matches && !!navigator.canShare && navigator.canShare({files: [file || new File([""], "a.png", {type: "image/png"})]});
   const missing = d => d.top.filter(t => t.src && !(t.pic && t.pic.free)).length;   // covers a saved picture has to leave out
-  return {show, save, canShare, missing};
+
+  /* The best of a year: the first three as taped covers, the rest as a list. d.picks: {title, media, src, color, why}, number 1 first. */
+  function drawBest(cv, d){
+    cv.width = W; cv.height = H; const c = cv.getContext("2d");
+    c.fillStyle = PAPER; c.fillRect(0, 0, W, H);
+    c.fillStyle = LINE; for (let y = 300; y < H - 60; y += 60) c.fillRect(0, y - 2, W, 2);
+    c.fillStyle = "rgba(121,100,174,.5)"; c.fillRect(X - 42, 0, 4, H);
+    let fs = 104; c.fillStyle = INK; c.textAlign = "left";
+    const face = () => c.font = `700 ${fs}px ${SANS}`; face(); while (c.measureText(`${d.who}’s`).width > R - X && fs > 52) { fs -= 4; face(); }
+    c.fillText(lines(c, `${d.who}’s`, R - X, 1)[0], X, 160); fs = 104; face(); c.fillText(`best of ${d.year}`, X, 272);
+    const rest = d.picks.slice(3), top = d.picks.slice(0, 3), rowH = rest.length > 5 ? 90 : 120, first = 1690 - (rest.length - 1) * rowH, floor = rest.length ? first - rowH - 20 : 1640;
+    const cx = (X + R) / 2 - 10, w = Math.min(rest.length ? 380 : 460, (floor - 440) / 1.62), mid = (380 + floor - 60) / 2, num = (n, x, y, size) => { c.font = `700 ${size}px ${TYPE}`; c.textAlign = "center"; c.fillStyle = ACCENT; c.fillText(n, x, y); };
+    if (top.length === 1) { taped(c, top[0], cx, mid, w, -.035, true); }
+    if (top.length === 2) { const v = Math.min(400, w), l = cx - v * .53, r = cx + v * .56; taped(c, top[1], r, mid + 26, v * .9, .06, true); taped(c, top[0], l, mid, v, -.04, true); num("1", l, mid + v * .75 + 74, 76); num("2", r, mid + v * .7 + 100, 64); }
+    if (top.length > 2) { taped(c, top[1], X + w * .36, mid + 46, w * .74, -.09, true); taped(c, {...top[2], inset: true}, R - w * .36, mid + 46, w * .74, .08, true); taped(c, top[0], cx, mid, w, -.025, true);
+      num("1", cx, mid + w * .75 + 76, 80); num("2", X + w * .3, mid + 46 + w * .56 + 84, 62); num("3", R - w * .3, mid + 46 + w * .56 + 84, 62); }
+    rest.forEach((p, i) => {
+      const y = first + i * rowH; num(i + 4, X + 22, y - 12, 48); c.textAlign = "left"; c.fillStyle = p.color; c.fillRect(X + 72, y - 46, 14, 40);
+      c.fillStyle = INK; c.font = `600 42px ${SANS}`; c.fillText(lines(c, p.title, R - X - 110, 1)[0], X + 108, y - 14);
+    });
+    logo(c, R - 92, 1752, 100); c.textAlign = "right"; c.fillStyle = INK; c.font = `700 36px ${SANS}`; c.fillText("Log Notes", R - 108, 1816);
+  }
+  async function saveBest(d){
+    try { await Promise.all([`700 60px ${SANS}`, `600 44px ${SANS}`, `700 60px ${TYPE}`].map(f => document.fonts.load(f))); } catch {}
+    await Promise.all(d.picks.slice(0, 3).map(async p => { p.pic = p.pic || await cover(p.src); }));
+    const cv = document.createElement("canvas"); drawBest(cv, d); return send(cv, `log-notes-best-of-${d.year}.png`);
+  }
+  const missingBest = d => missing({top: d.picks.slice(0, 3)});
+  return {show, save, canShare, missing, saveBest, missingBest};
 })();

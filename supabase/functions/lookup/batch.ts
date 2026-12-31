@@ -26,7 +26,7 @@ async function inBatches<T, R>(items: T[], size: number, fn: (x: T) => Promise<R
 
 /* ---------- the shared catalog, checked first so known titles need no look-up ---------- */
 const fromRow = (r: any): Match => ({
-  id: r.id, title: r.title, creator: r.creator, year: r.year, releaseDate: r.release_date, genres: r.genres ?? [], series: r.series,
+  id: r.id, title: r.title, creator: r.creator, year: r.year, releaseDate: r.release_date, genres: r.genres ?? [], series: r.series, order: r.series_order,
   total: r.total == null ? null : Number(r.total), unit: r.unit, source: r.source ?? "", sourceId: r.source_id ?? "", coverUrl: r.cover_url,
 });
 async function catalog(db: SupabaseClient, media: string, names: string[]): Promise<Match[]> {
