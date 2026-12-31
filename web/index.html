@@ -589,6 +589,8 @@ h1,h2,h3{margin:0;color:var(--ink)}
 .dposter .pp{border-radius:8px}
 .dmain .by{margin:0;color:var(--muted);font-size:16px}
 .dmain h1{margin:6px 0 0;font-size:clamp(38px,4.6vw,64px);line-height:1;letter-spacing:-.035em}
+@media (min-width:701px){.dmain{container-type:inline-size}.dmain h1{font-size:max(24px,min(clamp(38px,4.6vw,64px),100cqi/(var(--w)*.56)))}}
+:is(.dmain h1,.dmain .by,.ph-head p,.going .gt button,.desk .t,.queue b,.soons .lnk,.shelf .t,.shelf .by,.rv h2,.rv .by){overflow-wrap:anywhere}
 .dmain .deck{margin:18px 0 0;font-size:20px;line-height:1.5;max-width:46ch}
 .about{margin-top:18px;max-width:62ch;font-size:17px;line-height:1.55}.about p{margin:0;white-space:pre-line;overflow-wrap:anywhere}
 .about .lnk{min-height:40px;font-size:15px;text-decoration:underline;text-underline-offset:3px}
@@ -1084,7 +1086,7 @@ dialog:has(.qlist)>form{display:flex;flex-direction:column;min-height:0}
 <script src="import.js?v=8"></script>
 <script src="front.js?v=1"></script>
 <script src="draft.js?v=3"></script>
-<script src="tour.js?v=3"></script>
+<script src="tour.js?v=4"></script>
 <script src="app.js?v=62"></script>
 </body>
 </html>

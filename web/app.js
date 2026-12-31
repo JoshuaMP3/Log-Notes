@@ -1747,6 +1747,8 @@ function posterHTML(t, links){
     <div class="tagrow" style="margin-top:14px"><span style="background:${mcol(media)};color:${media === "Movie" ? "#fff" : "#091726"};font-weight:600">${esc(mediaName(media).replace(/s$/, ""))}</span>${list(t["Genres"]).map(g => `<span>${esc(g)}</span>`).join("")}</div>
     ${links}<button class="lnk wrong" data-wrong="${esc(t["Title ID"])}">Something wrong?</button></div>`;
 }
+/* --w is the longest word, so a wide screen can make the letters just small enough for it to fit beside the score. */
+const titleHead = t => `<h1 style="--w:${Math.max(1, ...String(t["Title"] ?? "").split(/[\s-]+/).map(w => w.length))}">${esc(t["Title"])}</h1>`;
 const phoneHead = (t, under) => `<div class="ph-only ph-head">${coverBox(t, "", 191)}<div><p>${esc([t["Creator"], t["Year"]].filter(Boolean).join(", "))}</p><h1>${esc(t["Title"])}</h1>${under}</div></div>`;
 const timesFrom = t => t["Length Source"] && t["Media Type"] === "Video Game" && /IGDB/.test(t["Length Source"]) ? `<p class="muted" style="margin:6px 0 0;font-size:13px;line-height:1.5">Play times come from ${esc(t["Length Source"])}.</p>` : "";
 /* A title that isn't in the log yet. On a phone the buttons are right under the description. */
@@ -1760,7 +1762,7 @@ function newHTML(e){
    ${posterHTML(t, "")}
    <div class="dmain">
     <p class="by">${esc(byLine(t))}</p>
-    <h1>${esc(t["Title"])}</h1>
+    ${titleHead(t)}
     <p class="deck">Not in your log yet.</p>
     ${aboutHTML(t)}
     ${acts && `<div class="ph-only newacts">${acts}</div>`}
@@ -1805,7 +1807,7 @@ function detailHTML(e){
    ${posterHTML(t, own ? `<button class="lnk" data-pic="${esc(e["Entry ID"])}" style="margin-top:10px">Change cover</button>` : "")}
    <div class="dmain">
     <p class="by">${esc(byLine(t))}</p>
-    <h1>${esc(t["Title"])}</h1>
+    ${titleHead(t)}
     ${aboutHTML(t)}
     <p class="deck">${["Planned","Wishlist"].includes(e["Status"]) ? esc(label(e["Status"], media)) + ". " : ""}${esc(deckFor(e, t))}</p>
     ${pct != null && e["Status"] !== "Finished" ? `<div class="ruler"><div class="top"><span>Progress</span><span>${esc(progressText(e, t))}</span></div><div class="track" aria-hidden="true"><span class="bg"></span><span class="fill" style="width:${pct}%;background:${mcol(media)}"></span>${marksHTML(e, t)}</div></div>` : ""}
@@ -4148,13 +4150,13 @@ async function undoImport(im, btn){
 /* ----- what's next: a drawn card with things to carry on with, things from the queue, and something new ----- */
 const TIMES = [["tonight", "Tonight"], ["weekend", "This weekend"], ["long", "Long haul"]];
 let WN = {time: "weekend", media: "All", turn: 0, going: [], planned: [], fresh: []};
-/* A rough number of hours left, or null if the length isn't known. An anime episode counts as 24 minutes, a TV episode as 45, a manga chapter as 10 and a page of a book as a minute and a half. */
+/* A rough number of hours left, or null if the length isn't known. An anime episode counts as 24 minutes, a TV episode as 45, a manga chapter as 10 and a page of a book as a minute and a half. A book that is still counted in chapters gets half an hour for each. */
 const HOURS = {"Movie": 1 / 60, "TV Series": .75, "Anime": .4, "Manga": 1 / 6, "Book": .025};
 function hoursLeft(t, e){
   const at = (e && e["Progress"]) || 0;
   if (t["Media Type"] === "Video Game") { const h = t["Hours (Main)"]; return h ? Math.max(0, e && inHours(e, t) ? h - at : h * (1 - at / 100)) : null; }
   const end = outNow(t) || t["Total"];
-  return end ? Math.max(0, end - at) * HOURS[t["Media Type"]] : null;
+  return end ? Math.max(0, end - at) * (t["Media Type"] === "Book" && progUnit(t) === "chapters" ? .5 : HOURS[t["Media Type"]]) : null;
 }
 /* Tonight: about four hours or less, something already started, or something that comes in episodes or chapters. This weekend: up to 20 hours. Long haul: 12 or more. */
 function fitsTime(time, t, e){
