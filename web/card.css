@@ -73,20 +73,21 @@ dialog[open]:has(>.lcard){display:flex;flex-direction:column}
 .lcard .dh-cover h3.long{font-size:24px}
 .lcard .dh-cover p{margin-top:5px}
 .lcard .dh-cover .prev,.lcard .dh-cover .prev .pp{flex:none;width:64px}
-.ucard .uprog,.ucard .ustat{display:grid;grid-template-columns:calc(var(--sd) - var(--px)) minmax(0,1fr);gap:8px var(--px);align-items:start;padding-left:var(--px)}
+.lcard .uprog,.ucard .ustat{display:grid;grid-template-columns:calc(var(--sd) - var(--px)) minmax(0,1fr);gap:8px var(--px);align-items:start;padding-left:var(--px)}
 .ucard .ustat>.lab{margin:11px 0 0}
-.ucard .uprog>div{display:grid;gap:16px}
-.ucard .uprog .empty-note{margin:0}
+.lcard .uprog>div{display:grid;gap:16px}
+.lcard .uprog .empty-note{margin:0}
+.lcard .db>#placeWrap:has(.uprog){padding-left:0}
 /* where you are, typed on the line */
-.ucard .unum{display:flex;align-items:baseline;gap:10px;font-size:18px;color:var(--ink)}
-.ucard .unum #d-prog{flex:none;width:3.4em;min-height:0;margin:0;padding:0 0 2px;font:700 40px/1.1 var(--type);text-align:center}
+.lcard .unum{display:flex;align-items:baseline;gap:10px;font-size:18px;color:var(--ink)}
+.lcard .unum #d-prog{flex:none;width:3.4em;min-height:0;margin:0;padding:0 0 2px;font:700 40px/1.1 var(--type);text-align:center}
 /* the slider is a ribbon that moves along the line, like the ones on the covers */
-.ucard #d-slide{--at:0%;-webkit-appearance:none;appearance:none;width:100%;height:44px;margin:0;background:none;cursor:pointer}
-.ucard #d-slide::-webkit-slider-runnable-track{height:10px;border-radius:3px;background:linear-gradient(90deg,var(--mc) var(--at),color-mix(in srgb,var(--mc) 24%,transparent) 0)}
-.ucard #d-slide::-moz-range-track{height:10px;border-radius:3px;background:linear-gradient(90deg,var(--mc) var(--at),color-mix(in srgb,var(--mc) 24%,transparent) 0)}
-.ucard #d-slide::-webkit-slider-thumb{-webkit-appearance:none;width:22px;height:36px;margin-top:-8px;border:0;border-radius:0;background:var(--accent);clip-path:polygon(0 0,100% 0,100% 100%,50% 78%,0 100%)}
-.ucard #d-slide::-moz-range-thumb{width:22px;height:36px;border:0;border-radius:0;background:var(--accent);clip-path:polygon(0 0,100% 0,100% 100%,50% 78%,0 100%)}
-.ucard #d-slide:focus-visible{outline:2.5px solid var(--action);outline-offset:0;border-radius:6px}
+.lcard #d-slide{--at:0%;-webkit-appearance:none;appearance:none;width:100%;height:44px;margin:0;background:none;cursor:pointer}
+.lcard #d-slide::-webkit-slider-runnable-track{height:10px;border-radius:3px;background:linear-gradient(90deg,var(--mc) var(--at),color-mix(in srgb,var(--mc) 24%,transparent) 0)}
+.lcard #d-slide::-moz-range-track{height:10px;border-radius:3px;background:linear-gradient(90deg,var(--mc) var(--at),color-mix(in srgb,var(--mc) 24%,transparent) 0)}
+.lcard #d-slide::-webkit-slider-thumb{-webkit-appearance:none;width:22px;height:36px;margin-top:-8px;border:0;border-radius:0;background:var(--accent);clip-path:polygon(0 0,100% 0,100% 100%,50% 78%,0 100%)}
+.lcard #d-slide::-moz-range-thumb{width:22px;height:36px;border:0;border-radius:0;background:var(--accent);clip-path:polygon(0 0,100% 0,100% 100%,50% 78%,0 100%)}
+.lcard #d-slide:focus-visible{outline:2.5px solid var(--action);outline-offset:0;border-radius:6px}
 .lcard .eps button{border:1.5px solid #AEBBCB;border-radius:5px;background:none;font:400 16px var(--type)}
 .lcard .eps .seen{background:color-mix(in srgb,var(--mc) 34%,transparent);border-color:var(--mc)}
 .lcard .eps .soon{border-style:dashed}
@@ -128,9 +129,9 @@ dialog.pull>.lcard .db>:nth-child(2)>*{animation-delay:.48s}dialog.pull>.lcard .
  .lcard .dh-cover{gap:16px;padding-right:58px}
  .lcard .dh-cover h3{font-size:25px}.lcard .dh-cover h3.long{font-size:21px}
  .lcard .dh-cover .prev,.lcard .dh-cover .prev .pp{width:52px}
- .ucard .uprog,.ucard .ustat{display:block;padding-left:var(--px)}
- .ucard :is(.uprog,.ustat)>.lab{margin:0 0 8px}
- .ucard .uprog>div{gap:12px}
+ .lcard .uprog,.ucard .ustat{display:block;padding-left:var(--px)}
+ .lcard :is(.uprog,.ustat)>.lab{margin:0 0 8px}
+ .lcard .uprog>div{gap:12px}
  .lcard .db .more>summary{min-height:44px;align-items:center}
  .ucard .uprog:has(.place)>.lab{display:none}
  .lcard .df.ask{border-radius:0}
