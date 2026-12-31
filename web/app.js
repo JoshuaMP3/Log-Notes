@@ -2371,9 +2371,11 @@ function pickTitle(id){
   setSoon(t["Release Date"]); addPlace();
   dlg.querySelector("#found").innerHTML = `<div class="found">${inLog(t) ? "This one is already in your library." : `From the catalog${t["Creator"] ? ": " + esc(t["Creator"]) : ""}${t["Year"] ? ", " + esc(t["Year"]) : ""}. Cover and details are ready.`}</div>`;
 }
+/* Log It asks "When did you finish?" starting from Today. Someone logging old titles one after another keeps "Not sure" or "Just the year" until the page reloads. */
+let finishedWhen = "today";
 function addDialog(prefill){
   if (!S.set) return toast("The library is still loading.");
-  found = picked = null; sugg = {}; soonFrom = ""; S.lk = null;
+  found = picked = null; sugg = {}; soonFrom = autoFrom = ""; numberAt = null; S.lk = null;
   const pick = prefill && prefill.pick && S.titles.get(prefill.pick), media = pick ? pick["Media Type"] : prefill && prefill.media || (S.media === "All" ? "Video Game" : S.media);
   openDlg(`<form method="dialog" class="lcard" data-keep="add"${prefill && (prefill.title || pick) ? " data-fresh" : ""}><div class="lc-tabs" role="group" aria-label="Medium">${seg("media", MEDIA.slice(1), media)}</div>
   <div class="dh dh-logo">${LN(52)}<div><h3>Log It</h3><p>Adds to ${esc(S.me)}'s library</p></div><button class="x" value="cancel" aria-label="Close">×</button></div>
@@ -2393,7 +2395,7 @@ function addDialog(prefill){
    <div id="placeWrap"></div>
    <div id="doneExtra" hidden>
     <p class="empty-note" style="margin:0 0 8px">Already done? Add what you remember. Every field here is optional.</p>
-    <div id="finWrap">${whenField("af", "", "unknown")}</div>
+    <div id="finWrap">${whenField("af", "", finishedWhen)}</div>
     <div style="margin-top:12px">${scoreField("")}</div>
     <div style="margin-top:12px"><p class="lab">Do you recommend it?</p>${seg("arec", [["Recommended","Recommended"],["Not Recommended","Not recommended"]], "")}</div>
     <div style="margin-top:12px">${reviewField("a-review", null, `placeholder=" "`)}</div>
@@ -2439,7 +2441,8 @@ function addDialog(prefill){
   inp.focus();
   if (prefill && prefill.title) showSugg();
 }
-/* ----- saving: the cover is taped onto a notebook page, then the entry types itself in ----- */
+/* ----- saving: the cover is taped onto a notebook page, then the entry types itself in -----
+   A tap, Enter, Space or Esc ends it early. o.saving: the save, if it's still going on. The finished note then stays until that's done, but never longer than the animation would. */
 async function postAnimation(o){
   const post = $("post"), pg = $("notePg"), cv = $("noteCv"), tape = $("noteTape"), A = $("noteA"), B = $("noteB"), C = $("noteC"), car = $("noteCar"), done = $("noteDone");
   const media = o.media || "Video Game", t = o.t || {"Title ID": "", "Title": o.title, "Media Type": media};
@@ -2458,30 +2461,46 @@ async function postAnimation(o){
   const els = [post, pg, cv, tape, C, done, car];
   els.forEach(n => n.getAnimations().forEach(x => x.cancel()));
   post.hidden = false;
-  if (reduce) {
-    A.textContent = a; B.textContent = b; C.innerHTML = stamps.length ? stamps.map(stampEl).join("") : `<span class="typed">${esc(cTxt)}</span>`; car.style.visibility = "hidden";
-    await wait(1400); post.hidden = true; return;
+  /* Everything on the note at once, for someone who prefers less motion and for an early end. */
+  const whole = () => { A.textContent = a; B.textContent = b; C.innerHTML = stamps.length ? stamps.map(stampEl).join("") : `<span class="typed">${esc(cTxt)}</span>`; car.style.visibility = "hidden"; done.style.opacity = ""; };
+  const since = Date.now(), ears = new AbortController(); let over = false;
+  const ended = new Promise(end => {
+    const stop = () => { if (Date.now() - since > 300) { over = true; end(); } };   // the second tap of a double tap on the button isn't meant for the note
+    post.addEventListener("click", stop, {signal: ears.signal});
+    ["keydown", "keyup"].forEach(k => addEventListener(k, ev => {
+      if (!["Enter", " ", "Escape"].includes(ev.key)) return;
+      ev.preventDefault(); ev.stopPropagation(); if (k === "keydown" && !ev.repeat) stop();
+    }, {capture: true, signal: ears.signal}));
+  });
+  const pause = ms => new Promise(go => setTimeout(() => { if (!over) go(); }, ms));   // after an early end, the rest never plays
+  async function play(){
+    A.textContent = ""; B.textContent = ""; C.innerHTML = ""; car.style.visibility = "hidden"; done.style.opacity = "0";
+    const ease = "cubic-bezier(.2,.8,.3,1)";
+    post.animate([{opacity:0}, {opacity:1}], {duration:200, easing:"ease-out"});
+    pg.animate([{opacity:0, transform:"translateY(14px)"}, {opacity:1, transform:"none"}], {duration:220, easing:"ease-out"});
+    cv.animate([{opacity:0, transform:"translate(-10px,-70px) rotate(-14deg)"}, {opacity:1, transform:"translate(0,4px) rotate(-2deg)", offset:.7}, {opacity:1, transform:"rotate(-3deg)"}], {duration:420, delay:150, easing:ease, fill:"backwards"});
+    tape.animate([{opacity:0, transform:"translateY(-18px) rotate(-14deg) scale(1.18)"}, {opacity:1, transform:"translateY(2px) rotate(-7deg) scale(.98)", offset:.6}, {opacity:1, transform:"rotate(-7deg)"}], {duration:240, delay:520, easing:ease, fill:"backwards"});
+    await pause(780);
+    const type = async (el, txt, per) => { for (let k = 1; k <= txt.length; k++) { el.textContent = txt.slice(0, k); await pause(per); } };
+    await type(A, a, 28);
+    await pause(80); car.style.visibility = "visible";
+    await type(B, b, Math.max(18, Math.min(42, 1100 / Math.max(1, b.length))));
+    car.animate([{opacity:1}, {opacity:0}], {duration:500, iterations:4, easing:"steps(1)"});
+    await pause(140);
+    for (const st of stamps) { C.insertAdjacentHTML("beforeend", stampEl(st)); C.lastChild.animate([{opacity:0, transform:"scale(1.7) rotate(-10deg)"}, {opacity:1, transform:"scale(.94) rotate(-3deg)", offset:.7}, {opacity:1, transform:"rotate(-3deg)"}], {duration:280, easing:ease}); await pause(300); }
+    if (cTxt) { C.innerHTML = `<span class="typed"></span>`; await type(C.firstChild, cTxt, 26); }
+    await pause(320);
+    done.style.opacity = ""; done.animate([{opacity:0, transform:"translateY(6px)"}, {opacity:1, transform:"none"}], {duration:260, easing:"ease-out"});
+    await pause(900);
   }
-  A.textContent = ""; B.textContent = ""; C.innerHTML = ""; car.style.visibility = "hidden"; done.style.opacity = "0";
-  const ease = "cubic-bezier(.2,.8,.3,1)";
-  post.animate([{opacity:0}, {opacity:1}], {duration:200, easing:"ease-out"});
-  pg.animate([{opacity:0, transform:"translateY(14px)"}, {opacity:1, transform:"none"}], {duration:220, easing:"ease-out"});
-  cv.animate([{opacity:0, transform:"translate(-10px,-70px) rotate(-14deg)"}, {opacity:1, transform:"translate(0,4px) rotate(-2deg)", offset:.7}, {opacity:1, transform:"rotate(-3deg)"}], {duration:420, delay:150, easing:ease, fill:"backwards"});
-  tape.animate([{opacity:0, transform:"translateY(-18px) rotate(-14deg) scale(1.18)"}, {opacity:1, transform:"translateY(2px) rotate(-7deg) scale(.98)", offset:.6}, {opacity:1, transform:"rotate(-7deg)"}], {duration:240, delay:520, easing:ease, fill:"backwards"});
-  await wait(780);
-  const type = async (el, txt, per) => { for (let k = 1; k <= txt.length; k++) { el.textContent = txt.slice(0, k); await wait(per); } };
-  await type(A, a, 28);
-  await wait(80); car.style.visibility = "visible";
-  await type(B, b, Math.max(18, Math.min(42, 1100 / Math.max(1, b.length))));
-  car.animate([{opacity:1}, {opacity:0}], {duration:500, iterations:4, easing:"steps(1)"});
-  await wait(140);
-  for (const st of stamps) { C.insertAdjacentHTML("beforeend", stampEl(st)); C.lastChild.animate([{opacity:0, transform:"scale(1.7) rotate(-10deg)"}, {opacity:1, transform:"scale(.94) rotate(-3deg)", offset:.7}, {opacity:1, transform:"rotate(-3deg)"}], {duration:280, easing:ease}); await wait(300); }
-  if (cTxt) { C.innerHTML = `<span class="typed"></span>`; await type(C.firstChild, cTxt, 26); }
-  await wait(320);
-  done.style.opacity = ""; done.animate([{opacity:0, transform:"translateY(6px)"}, {opacity:1, transform:"none"}], {duration:260, easing:"ease-out"});
-  await wait(900);
-  await post.animate([{opacity:1}, {opacity:0}], {duration:240, easing:"ease-in", fill:"forwards"}).finished;
-  post.hidden = true; car.style.visibility = "hidden";
+  if (reduce) whole();
+  await Promise.race([reduce ? wait(1400) : play(), ended]);
+  if (over) {
+    whole(); els.forEach(n => n.getAnimations().forEach(x => x.finish()));
+    if (o.saving) await Promise.race([o.saving.catch(() => {}), wait((reduce ? 1400 : 3500) - (Date.now() - since))]);
+  }
+  if (!reduce) await post.animate([{opacity:1}, {opacity:0}], {duration: over ? 140 : 240, easing:"ease-in", fill:"forwards"}).finished;
+  post.hidden = true; car.style.visibility = "hidden"; ears.abort();
   els.forEach(n => n.getAnimations().forEach(x => x.cancel()));
 }
 /* What someone typed as a release date. The database takes a whole date or TBA, so "2019" or "2019-05" only gives the year. Nothing back for anything else. */
@@ -2502,7 +2521,7 @@ async function saveAdd(){
   const out = releaseOf(v("a-release"), v("a-year")); if (!out) return toast("Type the release date like 2027-03-15, or TBA if it isn’t known yet.");
   const {release, year} = out, days = daysUntil(release);
   if ((release === "TBA" || (days != null && days > 0)) && (status === "Wishlist" || status === "Planned")) status = "Coming Soon";
-  const wrong = status === "Finished" ? whenWrong("af") : ""; if (wrong) return toast(wrong);
+  const wrong = progWrong() || (status === "Finished" ? whenWrong("af") : ""); if (wrong) return toast(wrong);
   const ex = found || inCatalog(picked || {title, year}, media);
   if (ex && S.entries.some(e => e["Member"] === S.me && e["Title ID"] === ex["Title ID"])) return toast(`“${ex["Title"]}” is already in your library.`);
   const titleId = ex ? ex["Title ID"] : rid("", 16);
@@ -2512,8 +2531,10 @@ async function saveAdd(){
   const show = {"Media Type": media, ...(ex || S.lk)};
   if (status === "Caught Up" && outNow(show)) entry["Progress"] = outNow(show);
   if (PLACED.includes(status) && dlg.querySelector("#place") && place.p) entry["Progress"] = place.p;
+  if (num(v("d-prog")) != null) Object.assign(entry, {"Progress": num(v("d-prog")), ...(segVal("punit") === "hours" ? {"Progress Unit": "hours"} : {})});
   if (status === "Finished" || status === "Dropped") {
     const rating = scoreVal();
+    if (status === "Finished") finishedWhen = ["unknown", "year"].includes(segVal("afwhen")) ? segVal("afwhen") : "today";
     const fin = status === "Finished" ? whenVal("af") : "", rec = segVal("arec"), review = v("a-review");
     const total = media === "Video Game" ? 100 : outNow(show) || (ex ? ex["Total"] : num(v("a-total")));
     Object.assign(entry, {"Finished": fin, "Rating": rating, "Recommended": rec, "Review": review, ...spoilVal("Review Spoilers", "a-review"),
@@ -2532,7 +2553,7 @@ async function saveAdd(){
     await appendRow("Library", entry, line);
   })();
   const kind = status === "Finished" ? "finished" : "logged";
-  const [res] = await Promise.allSettled([save, postAnimation({t: ex, title, media, kind, status, score: entry["Rating"] ?? null})]);
+  const [res] = await Promise.allSettled([save, postAnimation({t: ex, title, media, kind, status, score: entry["Rating"] ?? null, saving: save})]);
   if (res.status === "rejected") return toast(`“${title}” wasn’t saved. We kept what you entered, so open Log It to try again. ${errText(res.reason)}`);
   LNDraft.forget(kept);
   toast(`“${title}” is in your library.${line && typed.has(line.entry_id) ? " Your line didn’t save, so it’s waiting on the title’s page." : ""}`);
@@ -2568,10 +2589,10 @@ function pickScore(btn){
 let autoFrom = "";   // the status to go back to if the progress that finished the title is lowered again
 /* Reaching the end finishes the title when it's saved, so show the finish and rating fields as soon as it's typed. */
 function autoFinish(){
-  const f = dlg.querySelector("#saveEdit"), p = num(v("d-prog")), end = num(f.dataset.end), st = segVal("status");
-  const set = s => dlg.querySelectorAll('[data-seg="status"] button').forEach(b => b.setAttribute("aria-pressed", b.dataset.v === s));
+  const f = dlg.querySelector("#d-prog"), p = num(f.value), end = num(f.dataset.end), st = segVal("status");
+  const set = s => { dlg.querySelectorAll('[data-seg="status"] button').forEach(b => b.setAttribute("aria-pressed", b.dataset.v === s)); doneFields(s); };
   const out = num(f.dataset.out), to = p == null ? "" : end && p >= end ? "Finished" : out && p >= out && st !== "Finished" ? "Caught Up" : "";
-  if (to) { if (st !== to) { autoFrom = st; set(to); } }
+  if (to) { if (st !== to && !(st === "Dropped" && dlg.querySelector("#placeWrap"))) { autoFrom = st; set(to); } }   // in Log It, Dropped was only just picked
   else if (autoFrom) { set(autoFrom); autoFrom = ""; }
   else if (dlg.querySelector("#place") && ["Caught Up", "Finished"].includes(st)) set("In Progress");   // back to a show that has more to watch
 }
@@ -2641,17 +2662,48 @@ function whereDialog(e){
   dlg.querySelector(".first").addEventListener("click", () => { typed.set(id, v("w-line")); LNDraft.forget("where:" + id); });
   paint();
 }
-/* The same field while a title is being logged, for a show that has been started. */
+/* How far along someone is, as a number: in Update, and in Log It. A game can count hours instead (hrs). */
+const PERCENT = "percent complete";
+const progUnit = t => t["Unit"] || S.set.units[t["Media Type"]] || "";
+function progField(t, p, hrs){
+  const unit = progUnit(t), end = unit === "%" ? 100 : stillOn(t) ? null : num(t["Total"]);
+  return `<label class="f unum"><span class="sr">Progress, </span><input id="d-prog" inputmode="decimal" data-unit="${hrs ? "" : "%"}" data-end="${esc(end ?? "")}" data-out="${esc(outNow(t) ?? "")}" value="${esc(p ?? "")}"><span id="d-plab">${esc(unit === "%" ? PERCENT : (t["Total"] ? `of ${t["Total"]} ` : "") + unit)}</span></label>
+     ${end ? `<input class="ph-only" id="d-slide" type="range" min="0" max="${esc(end)}" step="${end % 1 ? 0.1 : 1}" value="${esc(hrs ? 0 : num(p) ?? 0)}" aria-label="Progress">` : ""}
+     ${t["Media Type"] === "Video Game" ? `<div><p class="lab">Track progress by</p>${seg("punit", [["%","Percentage"],["hours","Hours played"]], hrs ? "hours" : "%")}</div>
+     <p class="empty-note" id="d-hours" hidden>${t["Hours (Main)"] ? `The main story takes about ${esc(t["Hours (Main)"])} hours. ` : ""}Set the status to Finished when you’re done.</p>` : ""}`;
+}
+/* The same fields while a title is being logged, once it has been started: the episode for a show, a number for everything else. */
 const PLACED = ["In Progress", "On Hold", "Dropped"];
+let numberAt = null;   // the number typed in Log It, kept while its field is away: {media, title, p, hrs}
 function addPlace(){
   const box = dlg.querySelector("#placeWrap"); if (!box) return;
   const t = {"Media Type": segVal("media"), "Title": v("a-title"), ...(found || {...S.lk, "Total": num(v("a-total"))})}, st = segVal("status");
+  if (!isTV(t)) return addNumber(box, t);
+  numberAt = null;
   const same = place && dlg.querySelector("#place") && place.t["Title"] === t["Title"] && String(place.t["Seasons"]) === String(t["Seasons"]);
   if (same && (PLACED.includes(st) || atEnd(place) === st)) return;
   place = null; box.innerHTML = seasonsOf(t).length && PLACED.includes(st) ? placeField(t, 0, addPicked) : "";
 }
+function addNumber(box, t){
+  const media = t["Media Type"], title = found ? found["Title ID"] : picked ? "new:" + picked.title : "", field = dlg.querySelector("#d-prog");
+  place = null;
+  if (field) numberAt = {...numberAt, p: field.value, hrs: segVal("punit") === "hours"};
+  if (numberAt && (numberAt.media !== media || numberAt.title && numberAt.title !== title)) {   // another title starts over
+    numberAt = null; if (autoFrom) { dlg.querySelectorAll('[data-seg="status"] button').forEach(b => b.setAttribute("aria-pressed", b.dataset.v === autoFrom)); doneFields(autoFrom); autoFrom = ""; }
+  }
+  numberAt = {p: "", hrs: false, ...numberAt, media, title};
+  const st = segVal("status"), about = [title, media, t["Total"], t["Unit"]].join("|");
+  if (!PLACED.includes(st) && st !== "Caught Up" && !autoFrom) { box.innerHTML = ""; return; }
+  if (field && field.dataset.about === about) return;
+  const {p, hrs} = numberAt, typing = !!field && field === document.activeElement;   // details can come in while someone is typing
+  box.innerHTML = `<div class="uprog"><p class="lab">Progress</p><div>${progField(t, p, hrs)}</div></div>`;
+  dlg.querySelector("#d-prog").dataset.about = about;
+  if (hrs) paintUnit("hours"); else autoFinish();
+  if (dlg.querySelector("#d-slide")) paintSlide(dlg.querySelector("#d-slide"));
+  if (typing) dlg.querySelector("#d-prog").focus({preventScroll: true});
+}
 /* The question sits below the margin note, so on a small screen it scrolls into view when the status brings it up. */
-function showPlace(){ const box = dlg.querySelector("#placeWrap"); if (box && place && box.firstChild) box.scrollIntoView({block: "nearest", behavior: reduce ? "auto" : "smooth"}); }
+function showPlace(){ const box = dlg.querySelector("#placeWrap"); if (box && box.firstChild) box.scrollIntoView({block: "nearest", behavior: reduce ? "auto" : "smooth"}); }
 const atEnd = ({t, p}) => p && p >= (outNow(t) || t["Total"]) ? stillOn(t) ? "Caught Up" : "Finished" : "";
 /* The last episode finishes the show, as it does in Update. An earlier one takes that back. */
 function addPicked(){
@@ -2669,20 +2721,16 @@ function paintSeen(){
   line.textContent = ["Caught Up", "Finished"].includes(st) && st !== e["Status"] && p < (out || t["Total"]) ? `Saving marks all ${out || t["Total"]} episodes${out && out < t["Total"] ? " that are out" : ""} as watched.`
     : `${p} of ${plural(t["Total"], "episode")} watched.`;
 }
-const PERCENT = "percent complete";
 /* finishing: opened by a Finish button, so it only asks how it was. The other fields are there but out of sight, and keep their values. */
 function editDialog(e, finishing){
-  const t = titleOf(e), media = t["Media Type"], unit = t["Unit"] || S.set.units[media] || "", was = e["Status"] === "Finished", end = unit === "%" ? 100 : stillOn(t) ? null : num(t["Total"]), show = seasonsOf(t).length > 0, game = media === "Video Game", hrs = inHours(e, t);
-  const when = whenField("df", e["Status"] === "In Progress" ? "" : e["Finished"], e["Status"] === "In Progress" ? "today" : "unknown", {"Movie":"When did you watch it?","TV Series":"When did you finish watching?","Anime":"When did you finish watching?","Book":"When did you finish reading?","Manga":"When did you finish reading?"}[media]);
+  const t = titleOf(e), media = t["Media Type"], was = e["Status"] === "Finished", show = seasonsOf(t).length > 0, hrs = inHours(e, t);
+  const when = whenField("df", e["Status"] === "In Progress" ? "" : e["Finished"], was ? "unknown" : "today", {"Movie":"When did you watch it?","TV Series":"When did you finish watching?","Anime":"When did you finish watching?","Book":"When did you finish reading?","Manga":"When did you finish reading?"}[media]);
   autoFrom = "";
-  const place = show ? `${placeField(t, e["Progress"], p => { dlg.querySelector("#d-prog").value = p; autoFinish(); paintFinish(); })}<input type="hidden" id="d-prog" value="${esc(e["Progress"] ?? "")}">
-     <p class="empty-note" id="d-seen" role="status"></p>` : `<label class="f unum"><span class="sr">Progress, </span><input id="d-prog" inputmode="decimal" data-unit="${hrs ? "" : "%"}" value="${esc(e["Progress"] ?? "")}"><span id="d-plab">${esc(unit === "%" ? PERCENT : (t["Total"] ? `of ${t["Total"]} ` : "") + unit)}</span></label>
-     ${end ? `<input class="ph-only" id="d-slide" type="range" min="0" max="${esc(end)}" step="${end % 1 ? 0.1 : 1}" value="${esc(hrs ? 0 : e["Progress"] ?? 0)}" aria-label="Progress">` : ""}`;
+  const place = show ? `${placeField(t, e["Progress"], p => { dlg.querySelector("#d-prog").value = p; autoFinish(); paintFinish(); })}<input type="hidden" id="d-prog" data-end="${esc(stillOn(t) ? "" : num(t["Total"]) ?? "")}" data-out="${esc(outNow(t) ?? "")}" value="${esc(e["Progress"] ?? "")}">
+     <p class="empty-note" id="d-seen" role="status"></p>` : progField(t, e["Progress"], hrs);
   openDlg(`<form method="dialog" class="lcard ucard${finishing ? " justfin" : ""}" style="${cardInk(t)}" data-keep="edit:${esc(e["Entry ID"])}">${cardTop(t, finishing ? "" : was ? "Edit details" : "Update progress")}
   <div class="db">
-   <div class="uprog"><p class="lab">Progress</p><div>${place}
-     ${game ? `<div><p class="lab">Track progress by</p>${seg("punit", [["%","Percentage"],["hours","Hours played"]], hrs ? "hours" : "%")}</div>
-     <p class="empty-note" id="d-hours" hidden>${t["Hours (Main)"] ? `The main story takes about ${esc(t["Hours (Main)"])} hours. ` : ""}Set the status to Finished when you’re done.</p>` : ""}</div></div>
+   <div class="uprog"><p class="lab">Progress</p><div>${place}</div></div>
    <div class="ustat"><p class="lab">Status</p>${statusSeg(media, finishing ? "Finished" : e["Status"], t["Ended"])}</div>
    ${was ? "" : `<section class="fin" id="dfWrap" aria-labelledby="finHead" hidden>
     <div><h4 id="finHead">Finished! How was it?</h4><p class="empty-note" style="margin:4px 0 0">All optional. Leave it blank to rate it later.</p></div>
@@ -2697,7 +2745,7 @@ function editDialog(e, finishing){
    ${tagsField(list(e["Tags"]), media)}
    ${media === "Video Game" ? `<label class="f">DLC &amp; expansions<input id="d-dlc" value="${esc(e["DLC & Expansions"])}" placeholder="e.g. Shadow of the Erdtree: finished"></label>` : ""}`, !was)}
   </div>
-  <div class="df"><button class="btn ghost" value="cancel">Cancel</button><button type="button" class="btn" id="saveEdit" data-id="${esc(e["Entry ID"])}" data-end="${esc(end ?? "")}" data-out="${esc(outNow(t) ?? "")}">Save</button></div></form>`);
+  <div class="df"><button class="btn ghost" value="cancel">Cancel</button><button type="button" class="btn" id="saveEdit" data-id="${esc(e["Entry ID"])}">Save</button></div></form>`);
   if (hrs) paintUnit("hours");
   if (dlg.querySelector("#d-slide")) paintSlide(dlg.querySelector("#d-slide"));
   paintSeen(); paintLineAt(e);
@@ -2715,7 +2763,7 @@ function paintUnit(unit){
   box.dataset.unit = unit;
   dlg.querySelector("#d-plab").textContent = hrs ? "hours played" : PERCENT;
   dlg.querySelector("#d-hours").hidden = !hrs;
-  dlg.querySelector("#saveEdit").dataset.end = hrs ? "" : 100;
+  box.dataset.end = hrs ? "" : 100;
   if (sl) { sl.classList.toggle("ph-only", !hrs); sl.style.display = hrs ? "none" : ""; if (!hrs) { sl.value = num(box.value) ?? 0; paintSlide(sl); } }
   autoFinish(); paintFinish();
 }
@@ -2734,16 +2782,18 @@ function applyRules(before, after, t){
 }
 /* Is this title one of the covers or rows on Home right now, with nothing on top of it? */
 const onDesk = e => S.view === "home" && !S.cur && e["Status"] === "In Progress" && !!document.querySelector(`#v-home [data-finish="${CSS.escape(e["Entry ID"])}"],#v-home [data-catchup="${CSS.escape(e["Entry ID"])}"]`);
-/* The note has been typed, so the title on the desk gets its stamp. A window about the series may come next, so the stamp is seen first.
-   Gives back whether that window still fits: not when the person has gone somewhere else meanwhile. */
-async function landStamp(more){
-  const mark = sendoff; if (!mark) return true;
-  mark.landed = true; render();
-  if (more) await wait(1600);
-  return sendoff === mark && !S.cur && !dlg.open;
+/* The note has been typed, so the title on the desk gets its stamp. If there's more of its series (parts, on its way since the save), a window about
+   that comes next, but not before the stamp has been seen, and not when the person has gone somewhere else meanwhile. */
+async function afterNote(t, parts){
+  const mark = sendoff, since = Date.now(), here = S.view + S.cur;
+  if (mark) { mark.landed = true; render(); }
+  const more = await Promise.race([parts, wait(3000).then(() => [])]); if (!more.length) return;
+  if (mark) await wait(1600 - (Date.now() - since));
+  if (sendoff === mark && S.view + S.cur === here && !dlg.open) partsDialog(t, more);
 }
+const progWrong = () => v("d-prog") && !((num(v("d-prog")) ?? -1) >= 0) ? "Type your progress as a number, such as 12." : "";
 async function saveEdit(e){
-  const wrong = v("d-prog") && !((num(v("d-prog")) ?? -1) >= 0) ? "Type your progress as a number, such as 12." : segVal("status") === "Finished" ? whenWrong("df") : ""; if (wrong) return toast(wrong);
+  const wrong = progWrong() || (segVal("status") === "Finished" ? whenWrong("df") : ""); if (wrong) return toast(wrong);
   const t = titleOf(e), pu = t["Media Type"] === "Video Game" ? {"Progress Unit": segVal("punit") === "hours" ? "hours" : ""} : {}, total = endOf(pu, t);
   const after = applyRules(e, {...pu, "Status": segVal("status"), "Progress": num(v("d-prog")), "Started": v("d-start"), "Finished": segVal("status") === "Finished" || (num(v("d-prog")) != null && num(v("d-prog")) >= (total || Infinity)) ? whenVal("df") : e["Finished"],
     "Format": v("f-format"), "Access": v("f-access"), "Copy": v("f-copy"), "Store": v("f-store"), "Target Price": num(v("f-target")),
@@ -2758,7 +2808,7 @@ async function saveEdit(e){
   try {
     await updateRow("Library", e["Entry ID"], after, lineRow({...e, ...after}, dlg.querySelector("#d-line")));
     Object.assign(e, after); LNDraft.forget(kept); typed.delete(e["Entry ID"]); render();
-    if (done) { closeDlg(); await postAnimation({t, title: t["Title"], media: t["Media Type"], kind: "finished", score: after["Rating"], rated: !!after["Review Date"], waited: waited && !sendoff}); if (await landStamp(!!t["Series"])) nextPart(e); }
+    if (done) { const parts = laterParts(t); closeDlg(); await postAnimation({t, title: t["Title"], media: t["Media Type"], kind: "finished", score: after["Rating"], rated: !!after["Review Date"], waited: waited && !sendoff}); await afterNote(t, parts); }
     else { toast("Saved."); closeDlg(); }
   } catch (err) { sendoff = null; toast(errText(err)); b.disabled = false; paintFinish(); }
 }
@@ -2799,9 +2849,9 @@ async function saveReview(btn){
   try {
     await updateRow("Library", e["Entry ID"], fields); Object.assign(e, fields); LNDraft.forget(kept); render();
     closeDlg();
-    const t = titleOf(e), sc = newestScore(e);
+    const t = titleOf(e), sc = newestScore(e), parts = finishing ? laterParts(t) : null;
     await postAnimation({t, title: t["Title"], media: t["Media Type"], kind: finishing ? "finished" : "reviewed", score: rating ?? (sc ? sc.score : null), rec, rated: true, waited});
-    if (finishing) nextPart(e);
+    if (finishing) await afterNote(t, parts);
   } catch (err) { toast(errText(err)); btn.disabled = false; btn.textContent = "Save review"; }
 }
 
@@ -2901,25 +2951,36 @@ async function emptyRemoved(btn){
   RM = []; drawRemoved(); focusRemoved(0);
 }
 
-/* ----- series: suggest the next part ----- */
-function nextPart(e){
-  const t = titleOf(e);
-  if (!t["Series"]) return closeDlg();
-  const order = t["Series Order"] ?? 0;
-  const owned = new Set(S.entries.filter(x => x["Member"] === S.me).map(x => x["Title ID"]));
-  const cands = [...S.titles.values()].filter(x => simple(x["Series"]) === simple(t["Series"]) && x["Title ID"] !== t["Title ID"] && !owned.has(x["Title ID"]) && (x["Series Order"] ?? 0) > order).sort((a, b) => (a["Series Order"] ?? 0) - (b["Series Order"] ?? 0));
-  const nxt = cands[0];
-  openDlg(`<form method="dialog">${dlgHead("What's next in " + esc(t["Series"]) + "?", "You finished " + esc(t["Title"]))}
-  <div class="db">${nxt ? `<div class="suggest"><b>${esc(nxt["Title"])}</b><p class="empty-note" style="margin:4px 0 0">${esc([nxt["Part Type"], nxt["Series Order"] ? "No. " + nxt["Series Order"] : "", nxt["Year"]].filter(Boolean).join(" · "))}</p></div>`
-    : `<p>No later part of ${esc(t["Series"])} is in the shared Titles list yet. Look it up and add it?</p>`}</div>
-  <div class="df"><button class="btn ghost" value="cancel">Not now</button>${nxt ? `<button type="button" class="btn" id="addNext" data-title="${esc(nxt["Title ID"])}">Add to Planned</button>` : `<button type="button" class="btn" id="lookNext" data-series="${esc(t["Series"])}" data-med="${esc(t["Media Type"])}">Look it up</button>`}</div></form>`);
+/* ----- series: what came out after a title that was just finished -----
+   The catalog knows which series most games and movies belong to, but hardly ever their order, so the release date decides.
+   Side stories count too: that's why the window says "More from" and not "next". Gives back up to three titles that aren't in the log yet. */
+const outDay = t => t["Release Date"] === "TBA" ? "9999" : t["Release Date"] || String(t["Year"] || "");
+async function laterParts(t){
+  if (!t["Series"] || !outDay(t)) return [];
+  try {
+    const had = new Set(mineAll().map(e => e["Title ID"])), order = x => x["Series Order"];
+    const all = rowsOf(await catalog().eq("media_type", t["Media Type"]).eq("series", t["Series"]).order("release_date").order("id").limit(300)).map(id => DB.tit.get(id));
+    return all.filter(x => !had.has(x["Title ID"]) && simple(x["Title"]) !== simple(t["Title"]) && (order(x) != null && order(t) != null ? order(x) > order(t) : outDay(x) > outDay(t)))
+      .sort((a, b) => outDay(a).localeCompare(outDay(b))).slice(0, 3);
+  } catch (err) { console.warn("series", err); return []; }   // the title is finished and saved without this too
 }
-async function addExisting(titleId, btn){
-  const t = S.titles.get(titleId); if (!t) return;
+function partsDialog(t, parts){
+  openDlg(`<form method="dialog">${dlgHead("More from " + esc(t["Series"]), `You finished ${esc(t["Title"])}.`)}
+  <div class="db"><ul class="wn-l">${parts.map(x => { const day = x["Release Date"], soon = notOut(x);
+    return `<li><span class="th">${thumbHTML(x)}</span><span class="tx"><b>${esc(x["Title"])}</b><small>${esc(!soon ? x["Year"] || day.slice(0, 4) : day === "TBA" ? "No date yet" : `Out ${fmtDate(day)}`)}</small></span><span class="acts"><button type="button" class="btn stay" data-part="${esc(x["Title ID"])}" aria-label="Add ${esc(x["Title"])} to ${soon ? "Coming soon" : "Planned"}">Add to ${soon ? "Coming soon" : "Planned"}</button></span></li>`; }).join("")}</ul></div>
+  <div class="df"><button class="btn" value="cancel">Done</button></div></form>`);
+}
+async function addPart(btn){
+  const t = DB.tit.get(btn.dataset.part), said = btn.textContent; if (!t) return;
   btn.disabled = true; btn.textContent = "Adding…";
-  const entry = {"Entry ID": rid("e-", 6), "Member": S.me, "Title ID": titleId, "Status": "Planned", "Added": new Date().toISOString()};
-  try { await appendRow("Library", entry); closeDlg(); toast(`“${t["Title"]}” added to Planned.`); await load(); }
-  catch (err) { toast(errText(err)); btn.disabled = false; btn.textContent = "Add to Planned"; }
+  try {
+    await appendRow("Library", {"Entry ID": rid("e-", 6), "Member": S.me, "Title ID": t["Title ID"], "Status": notOut(t) ? "Coming Soon" : "Planned", "Added": new Date().toISOString()});
+    render();
+    if (!btn.isConnected) return;
+    const held = btn === document.activeElement || document.activeElement === document.body, next = [...dlg.querySelectorAll("[data-part]")].find(x => x !== btn) || dlg.querySelector(".df .btn");
+    btn.outerHTML = `<span class="stamp" role="status">Added</span>`;
+    if (held) next.focus({preventScroll: true});
+  } catch (err) { toast(errText(err)); btn.disabled = false; btn.textContent = said; }
 }
 
 /* ----- Rewatch, Reread or Replay -----
@@ -4059,7 +4120,7 @@ document.addEventListener("click", ev => {
   if (t.id === "saveRun") return saveRun(t);
   if (t.id === "dropRun") return dropRun();
   if (t.id === "savePic") return savePic(t);
-  if (t.id === "addNext") return addExisting(d.title, t);
+  if (d.part) return addPart(t);
   if (d.sugg) return pickSugg(Number(d.sugg));
   if (d.open) {
     if ("shut" in d) closeDlg();
@@ -4151,7 +4212,6 @@ document.addEventListener("click", ev => {
   if (t.id === "saveAdd") return saveAdd();
   if (t.id === "saveEdit") return saveEdit(byId(d.id));
   if (t.id === "saveRev") return saveReview(t);
-  if (t.id === "lookNext") { addDialog({title: d.series + " ", media: d.med}); return; }
   if (t.id === "meBtn" || t.id === "joinBtn") return joinDialog();
   if (t.id === "saveJoin") return saveJoin(t);
   if (t.id === "pBtn" || t.id === "t-profile") { if (!S.me) return joinDialog(); return setView("profile"); }
@@ -4228,18 +4288,18 @@ document.addEventListener("click", ev => {
   if (sg && d.v !== undefined) {
     if (sg.hasAttribute("data-multi")) t.setAttribute("aria-pressed", t.getAttribute("aria-pressed") !== "true");
     else { const off = sg.hasAttribute("data-clear") && t.getAttribute("aria-pressed") === "true"; sg.querySelectorAll("button").forEach(b => b.setAttribute("aria-pressed", b === t && !off)); }
-    if (sg.dataset.seg === "media") { const own = dlg.querySelector("#own"); if (own) own.innerHTML = ownershipFields({}, d.v, segVal("status")); refreshStatuses(d.v); refreshTags(d.v); if (dlg.querySelector("#sugg")) { clearPick(); if (!sugg.byHand) showSugg(); } }
+    if (sg.dataset.seg === "media") { const own = dlg.querySelector("#own"); if (own) own.innerHTML = ownershipFields({}, d.v, segVal("status")); refreshStatuses(d.v); refreshTags(d.v); if (dlg.querySelector("#sugg")) { clearPick(); addPlace(); if (!sugg.byHand) showSugg(); } }
     if (sg.dataset.seg === "status" && dlg.querySelector("#own") && d.v === "Wishlist") { const a = dlg.querySelector("#f-access"); if (a && !a.value) a.value = "Not Owned"; }
     if (sg.dataset.seg === "rstatus") dlg.querySelectorAll("[data-run-when]").forEach(x => { x.hidden = x.dataset.runWhen !== d.v; });
     if (sg.dataset.seg === "punit") paintUnit(d.v);
     if (sg.dataset.seg === "nkind") { NOTE.kind = d.v; $("n-text").placeholder = NOTE_KINDS[d.v]; }
     if (sg.dataset.seg === "season") return pickSeason(Number(d.v));
     if (sg.dataset.seg.endsWith("when")) showWhen(sg.dataset.seg.slice(0, -4));
-    if (dlg.querySelector("#saveEdit")) { if (sg.dataset.seg === "status") autoFrom = ""; paintFinish(); }
-    if (sg.dataset.seg === "status") { doneFields(d.v); addPlace(); if (PLACED.includes(d.v)) showPlace(); }
+    if (sg.dataset.seg === "status") { autoFrom = ""; doneFields(d.v); addPlace(); showPlace(); }
+    if (dlg.querySelector("#saveEdit")) paintFinish();
   }
 });
-dlg.addEventListener("change", ev => { const t = ev.target; if (t.id === "impFile" && t.files.length) importFiles(t.dataset.from, [...t.files]); if (t.dataset.item) importPick(t); if (t.dataset.onlist) tickList(t); if (t.id === "d-season") pickSeason(Number(t.value)); });
+dlg.addEventListener("change", ev => { const t = ev.target; if (t.id === "impFile" && t.files.length) importFiles(t.dataset.from, [...t.files]); if (t.dataset.item) importPick(t); if (t.dataset.onlist) tickList(t); if (t.id === "d-season") pickSeason(Number(t.value)); if (t.id === "a-total") addPlace(); });
 document.addEventListener("change", ev => { if (ev.target.dataset.countagain) return countAgain(ev.target); if (ev.target.id === "sortSel" || ev.target.id === "phSort") { S.sort = ev.target.value; renderLibrary(); } if (ev.target.dataset.browse) { BR[ev.target.dataset.browse] = ev.target.value; renderBrowse(); } if (ev.target.id === "sv-country" && SVC) { SVC.country = ev.target.value; loadServices(); } if (ev.target.dataset.service && SVC) SVC.have[ev.target.checked ? "add" : "delete"](ev.target.dataset.service); if (ev.target.dataset.stat) { ST[ev.target.dataset.stat] = ev.target.value; renderStats(); } if (ev.target.dataset.narrow) { S.narrow[ev.target.dataset.narrow] = ev.target.value; renderLibrary(); } if (ev.target.id === "h-year" || ev.target.id === "h-kind") { HIST[ev.target.id.slice(2)] = ev.target.value; HIST.most = 0; renderHistory(); } if (ev.target.id === "phStatus") { S.filter = ev.target.value; S.userFilter = true; renderLibrary(); } if (ev.target.id === "g-type" || ev.target.name === "g-kind") goalTypeFields(true); if (["g-media", "g-series"].includes(ev.target.id)) goalTypeFields(); if (ev.target.name === "p-vis") $("visNotes").hidden = ev.target.value !== "public"; });
 /* In the search window, the arrow keys go through what was found, and Enter opens the first one. */
 dlg.addEventListener("keydown", ev => {
