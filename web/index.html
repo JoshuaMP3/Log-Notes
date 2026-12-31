@@ -773,8 +773,6 @@ details summary{cursor:pointer}
 .halfrow{display:flex;align-items:center;gap:12px;margin-top:10px;flex-wrap:wrap}
 .halfrow button:disabled{opacity:.5;cursor:default}
 .halfrow output{font:700 16px var(--type);color:var(--accent)}
-.suggest{background:var(--white);border:1.5px solid var(--accent);border-radius:12px;padding:14px 16px}
-.suggest b{font-size:20px}
 .justfin .db>:not(#dfWrap,.kept){display:none}
 .toast button{border:0;background:none;color:inherit;font:inherit;min-height:44px;margin:-12px -8px -12px 6px;padding:0 8px;text-decoration:underline;text-underline-offset:4px}
 .toast{position:fixed;inset:auto auto 24px 50%;margin:0;border:0;transform:translateX(-50%);background:var(--ink);color:var(--paper);padding:12px 20px;border-radius:12px;z-index:99;max-width:calc(100vw - 30px);font-weight:600;font-size:14px;box-shadow:0 12px 30px -10px rgba(9,23,38,.6)}
@@ -820,7 +818,7 @@ h4+.fr{border-top:0}.fr.wide{grid-template-columns:minmax(0,1fr)}.fr:hover b{tex
 @media (max-width:800px){.welcome{grid-template-columns:1fr;padding:36px 22px 44px}.welcome .stack{display:none}}
 
 /* saving: the cover is taped in and the entry types itself onto the page */
-.note-ov{position:fixed;inset:0;z-index:80;display:grid;place-items:center;background:rgba(9,23,38,.34);pointer-events:none;padding:16px}
+.note-ov{position:fixed;inset:0;z-index:80;display:grid;place-items:center;background:rgba(9,23,38,.34);cursor:pointer;padding:16px}
 .note-wrap{display:flex;flex-direction:column;align-items:center;gap:18px;width:min(700px,100%)}
 .note-pg{--cw:clamp(92px,22vw,160px);position:relative;width:100%;min-height:360px;box-sizing:border-box;padding:84px 24px 40px calc(var(--cw) + 100px);background:#F1F6FD repeating-linear-gradient(to bottom,transparent 0,transparent 39px,#CFD5DE 39px,#CFD5DE 40px);border-radius:6px;box-shadow:0 18px 40px rgba(9,23,38,.22),0 2px 0 #CFD5DE}
 .note-rule{position:absolute;top:0;bottom:0;left:calc(var(--cw) + 72px);width:2px;background:#7964AE;opacity:.45}
@@ -1062,7 +1060,7 @@ dialog:has(.qlist)>form{display:flex;flex-direction:column;min-height:0}
 <link rel="stylesheet" href="tour.css?v=2">
 <link rel="stylesheet" href="phone.css?v=29">
 <link rel="stylesheet" href="looks.css?v=5">
-<link rel="stylesheet" href="card.css?v=2">
+<link rel="stylesheet" href="card.css?v=3">
 <link rel="stylesheet" href="buttons.css?v=2">
 <link rel="stylesheet" href="bar.css?v=2">
 <link rel="stylesheet" href="top.css?v=1">
@@ -1086,6 +1084,6 @@ dialog:has(.qlist)>form{display:flex;flex-direction:column;min-height:0}
 <script src="front.js?v=1"></script>
 <script src="draft.js?v=3"></script>
 <script src="tour.js?v=4"></script>
-<script src="app.js?v=59"></script>
+<script src="app.js?v=61"></script>
 </body>
 </html>
