@@ -26,7 +26,7 @@ function check(r: Response, site: string) {
 export type NextEpisode = { season?: number; episode: number; date: string };
 export type Found = {
   title: string; creator: string | null; year: number | null; releaseDate: string | null;
-  genres: string[]; series: string | null; total: number | null; unit: string;
+  genres: string[]; series: string | null; order?: number | null; total: number | null; unit: string;
   hoursMain?: number | null; hoursFull?: number | null; lengthSource?: string | null;
   seasons?: number[] | null; aired?: number; ended?: boolean;   // TV only: see airing()
   next?: NextEpisode | null;   // TV and anime
@@ -194,7 +194,7 @@ export function aniTitle(m: any, type: AniType): Found {
 }
 
 /* ---------- books: Open Library (no key needed) ---------- */
-export const BOOK_FIELDS = "key,title,author_name,first_publish_year,cover_i,subject";
+export const BOOK_FIELDS = "key,title,author_name,first_publish_year,cover_i,subject,number_of_pages_median,series_key,series_name,series_position";
 export async function openLibrary(params: Record<string, string>, signal?: AbortSignal): Promise<any[]> {
   const u = new URL("https://openlibrary.org/search.json");
   Object.entries(params).forEach(([k, v]) => u.searchParams.set(k, v));
@@ -207,12 +207,17 @@ export async function openLibraryWork(id: string): Promise<any> {
   check(r, "Open Library");
   return r.json();
 }
+/* A place in a series, such as "3" or "2.5". A box set's "1-3" isn't one. */
+export const placeIn = (x: unknown): number | null => /^\d{1,3}(\.\d+)?$/.test(String(x ?? "").trim()) ? Number(x) : null;
+export const coverLink = (id: unknown): string | null => id ? `https://covers.openlibrary.org/b/id/${id}-L.jpg` : null;
+/* Pages are the middle of what its editions have, so someone's own copy can be longer or shorter. */
 export function bookTitle(d: any): Found {
   return {
     title: d.title, creator: [...new Set(d.author_name ?? [])].slice(0, 2).join(", ") || null,
     year: d.first_publish_year ?? null, releaseDate: null,
-    genres: (d.subject ?? []).filter((s: string) => s.length < 25).slice(0, 3), series: null,
-    total: null, unit: "chapters", source: "Open Library", sourceId: String(d.key || "").replace("/works/", ""),
-    coverUrl: d.cover_i ? `https://covers.openlibrary.org/b/id/${d.cover_i}-L.jpg` : null,
+    genres: (d.subject ?? []).filter((s: string) => s.length < 25).slice(0, 3),
+    series: d.series_name?.[0] ?? null, order: placeIn(d.series_position?.[0]),
+    total: d.number_of_pages_median || null, unit: "pages", source: "Open Library", sourceId: String(d.key || "").replace("/works/", ""),
+    coverUrl: coverLink(d.cover_i),
   };
 }

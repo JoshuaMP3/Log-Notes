@@ -25,7 +25,8 @@ try { S.mode = localStorage.getItem("ln-mode") || "grid"; S.viewing = localStora
 const $ = id => document.getElementById(id);
 const esc = v => String(v ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const dayOf = d => `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`, today = () => dayOf(new Date());
-const fmtDate = s => { if (!s || !/^\d{4}-\d\d-\d\d/.test(s)) return s || ""; const [y,m,d] = s.slice(0,10).split("-").map(Number); return new Date(y,m-1,d).toLocaleDateString(undefined,{month:"short",day:"numeric",year:"numeric"}); };
+const isMonth = s => /^\d{4}-\d\d$/.test(s || "");   // a rough finish date: "2026-11"
+const fmtDate = s => { if (isMonth(s)) return new Date(s + "-15T12:00").toLocaleDateString(undefined, {month: "long", year: "numeric"}); if (!s || !/^\d{4}-\d\d-\d\d/.test(s)) return s || ""; const [y,m,d] = s.slice(0,10).split("-").map(Number); return new Date(y,m-1,d).toLocaleDateString(undefined,{month:"short",day:"numeric",year:"numeric"}); };
 const daysUntil = s => { if (!/^\d{4}-\d\d-\d\d/.test(s||"")) return null; const [y,m,d] = s.slice(0,10).split("-").map(Number); const t = new Date(); return Math.round((new Date(y,m-1,d) - new Date(t.getFullYear(),t.getMonth(),t.getDate()))/86400000); };
 const money = n => n == null ? "" : Number(n).toLocaleString(undefined,{style:"currency",currency:"USD"});
 const num = v => { if (v === "" || v == null) return null; const n = Number(String(v).replace(/[$,\s%]/g,"")); return isNaN(n) ? null : n; };
@@ -70,7 +71,7 @@ const T_MAP = [["Title ID","id"],["Title","title"],["Media Type","media_type"],[
   ["Length","length"],["Hours (Main)","hours_main","num"],["Hours (100%)","hours_full","num"],["Length Source","length_source"],["Source","source"],
   ["Source ID","source_id"],["Cover URL","cover_url"],["Cover File ID","cover_drive_file_id"],["Added","added_at","ro"],
   ["Seasons","seasons","ints"],["Aired","aired","int"],["Ended","ended","bool"],["Next Episode","next_episode","json"]];   // TV only: see "TV shows" below
-const E_MAP = [["Entry ID","id"],["Title ID","title_id"],["Status","status"],["Priority","priority"],["Progress","progress","num"],["Progress Unit","progress_unit"],["Up Next","up_next","int"],
+const E_MAP = [["Entry ID","id"],["Title ID","title_id"],["Status","status"],["Priority","priority"],["Progress","progress","num"],["Progress Unit","progress_unit"],["Own Total","own_total","num"],["Up Next","up_next","int"],
   ["Started","started"],["Finished","finished"],["Format","format"],["Access","access"],["Copy","copy"],["Store","store"],["Tags","tags","list"],
   ["DLC & Expansions","dlc_expansions"],["Rating","rating","num"],["Recommended","recommended"],["Review","review"],
   ["Review Date","review_date"],["Review Spoilers","review_spoilers","bool"],["Added","added_at"],["Imported","imported_at","ro"],["Updated","updated_at","ro"]];
@@ -127,7 +128,7 @@ function byEntry(rows){
   [...rows].sort((a, b) => String(b.written_at || "").localeCompare(String(a.written_at || "")) || a.id.localeCompare(b.id)).forEach(n => out.set(n.entry_id, [...out.get(n.entry_id) || [], n]));
   return out;
 }
-const DB = {tit: new Map(), ent: [], rep: [], goa: [], lis: [], lin: [], prof: null};
+const DB = {tit: new Map(), ent: [], rep: [], goa: [], lis: [], lin: [], sto: [], bes: [], prof: null};
 function rebuild(){
   const ex = LNTour.examples();   // the tour of an empty log shows titles that aren't really there
   S.titles = ex ? new Map([...DB.tit, ...ex.titles.map(t => [t["Title ID"], t])]) : DB.tit;
@@ -141,7 +142,7 @@ function rebuild(){
   if (S.set) S.set.members = S.members.map(m => m["Member"]);
   S.goals = DB.goa.map(g => ({...g, "Member": S.me}));
   S.goals.forEach(g => { g["Pace"] = paceOf(g); });
-  S.lists = ex ? [] : DB.lis;
+  S.lists = ex ? [] : DB.lis; S.stories = ex ? [] : DB.sto; S.best = ex ? [] : DB.bes;
   cancelAnimationFrame(rq); rq = requestAnimationFrame(() => render());
 }
 const one = x => Array.isArray(x) ? x[0] : x;
@@ -161,7 +162,7 @@ const stepping = new Map();   // entry id -> {want, kept}: see setProgress
 let asked = 0, shown = 0;   // readings started, and the newest one that's in use
 async function refresh(){
   const turn = ++asked;
-  let before = listSaves; await before;   // so an older order isn't read back
+  let before = listSaves; await Promise.all([before, storySaves, bestSaves]);   // so an older order isn't read back
   const {data: prof, error: pe} = await SB.from("profiles").select("*").eq("user_id", S.uid).maybeSingle();
   if (pe) throw pe;
   if (turn < shown) return;   // a newer reading, from after a save, is already in use
@@ -170,12 +171,14 @@ async function refresh(){
   if (!dlg.querySelector("[name=p-mat]")) LNLook.wear(LNLook.keptMaterial());   // the Settings window is showing a choice of its own
   if (prof) {
     const readLists = () => allRows(() => SB.from("lists").select("*", EXACT).eq("profile_id", prof.id).order("added_at").order("id"));
-    let [ents, gls, lis, reps, lins] = await Promise.all([
+    let [ents, gls, lis, reps, lins, stos, bess] = await Promise.all([
       allRows(() => SB.from("entries").select("*, titles(*), entry_private(target_price)", EXACT).eq("profile_id", prof.id).order("id")),
       allRows(() => SB.from("goals").select("*", EXACT).eq("profile_id", prof.id).order("id")),
       readLists(),
       allRows(() => SB.from("replays").select("*, entries!inner(profile_id)", EXACT).eq("entries.profile_id", prof.id).order("id")),
-      allRows(() => SB.from("margin_notes").select("*, entries!inner(profile_id)", EXACT).eq("entries.profile_id", prof.id).order("id"))]);
+      allRows(() => SB.from("margin_notes").select("*, entries!inner(profile_id)", EXACT).eq("entries.profile_id", prof.id).order("id")),
+      allRows(() => SB.from("stories").select("*", EXACT).eq("profile_id", prof.id).order("added_at").order("id")),
+      allRows(() => SB.from("best_of").select("*", EXACT).eq("profile_id", prof.id).order("year"))]);
     while (before !== listSaves) { before = listSaves; await before; lis = await readLists(); }   // a list changed meanwhile
     if (turn < shown) return;
     DB.ent = ents.map(row => {
@@ -186,8 +189,8 @@ async function refresh(){
     DB.goa = gls.map(row => fromRow(G_MAP, row));
     DB.lis = lis;
     DB.rep = reps.map(row => fromRow(R_MAP, row));
-    DB.lin = lins;
-  } else { DB.ent = []; DB.goa = []; DB.lis = []; DB.rep = []; DB.lin = []; }
+    DB.lin = lins; DB.sto = stos; DB.bes = bess;
+  } else { DB.ent = []; DB.goa = []; DB.lis = []; DB.rep = []; DB.lin = []; DB.sto = []; DB.bes = []; }
   shown = turn; rebuild();
   stepping.forEach((q, id) => { const e = byId(id); if (e) Object.assign(e, q.want); });   // quick taps still being saved
 }
@@ -223,6 +226,7 @@ async function afterLoad(){
   if (S.wantSet && S.me && canEdit()) S.wantSet === "paperback" ? paperbackDialog() : settingsDialog();
   S.wantSet = "";
   LNDraft.reopen();
+  seenHere(); if (BACK && S.view === "home") render();
   greet();
 }
 /* The tour's question, for a log that's still empty. Returns whether it was asked. */
@@ -293,7 +297,8 @@ async function saveMember(fields){
 }
 
 /* ---------- covers: a link from TMDB, IGDB, AniList or Open Library, or one you paste ---------- */
-const titleOf = e => S.titles.get(e["Title ID"]) || {"Title":"(missing title)", "Media Type":"", _missing:true};
+/* own: the pages in this person's copy of a book, when the catalog has another number. */
+const titleOf = e => { const t = S.titles.get(e["Title ID"]) || {"Title":"(missing title)", "Media Type":"", _missing:true}, own = e["Own Total"]; return own ? {...t, "Total": own} : t; };
 const artSrc = t => /^https:\/\//.test(t["Cover URL"] || "") ? t["Cover URL"] : "";
 /* The stored link is a large picture. Sites that offer smaller copies get them listed here, and the browser takes the
    smallest one that looks sharp at the width it's shown. If a copy won't load, the stored link is used (see the end of this file). */
@@ -341,7 +346,7 @@ const runDay = r => r["Finished"] || r["Started"] || "";
 const runsOf = e => S.replays.filter(r => r["Entry ID"] === e["Entry ID"]).sort((a, b) => runDay(a).localeCompare(runDay(b)) || (a["Run #"] || 0) - (b["Run #"] || 0));
 /* The first time and every one after it, in order. The one in the entry itself comes first when it has no date, and before others in the same year when one has only a year. */
 const timesOf = e => [{d: (e.Of || e)["Finished"] || "", score: e["Rating"]}, ...runsOf(e).map(r => ({d: runDay(r), score: r["Updated Rating"], r}))].sort((a, b) => timeKey(a).localeCompare(timeKey(b)));
-const timeKey = x => x.r && /^\d{4}$/.test(x.d) ? x.d + "-99" : x.d;
+const timeKey = x => x.r && /^\d{4}(-\d\d)?$/.test(x.d) ? x.d + "-99" : x.d;
 /* from: set when the score isn't from the first time. */
 function newestScore(e){
   const x = timesOf(e).filter(x => x.score != null).pop();
@@ -380,7 +385,7 @@ function progressText(e, t){
   if (seasonsOf(t).length) { const at = showAt(t, p); return p == null ? "—" : `Season ${at.season}, Ep. ${at.episode} of ${at.of}`; }
   if (inHours(e, t)) { const h = t["Hours (Main)"]; return p == null ? "—" : h && p <= h ? `${p} of ${hoursText(h)}` : hoursText(p); }
   if (unit === "%") return p == null ? "—" : p + "%";
-  const short = {chapters:"Ch.", episodes:"Ep.", minutes:"Min."}[unit] || unit;
+  const short = {chapters:"Ch.", episodes:"Ep.", minutes:"Min.", pages:"p."}[unit] || unit;
   if (p == null && tot == null) return "—";
   return `${short} ${p ?? 0}${tot ? " of " + tot : ""}`;
 }
@@ -406,20 +411,139 @@ function atPlace(e){
   if (inHours(e, t)) return " at " + hoursText(p);
   return unit === "%" ? ` at ${p}%` : ` at ${({chapters: "chapter", episodes: "episode", minutes: "minute", pages: "page"}[unit] || unit)} ${p}`;
 }
-const lineRow = (e, box, t) => box && box.value.trim() ? {id: box.dataset.id = box.dataset.id || rid("n-", 6), entry_id: e["Entry ID"], place: placeOf(e, t), line: box.value.trim(), spoilers: !!($(box.id + "-sp") || {}).checked, written_at: new Date().toISOString()} : null;
+const lineRow = (e, box, t) => box && box.value.trim() ? {id: box.dataset.id = box.dataset.id || rid("n-", 6), entry_id: e["Entry ID"], place: placeOf(e, t), line: box.value.trim(), spoilers: !!($(box.id + "-sp") || {}).checked, written_at: new Date().toISOString(), ...(box.id === "lineNew" && quoting ? {quote: true, said_by: v2("lineBy") || null} : {})} : null;
+const v2 = id => { const x = $(id); return x ? x.value.trim() : ""; };
 const lineDay = n => { const d = n.written_at && dayOf(new Date(n.written_at)); return !d ? "Earlier note" : d === today() ? "Today" : d.slice(0, 4) === today().slice(0, 4) ? shortDate(d) : fmtDate(d); };
 /* What's typed in a line box and not saved yet, by entry. Every box for that title starts with it, so it isn't lost on the way from one to the other. */
 const typed = new Map();
 const LINES_SHOWN = 5;   // on a title page, until "Show all" is chosen
 let allLines = "";   // the entry whose lines are all showing
-const lineHTML = (n, own) => { const words = `<span class="at">${esc(n.place || "")}</span> <span class="tx">${esc(n.line)}</span> <small>${esc(lineDay(n))}${n.spoilers && notesShared() ? `<b>Has spoilers</b>` : ""}${own ? `<u>Edit</u>` : ""}</small>`; return `<li>${own ? `<button type="button" data-line="${esc(n.id)}">${words}</button>` : `<div>${words}</div>`}</li>`; };
+let quoting = false, typedBy = "";   // the box on a title page is for a quote, and who said it
+const lineHTML = (n, own) => { const words = `<span class="at">${esc(n.place || "")}</span> <span class="tx">${esc(n.line)}</span> <small>${esc(lineDay(n))}${n.said_by ? `<span>Said by ${esc(n.said_by)}</span>` : ""}${n.spoilers && notesShared() ? `<b>Has spoilers</b>` : ""}${own ? `<u>Edit</u>` : ""}</small>`; return `<li${n.quote ? ` class="qt"` : ""}>${own ? `<button type="button" data-line="${esc(n.id)}">${words}</button>` : `<div>${words}</div>`}</li>`; };
+/* ----- how far, day by day -----
+   The database keeps every change of progress (progress_steps). They're read when a title's page or the full history opens, and only their owner has them.
+   TRAIL: entry id -> its steps, oldest first. trailAt: which reading of the log they go with, by entry id, or "" for all of them at once. */
+const TRAIL = new Map(), trailAt = new Map();
+async function readTrail(id, again){
+  if (!S.loaded || !DB.prof || !canEdit() || String(id).startsWith(NEW) || trailAt.get(id) === shown && !again) return;
+  const turn = shown; trailAt.set(id, turn);
+  let rows;
+  try { rows = await allRows(() => { const q = SB.from("progress_steps").select(id ? "*" : "*, entries!inner(profile_id)", EXACT); return (id ? q.eq("entry_id", id) : q.eq("entries.profile_id", DB.prof.id)).order("saved_at").order("entry_id"); }); }
+  catch (err) { console.warn("steps", err); trailAt.delete(id); return; }   // the page is fine without them
+  if (trailAt.get(id) !== turn) return;
+  const was = JSON.stringify(id ? TRAIL.get(id) || [] : [...TRAIL]);
+  if (id) TRAIL.set(id, rows); else { TRAIL.clear(); rows.forEach(r => TRAIL.set(r.entry_id, [...TRAIL.get(r.entry_id) || [], r])); }
+  if (was === JSON.stringify(id ? rows : [...TRAIL])) return;
+  if (id && S.cur === id) paintTrail(); else if (!id && S.view === "history") renderHistory();
+}
+const VERB = {"Video Game": "Played", "Book": "Read", "Manga": "Read"};
+const unitNow = (e, t) => e["Progress Unit"] || progUnit(t);
+/* One row for each day: {d, from, to, n (how much), unit, rows (its steps), key}, oldest first. Starting over begins a new row, and a day that ends
+   where it began has none. The number a title came into the log with isn't progress, except the first chapter or episode.
+   The step that finished a title counts on the day it was finished, not the day that was saved. When that day isn't known, or the whole title
+   was marked in one go, it's left out: the finish itself says it. */
+function daysOf(e){
+  const rows = TRAIL.get(e["Entry ID"]) || [], out = [], fin = e["Status"] === "Finished" ? rows.findLast(r => r.status === "Finished" && Number(r.after) > 0) : null;
+  rows.forEach(r => {
+    const to = Number(r.after), one = r.before == null && to === 1 && ["chapters", "episodes"].includes(r.unit), from = one ? 0 : r.before == null ? null : Number(r.before);
+    if (from == null || to === 0) return;
+    let d = dayOf(new Date(r.saved_at));
+    if (r === fin) { d = dateOnly(e["Finished"]); if (!d || from === 0) return; }
+    const last = out[out.length - 1];
+    if (last && last.d === d && last.unit === r.unit && last.to === from) { last.to = to; last.rows.push(r); } else out.push({d, from, to, unit: r.unit, rows: [r]});
+  });
+  return out.map(x => ({...x, n: tenth(x.to - x.from), key: e["Entry ID"] + " " + x.rows[x.rows.length - 1].saved_at})).filter(x => x.n).sort((a, b) => a.d.localeCompare(b.d));
+}
+const tenth = n => Math.round(n * 10) / 10;
+const ONE_OF = {chapters: "chapter", episodes: "episode", pages: "page", minutes: "minute", hours: "hour"};
+const count = (n, unit) => unit === "%" ? n + "%" : plural(n, ONE_OF[unit] || unit, unit);
+/* The end of a day, as the margin has it: "Ch. 95", "S2 E5", "12 hrs". */
+const dayPlace = (x, t) => placeOf({"Status": "In Progress", "Progress": x.to, "Progress Unit": x.unit === "hours" ? "hours" : ""}, {...t, "Unit": x.unit === "hours" ? "%" : x.unit}) ;
+const daySays = x => x.n < 0 ? `Corrected, was ${x.unit === "%" ? x.from + "%" : x.from}` : x.unit === "%" ? `Up from ${x.from}%` : count(x.n, x.unit);
+/* What was read or watched that day, for the full history: "ch. 81 to 95", "S1 E3 to E5", "2 hours". */
+function spanOf(x, t){
+  const a = Math.min(Math.floor(x.from) + 1, x.to), one = a === x.to;
+  if (x.unit === "%") return `${x.from} to ${x.to}%`;
+  if (x.unit === "episodes" && seasonsOf(t).length) { const f = showAt(t, a), l = showAt(t, x.to); return `S${f.season} E${f.episode}` + (one ? "" : ` to ${f.season === l.season ? "" : `S${l.season} `}E${l.episode}`); }
+  const short = {chapters: "ch.", episodes: "ep.", pages: "p."}[x.unit];
+  return !short ? count(x.n, x.unit) : `${short} ${one ? x.to : `${a} to ${x.to}`}`;
+}
+/* The total above a month of the full history. A percentage can't be added up. */
+function stepSum(rows){
+  const sum = {}; rows.forEach(({day: x}) => { if (x && ONE_OF[x.unit]) sum[x.unit] = (sum[x.unit] || 0) + x.n; });
+  const parts = ["chapters", "pages", "episodes", "hours", "minutes"].filter(k => sum[k] > 0).map(k => count(tenth(sum[k]), k) + (k === "hours" ? " of games" : k === "minutes" ? " of movies" : ""));
+  return parts.length ? `<p class="msum">${esc(andList(parts))}</p>` : "";
+}
+/* Small marks on the ruler where each day ended, since the last time it was started over. A day with a note has a violet one. */
+const MARKS_MOST = 60;
+function marksHTML(e, t){
+  const unit = unitNow(e, t), full = unit === "hours" ? t["Hours (Main)"] : endOf(e, t) || outNow(t), all = daysOf(e).filter(x => x.unit === unit), noted = new Set(linesOf(e).filter(n => n.written_at).map(n => dayOf(new Date(n.written_at))));
+  const since = all.findLastIndex((x, i) => i && x.from < all[i - 1].to && x.from === 0), on = all.slice(Math.max(0, since)).filter(x => full && x.to <= full).slice(-MARKS_MOST);
+  return on.length ? `<span class="marks own">${on.map(x => `<i${noted.has(x.d) ? ` class="n"` : ""} style="left:${Math.round(x.to / full * 1000) / 10}%"></i>`).join("")}</span>` : `<span class="marks"></span>`;
+}
+/* The day someone is fixing: {key, a, b}, with a and b as they're typed. */
+let FIX = null;
+const dayBy = key => { const e = byId(key.slice(0, key.indexOf(" "))), all = e ? daysOf(e) : [], x = all.find(x => x.key === key); return x && {e, t: titleOf(e), x, last: x === all[all.length - 1] && x.unit === unitNow(e, titleOf(e))}; };
+const startFix = key => { const w = dayBy(key); return w && {key, a: String(w.x.from), b: String(w.x.to)}; };
+function dayHTML(e, x){
+  const t = titleOf(e), day = x.d === today() ? "Today" : x.d.slice(0, 4) === today().slice(0, 4) ? shortDate(x.d) : fmtDate(x.d);
+  if (!FIX || FIX.key !== x.key) return `<li class="st"><button type="button" data-day="${esc(x.key)}" aria-label="${esc(`${day}: ${dayPlace(x, t)}, ${daySays(x)}. Fix or remove`)}"><span class="at">${esc(dayPlace(x, t))}</span> <span class="tx">${esc(daySays(x))}</span> <small>${esc(day)}</small></button></li>`;
+  const c = x.unit === "episodes" ? seasonsOf(t) : [], pick = (id, k, name) => `<select id="${id}" data-fix="${k}" aria-label="${name}"><option value="0"${FIX[k] === "0" ? " selected" : ""}>The start</option>${c.map((n, s) => `<optgroup label="Season ${s + 1}">${Array.from({length: n}, (_, i) => { const p = episodesTo(t, s + 1, i + 1); return `<option value="${p}"${String(p) === FIX[k] ? " selected" : ""}>S${s + 1} E${i + 1}</option>`; }).join("")}</optgroup>`).join("")}</select>`;
+  const box = (id, k, name) => c.length ? pick(id, k, name) : `<input id="${id}" data-fix="${k}" inputmode="decimal" autocomplete="off" aria-label="${name}" value="${esc(FIX[k])}">`;
+  return `<li class="fx"><form class="fixrow" data-fixday><p>${esc(day)}</p><div>From ${box("fixFrom", "a", "Where that day began")} to ${box("fixTo", "b", "Where that day ended")} ${c.length ? "" : esc(x.unit === "%" ? "percent" : x.unit)}</div>
+   <div><button class="btn act" id="fixSave" type="button">Save</button><button class="btn" id="fixGone" type="button">Remove this day</button><button class="btn ghost" id="fixNo" type="button">Cancel</button></div></form></li>`;
+}
+/* Saves or removes the day in FIX. For the newest day the title itself moves along, so the two always agree. A finished title stays finished. */
+async function saveDay(btn, gone){
+  const w = FIX && dayBy(FIX.key); if (!w) return;
+  const {e, t, x, last} = w, a = num(FIX.a), b = num(FIX.b), end = endOf(e, t), open = e["Status"] !== "Finished", id = e["Entry ID"], name = {chapters: "chapter", episodes: "episode", pages: "page"}[x.unit] || "number";
+  if (!gone) {
+    if (a == null || b == null || a < 0) return toast("Type two numbers, such as 80 and 95.");
+    if (b <= a) return toast("The second number has to be higher than the first. To take the day off, choose Remove this day.");
+    if (end && b > end) return toast(`This one ends at ${name} ${end}.`);
+    if (open && last && end && b >= end) return toast("That’s the end of it. Use Update progress to finish it.");
+    if (a === x.from && b === x.to) { FIX = null; return paintTrail(`[data-day="${CSS.escape(x.key)}"]`); }
+  }
+  const at = x.rows[x.rows.length - 1], was = e["Progress"], old = x.rows.map(({saved_at, before, after, unit, status}) => ({saved_at, before, after, unit, status}));
+  const call = async (gone, steps, place) => {
+    const {data, error} = await SB.rpc("set_steps", {which: id, gone, steps, place: open && last ? place : null});
+    if (error) throw error; if (!data) throw {code:"tool_error", message:"That day isn’t there anymore. Try reloading the page."};
+    await Promise.all([saved(), readTrail(id, true)]); render();
+  };
+  btn.disabled = true; btn.textContent = gone ? "Removing…" : "Saving…";
+  try {
+    await call(old.map(r => r.saved_at), gone ? [] : [{saved_at: at.saved_at, before: a, after: b, unit: x.unit, status: at.status}], gone ? x.from : b);
+    FIX = null; paintTrail("lineNew");
+    toast(gone ? "Day removed." : "Saved.", async () => { try { await call([at.saved_at], old, was); toast("It’s back as it was."); } catch (err) { toast(errText(err)); } }, 20000);
+  } catch (err) { toast(errText(err)); btn.disabled = false; btn.textContent = gone ? "Remove this day" : "Save"; }
+}
+/* Remembers the box someone is typing in, and gives back a function that puts them there again once the page has been drawn. */
+function keepCaret(){
+  const box = document.activeElement, id = box && box.id, at = box && ["INPUT", "TEXTAREA"].includes(box.tagName) && box.type !== "checkbox" ? [box.selectionStart, box.selectionEnd] : null;
+  return () => { const x = id && $("detail").contains($(id)) && $(id); if (!x || !at) return; x.focus({preventScroll: true}); if (at[0] != null) x.setSelectionRange(...at); };
+}
+/* Draws the days, the lines and the marks again. to: what gets the focus, by id or selector. */
+function paintTrail(to){
+  const e = S.cur && byId(S.cur), box = $("lines"); if (!e || !box) return;
+  const back = keepCaret(), sp = $("lineNew-sp") && $("lineNew-sp").checked, marks = $("detail").querySelector(".ruler .marks");
+  box.outerHTML = linesHTML(e); if (marks) marks.outerHTML = marksHTML(e, titleOf(e));
+  if (sp && $("lineNew-sp")) $("lineNew-sp").checked = true;
+  const x = to && ($(to) || to.includes("[") && $("lines").querySelector(to)); if (x) { x.focus({preventScroll: true}); x.scrollIntoView({block: "nearest"}); } else back();
+}
+/* The days and the lines together, newest first. Lines come before the day's own row, and the ones without a date come last. */
 function linesHTML(e){
-  const own = canEdit(), id = e["Entry ID"], all = linesOf(e), few = allLines === id ? all : all.slice(0, LINES_SHOWN), at = atPlace(e);
-  const box = `<input class="typ" id="lineNew" maxlength="${LINE_MOST}" autocomplete="off" enterkeyhint="done" aria-label="Add a line${esc(at)}" placeholder="Add a line${at ? " at " + esc(placeOf(e)) : ""}" value="${esc(typed.get(id) || "")}">`;
-  return `<section class="notes" id="lines"><h2>Margin notes</h2>
-   ${own ? `<form class="addline" data-addline="${esc(id)}">${box}<button class="btn act">Add</button>${notesShared() ? spoilTick("lineNew") : ""}</form>` : ""}
-   ${all.length ? `<ul class="mlines">${few.map(n => lineHTML(n, own)).join("")}</ul>${few.length < all.length ? `<button class="lnk" id="allLines">Show all ${all.length} lines</button>` : ""}` : own ? "" : `<p class="muted" style="margin:6px 0 0">No notes yet.</p>`}
-   ${own ? `<p class="empty-note">${all.length ? "" : "Each line is kept with the date and where you were. "}${notesShared() ? "Anyone who opens your log can read these." : "Only you can see these."}</p>` : ""}</section>`;
+  const own = canEdit(), id = e["Entry ID"], lines = linesOf(e), days = own ? daysOf(e).filter(x => x.n > 0 || x.unit === unitNow(e, titleOf(e))) : [], at = atPlace(e);
+  const key = n => n.written_at ? dayOf(new Date(n.written_at)) + " 1 " + n.written_at : "", all = [...lines.map(n => [key(n), lineHTML(n, own)]), ...days.map(x => [x.d + " 0 " + x.key, () => dayHTML(e, x)])].sort((a, b) => b[0].localeCompare(a[0]));
+  const open = allLines === id || FIX && days.some(x => x.key === FIX.key) && all.findIndex(x => x[0].endsWith(" 0 " + FIX.key)) >= LINES_SHOWN, few = open ? all : all.slice(0, LINES_SHOWN), draw = x => typeof x === "string" ? x : x();
+  const box = `<input class="typ" id="lineNew" maxlength="${LINE_MOST}" autocomplete="off" enterkeyhint="done" aria-label="${quoting ? "Add a quote" : "Add a line"}${esc(at)}" placeholder="${quoting ? "Type the line to keep" : `Add a line${at ? " at " + esc(placeOf(e)) : ""}`}" value="${esc(typed.get(id) || "")}">`;
+  const first = days[0], verb = {"Video Game": "played", "Book": "read", "Manga": "read"}[titleOf(e)["Media Type"]] || "watched", since = first && first.from > 0 && few.length === all.length;
+  const said = !all.length ? "Each line is kept with the date and where you were. " : !since ? "" : first.d === today() ? `From now on, each step is kept here with its date. What you ${verb} before today wasn’t saved step by step. ` : `Steps are kept since ${first.d.slice(0, 4) === thisYear() ? shortDate(first.d) : fmtDate(first.d)}. What you ${verb} before that wasn’t saved step by step. `;
+  const who = notesShared() ? `Anyone who opens your log can read ${days.length ? "your notes. The days are only for you" : "these"}.` : "Only you can see these.";
+  return `<section class="notes" id="lines"><h2>${days.length ? "Along the way" : "Margin notes"}</h2>
+   ${own ? `<div class="kinds" role="group" aria-label="What are you adding?">${[["n", "A note"], ["q", "A quote"]].map(([k, l]) => `<button type="button" data-lkind="${k}" aria-pressed="${quoting === (k === "q")}">${l}</button>`).join("")}</div>
+   <form class="addline" data-addline="${esc(id)}">${box}<button class="btn act">Add</button>${quoting ? `<input class="typ by2" id="lineBy" maxlength="80" autocomplete="off" enterkeyhint="done" aria-label="Who said it" placeholder="Who said it, if you like" value="${esc(typedBy)}">` : ""}${notesShared() ? spoilTick("lineNew") : ""}</form>` : ""}
+   ${all.length ? `<ul class="mlines">${few.map(x => draw(x[1])).join("")}</ul>${few.length < all.length ? `<button class="lnk" id="allLines">Show all ${all.length} ${days.length ? "entries" : "lines"}</button>` : ""}` : own ? "" : `<p class="muted" style="margin:6px 0 0">No notes yet.</p>`}
+   ${own ? `<p class="empty-note">${said}${days.length ? "Tap a day to fix it. " : ""}${who}</p>` : ""}</section>`;
 }
 const spoilTick = id => `<label class="chk sptick"><input type="checkbox" id="${id}-sp">This line has spoilers</label>`;
 /* Saves what's in a line box on its own. place: the entry as it is or will be, for the margin. */
@@ -431,7 +555,7 @@ async function saveLine(e, row, said = "Written in the margin."){
 async function addLine(form){
   const e = byId(form.dataset.addline), box = $("lineNew"), row = lineRow(e, box), b = form.querySelector("button"); if (!row) return box.focus();
   b.disabled = true; b.textContent = "Adding…";
-  if (await saveLine(e, row)) { if ($("lineNew")) $("lineNew").focus({preventScroll: true}); }
+  if (await saveLine(e, row, quoting ? "Quote kept." : undefined)) { typedBy = ""; if ($("lineBy")) $("lineBy").value = ""; if ($("lineNew")) $("lineNew").focus({preventScroll: true}); }
   else { b.disabled = false; b.textContent = "Add"; }
 }
 /* "Add a line", next to Undo after a step on Home. Its box stays at the bottom of the page until the line is saved, also if the person steps again. */
@@ -460,14 +584,17 @@ $("jot").addEventListener("submit", ev => { ev.preventDefault(); saveJot(); });
 $("jot").addEventListener("input", ev => { if (ev.target.id === "jotIn") typed.set(jotFor, ev.target.value); });
 $("jot").addEventListener("click", ev => { if (ev.target.id === "jotNo") { typed.delete(jotFor); closeJot(); } });
 $("jot").addEventListener("keydown", ev => { if (ev.key === "Escape") { ev.stopPropagation(); typed.delete(jotFor); closeJot(); } });
-$("detail").addEventListener("submit", ev => { ev.preventDefault(); if (ev.target.dataset.addline) addLine(ev.target); });
-$("detail").addEventListener("input", ev => { if (ev.target.id === "lineNew") typed.set(S.cur, ev.target.value); });
+$("detail").addEventListener("submit", ev => { ev.preventDefault(); if (ev.target.dataset.addline) addLine(ev.target); if (ev.target.id === "pagesForm") savePages(); });
+$("detail").addEventListener("input", ev => { const t = ev.target; if (t.id === "lineNew") typed.set(S.cur, t.value); if (t.id === "lineBy") typedBy = t.value; if (FIX && t.dataset.fix) FIX[t.dataset.fix] = t.value; });
+$("detail").addEventListener("change", ev => { const t = ev.target; if (FIX && t.dataset.fix) FIX[t.dataset.fix] = t.value; });
 /* Changing a line: its words, where they were, and the spoiler mark. The date stays. */
 const lineById = id => DB.lin.find(n => n.id === id);
 function lineDialog(n){
   const e = byId(n.entry_id); if (!e) return;
-  openDlg(`<form method="dialog" data-keep="line:${esc(n.id)}">${dlgHead("Edit your line", `${esc(titleOf(e)["Title"])}. ${n.written_at ? "Written " + esc(fmtDate(dayOf(new Date(n.written_at)))) : "Earlier note"}`)}
-  <div class="db">${lineSpoil(`<label class="f">Your line<textarea class="typ" id="m-text" rows="3" placeholder=" ">${esc(n.line)}</textarea></label>`, "m-text", n.spoilers)}
+  openDlg(`<form method="dialog" data-keep="line:${esc(n.id)}">${dlgHead(n.quote ? "Edit this quote" : "Edit your line", `${esc(titleOf(e)["Title"])}. ${n.written_at ? "Written " + esc(fmtDate(dayOf(new Date(n.written_at)))) : "Earlier note"}`)}
+  <div class="db">${lineSpoil(`<label class="f">${n.quote ? "The quote" : "Your line"}<textarea class="typ" id="m-text" rows="3" placeholder=" ">${esc(n.line)}</textarea></label>`, "m-text", n.spoilers)}
+   <div><p class="lab">What is it?</p>${seg("mkind", [["n", "A note"], ["q", "A quote"]], n.quote ? "q" : "n")}</div>
+   <label class="f" id="m-byWrap"${n.quote ? "" : " hidden"}>Who said it<input id="m-by" maxlength="80" autocomplete="off" value="${esc(n.said_by || "")}"></label>
    <label class="f">Where you were<input id="m-place" maxlength="20" autocomplete="off" value="${esc(n.place || "")}"></label></div>
   <div class="df"><button type="button" class="lnk del first" data-delline="${esc(n.id)}">${TRASH}Remove line</button><button class="btn ghost" value="cancel">Cancel</button><button type="button" class="btn" id="saveLine" data-id="${esc(n.id)}">Save line</button></div></form>`);
 }
@@ -477,11 +604,11 @@ async function saveLineEdit(btn){
   if (!text) { toast("Write something, or remove the line."); return $("m-text").focus(); }
   btn.disabled = true; btn.textContent = "Saving…";
   try {
-    const {data, error} = await SB.from("margin_notes").update({line: text, place: v("m-place") || null, ...(sp ? {spoilers: sp.checked} : {})}).eq("id", n.id).select("id");
+    const {data, error} = await SB.from("margin_notes").update({line: text, place: v("m-place") || null, quote: segVal("mkind") === "q", said_by: segVal("mkind") === "q" ? v("m-by") || null : null, ...(sp ? {spoilers: sp.checked} : {})}).eq("id", n.id).select("id");
     if (error) throw error;
     if (!data.length) throw {code:"tool_error", message:"That line isn’t there anymore. Try reloading the page."};
     LNDraft.forget("line:" + n.id); await saved(); render(); closeDlg(); toast("Saved.");
-  } catch (err) { toast(errText(err)); btn.disabled = false; btn.textContent = "Save"; }
+  } catch (err) { toast(errText(err)); btn.disabled = false; btn.textContent = "Save line"; }
 }
 /* One line goes without a question, because Undo brings it back the same. */
 async function removeLine(btn){
@@ -511,7 +638,7 @@ function deckFor(e, t){
   if (st === "Caught Up" && newEpisodes(e, t)) { const n = newEpisodes(e, t); return `${plural(n, "new episode")} ${n === 1 ? "is" : "are"} out since you caught up.`; }
   if (st === "Caught Up" && t["Ended"]) return "Caught up, and the show has ended. You can mark it as finished.";
   if (st === "Caught Up") return t["Next Release"] ? `Caught up. ${t["Next Part"] || "The next part"} arrives ${fmtDate(t["Next Release"])}.` : "Caught up and waiting for more.";
-  if (st === "Finished") return /^\d{4}$/.test(e["Finished"] || "") ? `Finished in ${e["Finished"]}.` : `Finished${e["Finished"] ? " " + fmtDate(e["Finished"]) : ""}.`;
+  if (st === "Finished") return /^\d{4}(-\d\d)?$/.test(e["Finished"] || "") ? `Finished in ${fmtDate(e["Finished"])}.` : `Finished${e["Finished"] ? " " + fmtDate(e["Finished"]) : ""}.`;
   if (st === "Dropped") return "Set aside for good.";
   return `A ${name} in the library.`;
 }
@@ -563,13 +690,13 @@ function renderHeader(){
   /* on a phone the profile is the menu bar's last tab, and Goals sits at the top of the page, next to search */
   const tp = $("t-profile"), gb = $("goalsBtn");
   tp.querySelector("i").className = "pstamp " + stampClass(ps); tp.querySelector("b").textContent = ps.initials; tp.querySelector("span").textContent = S.me ? "Profile" : pb.title;
-  tp.setAttribute("aria-selected", S.view === "profile" || S.view === "stats" || (S.view === "history" && HIST.from === "profile"));
-  if (S.view === "goals" || S.view === "recap") gb.setAttribute("aria-current", "page"); else gb.removeAttribute("aria-current");
+  tp.setAttribute("aria-selected", ["profile", "stats", "notes"].includes(S.view) || (S.view === "history" && HIST.from === "profile"));
+  if (["goals", "recap", "best"].includes(S.view)) gb.setAttribute("aria-current", "page"); else gb.removeAttribute("aria-current");
   $("addBtn").hidden = $("findBtn").hidden = !canEdit();
-  ["home","library","reviews","goals"].forEach(k => $("t-" + k).setAttribute("aria-selected", S.view === k || (k === "goals" && S.view === "recap") || (k === "home" && S.view === "history" && !HIST.from) || (k === "library" && ["browse", "lists", "list"].includes(S.view))));
+  ["home","library","reviews","goals"].forEach(k => $("t-" + k).setAttribute("aria-selected", S.view === k || (k === "goals" && ["recap", "best"].includes(S.view)) || (k === "home" && S.view === "history" && !HIST.from) || (k === "library" && ["browse", "lists", "list"].includes(S.view))));
   VIEWS.forEach(k => { $("v-" + k).hidden = S.view !== k; });
   $("main").classList.toggle("first", S.view === "home" || (S.view === "history" && !HIST.from));
-  $("mediaBar").hidden = ["goals", "profile", "recap", "browse", "lists", "list", "stats"].includes(S.view) || !S.me;
+  $("mediaBar").hidden = ["goals", "profile", "recap", "browse", "lists", "list", "stats", "notes", "best"].includes(S.view) || !S.me;
   $("mediaBar").innerHTML = mediaButtons();
 }
 const mediaButtons = (all = "Everything") => MEDIA.map(([k, l]) => `<button class="m-${MKEY[k]}" data-media="${esc(k)}" aria-pressed="${S.media === k}">${esc(k === "All" ? all : l)}</button>`).join("");
@@ -579,7 +706,7 @@ const mediaRow = () => `<div class="ph-only ph-meds${S.media === "All" ? "" : " 
 /* An import brings its own history. What happened before the day it came in isn't news here, and doesn't count for or against the backlog. */
 const sinceImport = (e, day) => !e["Imported"] || day >= dayOf(new Date(e["Imported"]));
 /* What happened, newest first. whole: for the full history, which also has what happened before an import, one row for the import itself,
-   and finishes where only the year is known. Those come last in their year. */
+   finishes where only the year or the month is known, which come last in it, and each day of progress (see "how far, day by day"). */
 function logEvents(all, whole){
   const ev = [], came = new Map();
   all.forEach(e => {
@@ -589,7 +716,7 @@ function logEvents(all, whole){
     if (whole && e["Imported"]) came.set(e["Imported"], [...came.get(e["Imported"]) || [], e]);
     if (added && !(whole && e["Imported"] && added === dayOf(new Date(e["Imported"])))) ev.push({d: added, k: 0, e, text: e["Status"] === "Wishlist" ? "Added to the wishlist:" : "Logged"});
     if (dateOnly(e["Started"])) ev.push({d: dateOnly(e["Started"]), k: 1, e, text: start});
-    const f = !["Finished", "Dropped"].includes(e["Status"]) ? "" : dateOnly(e["Finished"]) || (whole && /^\d{4}$/.test(e["Finished"] || "") ? e["Finished"] : "");
+    const f = !["Finished", "Dropped"].includes(e["Status"]) ? "" : dateOnly(e["Finished"]) || (whole && /^\d{4}(-\d\d)?$/.test(e["Finished"] || "") ? e["Finished"] : "");
     if (f) ev.push({d: f, k: 2, e, text: e["Status"] === "Dropped" ? "Dropped" : fin, dropped: e["Status"] === "Dropped", score: e["Rating"]});
     if (dateOnly(e["Review Date"]) && (e["Review"] || e["Rating"] != null) && dateOnly(e["Review Date"]) !== dateOnly(e["Finished"])) ev.push({d: dateOnly(e["Review Date"]), k: 3, e, text: "Reviewed", score: newestScore(e) && newestScore(e).score, quote: e["Review"]});
     else if (f && e["Review"]) ev[ev.length - 1].quote = e["Review"];
@@ -600,12 +727,13 @@ function logEvents(all, whole){
     });
   });
   came.forEach((list, at) => ev.push({d: dayOf(new Date(at)), k: 0, list, text: "Brought in " + mediaCount(list)}));
+  if (whole) all.forEach(e => daysOf(e).filter(x => x.n > 0).forEach(x => ev.push({d: x.d, k: 1.5, e, day: x, text: VERB[titleOf(e)["Media Type"]] || "Watched", span: spanOf(x, titleOf(e))})));
   return ev.filter(x => whole || sinceImport(x.e, x.k === 0 ? "" : x.d)).sort((a, b) => b.d.localeCompare(a.d) || b.k - a.k);
 }
 /* One line of the log. mark: a note in its margin. dot: with its medium's color, for the full history. */
 function logRow(x, mark = "", dot){
   const cls = mark ? " noted" : "", kinds = x.list ? [...new Set(x.list.map(e => titleOf(e)["Media Type"]))] : [titleOf(x.e)["Media Type"]];
-  return `<div class="d${cls}">${esc(x.d.length === 4 ? x.d : shortDate(x.d))}</div><div class="e${cls}">${dot ? `<i class="dot" style="background:${kinds.length === 1 ? mcol(kinds[0]) : "var(--muted)"}" aria-hidden="true"></i>` : ""}${esc(x.text)}${x.e ? ` <button data-open="${esc(x.e["Entry ID"])}">${esc(titleOf(x.e)["Title"])}</button>` : ""}${x.score != null ? " " + stamp(x.score) : ""}${x.quote ? ` <span class="q">“${esc(x.quote.length > 60 ? x.quote.slice(0, 58).trim() + "…" : x.quote)}”</span>` : ""}</div>${mark ? `<div class="mnote"><span>${esc(mark)}</span></div>` : ""}`;
+  return `<div class="d${cls}">${esc(x.d.length === 4 ? x.d : isMonth(x.d) ? monthName(Number(x.d.slice(5))).slice(0, 3) : shortDate(x.d))}</div><div class="e${cls}">${dot ? `<i class="dot" style="background:${kinds.length === 1 ? mcol(kinds[0]) : "var(--muted)"}" aria-hidden="true"></i>` : ""}${esc(x.text)}${x.e ? ` <button data-open="${esc(x.e["Entry ID"])}">${esc(titleOf(x.e)["Title"])}</button>` : ""}${x.span ? ` <span class="pl">${esc(x.span)}</span>` : ""}${x.score != null ? " " + stamp(x.score) : ""}${x.quote ? ` <span class="q">“${esc(x.quote.length > 60 ? x.quote.slice(0, 58).trim() + "…" : x.quote)}”</span>` : ""}</div>${mark ? `<div class="mnote"><span>${esc(mark)}</span></div>` : ""}`;
 }
 /* Rare notes in the margin of the log, by entry or by the row of a second time: the 10th, 25th, 50th, 75th and 100th title finished in a
    year, then every 50th, and the year's first 10/10. Nothing counts days in a row. A finish with only a year counts first, as in "This year". */
@@ -669,6 +797,7 @@ const deskButtons = (e, row) => !sentOff(e) ? quickButtons(e) : row ? clearedSta
 const deskText = (e, kind) => `<span data-said="${esc(e["Entry ID"])}" data-kind="${kind}">${esc(kind === "line" ? deskLine(e) : deskSaid(e))}</span>`;
 function quickButtons(e){
   if (!canEdit()) return "";
+  if (asking(e)) return backButtons(e);
   const t = titleOf(e), id = esc(e["Entry ID"]), name = esc(t["Title"]), [kind, step] = seasonsOf(t).length ? ["where", "Set episode"] : ["step", stepOf(e, t)[1]];
   return `<div class="quick"><button class="btn act" data-${kind}="${id}" aria-label="${step}, ${name}">${step}</button>${outNow(t) ? `<button class="btn" data-catchup="${id}" aria-label="Caught up, ${name}">Caught up</button>` : `<button class="btn" data-finish="${id}" aria-label="Finish, ${name}">Finish</button>`}${notNow(e)}</div>`;
 }
@@ -773,7 +902,7 @@ function emptyDesk(queued){
    more of what was already waiting got finished than was added since the month began. */
 function backlogNow(all){
   const ym = today().slice(0, 7), waiting = all.filter(inBacklog);
-  const cleared = all.filter(e => e["Status"] === "Finished" && dateOnly(e["Finished"]).startsWith(ym) && sinceImport(e, dateOnly(e["Finished"])));
+  const cleared = all.filter(e => e["Status"] === "Finished" && String(e["Finished"] || "").startsWith(ym) && sinceImport(e, e["Finished"]));
   return {waiting: waiting.length, cleared: cleared.length, shrinking: cleared.filter(e => addedDay(e) < ym).length > waiting.filter(e => !e["Imported"] && addedDay(e).startsWith(ym)).length};
 }
 const meterShare = m => m.cleared + m.waiting ? Math.round(m.cleared / (m.cleared + m.waiting) * 100) : 0;
@@ -797,10 +926,10 @@ function renderHome(){
   if (sendoff && (!byId(sendoff.id) || sendoff.landed && !sentOff(byId(sendoff.id)))) sendoff = null;
   const all = mine(), yr = thisYear(), ex = all.some(e => e.Example);
   const by = st => all.filter(e => (Array.isArray(st) ? st : [st]).includes(e["Status"]));
-  const desk = deskOf(all), next = queueOf(all), shown = sendoff ? deskOf(all, sendoff.id) : desk;
+  const desk = deskOf(all), next = queueOf(all), answered = BACK ? all.filter(e => BACK.did[e["Entry ID"]] && e["Status"] !== "In Progress") : [], shown = sendoff ? deskOf(all, sendoff.id) : answered.length ? deskOf([...desk, ...answered.map(e => ({...e, "Status": "In Progress"}))]).map(e => byId(e["Entry ID"])) : desk;
   const now = backlogNow(all), from = sendoff && !sendoff.landed ? sendoff.before : now, meter = canEdit() && S.loaded && !ex && (now.waiting || now.cleared) ? from : null;
   const slide = meter && sendoff && sendoff.landed && sendoff.slam ? meterShare(sendoff.before) : null;   // the meter moves as the stamp lands
-  pickNudge(shown.length > DESK_COVERS ? shown.slice(0, DESK_ROWS) : shown);
+  if (BACK && !BACK.said) NUDGE.id = ""; else pickNudge(shown.length > DESK_COVERS ? shown.slice(0, DESK_ROWS) : shown);
   const soon = by("Coming Soon").sort((a, b) => String(titleOf(a)["Release Date"] || "9").localeCompare(String(titleOf(b)["Release Date"] || "9")));
   const coming = comingUp(soon, all);
   const ev = ex ? [] : logEvents(all), weekAgo = new Date(Date.now() - 7 * 864e5).toISOString().slice(0, 10);
@@ -819,9 +948,11 @@ function renderHome(){
   const place = movedHome(desk, next), settle = place && LNMove.homeMove($("v-home"));
   $("v-home").innerHTML = `<div class="home">
   <div class="home-main"><div class="margin" aria-hidden="true"></div><div class="home-in">
-   ${recapNote()}<h1 class="h1" style="font-size:44px">${esc(S.viewing ? S.viewing + "’s log" : "Log Notes")}</h1>
-   <p class="lede">${summary}</p>
+   ${BACK ? "" : recapNote()}<h1 class="h1" style="font-size:44px">${esc(BACK ? S.guest ? "Welcome back" : "Welcome back, " + S.viewing : S.viewing ? S.viewing + "’s log" : "Log Notes")}</h1>
+   <p class="lede">${BACK ? "Everything is where you left it." : summary}</p>
+   ${BACK ? backNote() : ""}
    <h2 class="sec" style="margin-top:38px">On the desk</h2>
+   ${BACK ? backAsk(shown) : ""}
    ${shown.length ? deskHTML(shown) : emptyDesk(next.length)}
    ${meter ? meterHTML(meter, "ph-only", slide) : ""}
   </div>
@@ -861,13 +992,14 @@ function movedHome(desk, next){
 
 /* ---------- the full history ---------- */
 const HIST = {year: "", kind: "", most: 0, from: ""}, HIST_ROWS = 150;   // most: how many lines to draw, so a very long log opens quickly; from: "profile" if it was opened there
-const HIST_KINDS = [["", "Everything"], ["2", "Finished"], ["1", "Started"], ["3", "Reviewed"], ["0", "Logged"], ["drop", "Dropped"]];
-const histKind = x => x.dropped ? "drop" : String(x.k);
+const HIST_KINDS = [["", "Everything"], ["2", "Finished"], ["1", "Started"], ["step", "Progress"], ["3", "Reviewed"], ["0", "Logged"], ["drop", "Dropped"]];
+const histKind = x => x.dropped ? "drop" : x.day ? "step" : String(x.k);
 const monthOf = m => m.length === 4 ? "Sometime in " + m : new Date(m + "-15T12:00").toLocaleDateString(undefined, {month: "long", year: "numeric"});
 function renderHistory(){
+  readTrail("");
   const ev = logEvents(mine(), true), years = [...new Set(ev.map(x => x.d.slice(0, 4)))], used = document.activeElement && document.activeElement.id;
   if (!years.includes(HIST.year)) HIST.year = "";
-  const kinds = HIST_KINDS.filter(([k]) => k !== "drop" || HIST.kind === k || ev.some(x => x.dropped)), pick = (id, name, on, opts) => `<select id="${id}" aria-label="${name}"${on ? " data-on" : ""}>${opts.map(([v, l]) => `<option value="${v}"${v === on ? " selected" : ""}>${l}</option>`).join("")}</select>`;
+  const kinds = HIST_KINDS.filter(([k]) => !["drop", "step"].includes(k) || HIST.kind === k || ev.some(x => histKind(x) === k)), pick = (id, name, on, opts) => `<select id="${id}" aria-label="${name}"${on ? " data-on" : ""}>${opts.map(([v, l]) => `<option value="${v}"${v === on ? " selected" : ""}>${l}</option>`).join("")}</select>`;
   const hit = ev.filter(x => (!HIST.year || x.d.startsWith(HIST.year)) && (!HIST.kind || histKind(x) === HIST.kind)), month = x => x.d.slice(0, 7);
   let n = Math.min(hit.length, HIST.most || HIST_ROWS); while (n < hit.length && month(hit[n]) === month(hit[n - 1])) n++;   // whole months only
   const months = new Map(); hit.slice(0, n).forEach(x => months.set(month(x), [...months.get(month(x)) || [], x]));
@@ -876,7 +1008,7 @@ function renderHistory(){
   $("v-history").innerHTML = `<div class="hpage"><div class="hp-top"><button class="btn plain" data-tab="${HIST.from || "home"}">Back to ${HIST.from || "home"}</button>
    <div class="headrow"><div><h1 class="h1">Your history</h1><p class="lede" role="status">${say}</p></div>
    ${ev.length ? `<div class="narrow">${pick("h-year", "Year", HIST.year, [["", "Every year"], ...years.map(y => [y, y])])}${pick("h-kind", "Show", HIST.kind, kinds)}</div>` : ""}</div></div>
-   ${[...months].map(([m, rows]) => `<section class="log"><h2>${esc(monthOf(m))}</h2><div class="logrows">${rows.map(x => logRow(x, "", true)).join("")}</div></section>`).join("")}
+   ${[...months].map(([m, rows]) => `<section class="log"><h2>${esc(monthOf(m))}</h2>${stepSum(rows)}<div class="logrows">${rows.map(x => logRow(x, "", true)).join("")}</div></section>`).join("")}
    ${ev.length && !hit.length ? `<p class="empty">Nothing like that ${HIST.year ? "in " + HIST.year : "yet"}.</p>` : ""}
    ${n < hit.length ? `<button class="btn" id="histMore">Show older entries</button>` : ""}</div>`;
   if (["h-year", "h-kind", "histMore"].includes(used)) { const b = $(used) || $("h-year"); b.focus({preventScroll: true}); }
@@ -1233,7 +1365,7 @@ const backlogOf = s => ({added: s.mineE.filter(e => !e["Imported"] && addedDay(e
 const nextYear = day => Number(day.slice(0, 4)) + 1 + day.slice(4);
 /* Finished more than a year after it was added. A finish with only a year counts from January 1, so it has to have waited that long by then. */
 function waitedYear(e){
-  const f = e["Finished"], day = dateOnly(f) || (/^\d{4}$/.test(f) ? f + "-01-01" : ""), from = addedDay(e);
+  const f = e["Finished"], day = dateOnly(f) || (/^\d{4}$/.test(f) ? f + "-01-01" : isMonth(f) ? f + "-01" : ""), from = addedDay(e);
   return !!day && !!from && day >= nextYear(from);
 }
 const isShort = t => t["Media Type"] === "Movie" || (hoursLeft(t) ?? 10) < 10;
@@ -1250,7 +1382,7 @@ function backlogGoal(g, s = goalStats(g)){
   if (type === "One a Month") {
     /* A goal set partway through its year starts with that month, so it can still be met. */
     const made = addedDay(g), from = made.slice(0, 4) === s.yr ? Number(made.slice(5, 7)) : 1, at = s.future ? 0 : s.past ? 13 : new Date().getMonth() + 1;
-    const got = new Set(s.done.map(e => Number(dateOnly(e["Finished"]).slice(5, 7)))), on = Array.from({length: 13 - from}, (_, i) => got.has(from + i)), n = on.filter(Boolean).length;
+    const got = new Set(s.done.map(e => Number(String(e["Finished"]).slice(5, 7)))), on = Array.from({length: 13 - from}, (_, i) => got.has(from + i)), n = on.filter(Boolean).length;
     const names = on.map((x, i) => x && monthName(from + i)).filter(Boolean), open = at <= 12 && !got.has(at) ? `${monthName(at)} is still open.` : "";
     return {n, t: on.length, on, title: "One a month", sub: `Finish at least one ${many[0]} every month${from > 1 ? `, from ${monthName(from)}` : ""}.`, kept: n >= Math.min(at, 13) - from,
       note: n >= on.length ? "Goal met." : s.future ? "It starts in January." : [n > 3 ? `${n} months are done.` : n ? `${andList(names)} ${n === 1 ? "is" : "are"} done.` : "", open].filter(Boolean).join(" ") || "No months yet."};
@@ -1401,9 +1533,9 @@ function renderRecap(){
   if (!recapOpen(yr) || !recapYears().includes(yr)) {
     el.innerHTML = `<div class="pad">${back}<h1 class="h1" style="margin-top:14px">Your ${esc(yr)} recap</h1><p class="lede">${!S.loaded ? "Reading your log…" : recapOpen(yr) ? `Nothing in your log has a ${esc(yr)} finish date. Add the date on a finished title and it shows up here.` : `It opens December 31. ${plural(doneIn(yr).length, "title")} finished so far.`}</p></div>`; recap = null; return;
   }
-  const d = recapData(yr), months = Array.from({length: 12}, (_, i) => d.byDate.filter(e => Number(dateOnly(e["Finished"]).slice(5, 7)) === i + 1));
+  const d = recapData(yr), monthly = d.done.filter(e => /^\d{4}-\d\d/.test(e["Finished"])), months = Array.from({length: 12}, (_, i) => monthly.filter(e => Number(e["Finished"].slice(5, 7)) === i + 1));
   const most = Math.max(...months.map(m => m.length)), names = months.map((_, i) => new Date(2000, i, 1).toLocaleDateString(undefined, {month: "long"}));
-  const busy = months.map((m, i) => most && m.length === most ? i : -1).filter(i => i >= 0), undated = d.count - d.byDate.length, h = Math.min(18, Math.floor(132 / Math.max(1, most)));
+  const busy = months.map((m, i) => most && m.length === most ? i : -1).filter(i => i >= 0), undated = d.count - monthly.length, h = Math.min(18, Math.floor(132 / Math.max(1, most)));
   const row = (k, e, r) => `<div><dt>${k}</dt><dd><button data-open="${esc(e["Entry ID"])}">${esc(titleOf(e)["Title"])}</button></dd><span class="r">${r}</span></div>`;
   const first = d.byDate[0], last = d.byDate[d.byDate.length - 1], goals = (S.goals || []).filter(g => g["Member"] === S.viewing && String(g["Year"]) === yr);
   const long = [...d.done].filter(e => titleOf(e)["Media Type"] === "Video Game" && num(titleOf(e)["Hours (Main)"])).sort((a, b) => num(titleOf(b)["Hours (Main)"]) - num(titleOf(a)["Hours (Main)"]))[0];
@@ -1415,7 +1547,8 @@ function renderRecap(){
     <div class="rc-intro">${back}<h1 class="h1" style="margin-top:14px">Your ${esc(yr)} recap</h1><p class="lede">You finished ${esc(mediaCount(d.done))}${d.done.some(e => e.Again) ? `, including ${againCount(d.done)}` : ""}.</p>
      <div class="rc-act">${canEdit() ? `<button class="btn act" id="saveCard">${LNRecap.canShare() ? "Share the card" : "Save card as picture"}</button>` : ""}
       ${years.length > 1 ? `<div class="seg2" role="group" aria-label="Year">${years.map(y => `<button data-recap="${esc(y)}" aria-pressed="${y === yr}">${esc(y)}</button>`).join("")}</div>` : ""}</div></div>
-    ${d.byDate.length ? `<section><h2>Month by month</h2><p class="rc-by">${busy.length === 1 ? `${esc(names[busy[0]])} was your busiest month, with ${most}.` : busy.length < 4 ? `${esc(busy.map(i => names[i]).join(", ").replace(/, ([^,]*)$/, " and $1"))} were your busiest months, with ${most} each.` : "Spread evenly through the year."}${undated ? ` ${undated === 1 ? "One title has" : undated + " titles have"} only a year, so ${undated === 1 ? "it isn’t" : "they aren’t"} shown here.` : ""}</p>
+    ${bestDoor(yr)}
+    ${monthly.length ? `<section><h2>Month by month</h2><p class="rc-by">${busy.length === 1 ? `${esc(names[busy[0]])} was your busiest month, with ${most}.` : busy.length < 4 ? `${esc(busy.map(i => names[i]).join(", ").replace(/, ([^,]*)$/, " and $1"))} were your busiest months, with ${most} each.` : "Spread evenly through the year."}${undated ? ` ${undated === 1 ? "One title has" : undated + " titles have"} only a year, so ${undated === 1 ? "it isn’t" : "they aren’t"} shown here.` : ""}</p>
      <ol class="rc-months">${months.map((m, i) => `<li class="${busy.length < 4 && busy.includes(i) ? "busy" : ""}" aria-label="${esc(names[i])}: ${m.length}">${m.map(e => `<i style="--h:${h}px;background:${mcol(titleOf(e)["Media Type"])}"></i>`).join("")}<span aria-hidden="true">${esc(names[i].slice(0, 1))}</span></li>`).join("")}</ol>
      <ul class="rc-key">${used.map(m => `<li><i style="background:${mcol(m.key)}"></i>${esc(m.name)}</li>`).join("")}</ul></section>` : ""}
     <section><h2>From your log</h2><dl class="rc-rows">
@@ -1466,12 +1599,12 @@ function renderStats(){
   const [one, many] = ST.m ? MNOUN[ST.m] : ["title", "titles"], pick = (id, name, on, opts) => `<select id="${id}" data-stat="${id.slice(3)}" aria-label="${name}"${on ? " data-on" : ""}>${opts.map(([v, l]) => `<option value="${esc(v)}"${v === on ? " selected" : ""}>${esc(l)}</option>`).join("")}</select>`;
   /* A bar for each month of a year, or for each year. With one year in the log, all time is that year. */
   const inYear = ST.y || (years.length === 1 ? years[0] : ""), here = all.filter(e => /^\d{4}/.test(e["Finished"] || "")), last = Number(years[years.length - 1]), from = Math.max(Number(years[0]), last - STAT_YEARS + 1);
-  const bars = inYear ? Array.from({length: 12}, (_, i) => ({name: monthName(i + 1), x: phone.matches ? monthName(i + 1).slice(0, 1) : monthName(i + 1).slice(0, 3), all: here.filter(e => Number(dateOnly(e["Finished"]).slice(5, 7)) === i + 1)}))
+  const bars = inYear ? Array.from({length: 12}, (_, i) => ({name: monthName(i + 1), x: phone.matches ? monthName(i + 1).slice(0, 1) : monthName(i + 1).slice(0, 3), all: here.filter(e => Number(e["Finished"].slice(5, 7)) === i + 1)}))
     : years.length ? Array.from({length: last - from + 1}, (_, i) => { const y = String(from + i); return {name: y, x: last - from > (phone.matches ? 6 : 10) ? "’" + y.slice(2) : y, all: here.filter(e => yearOf(e) === y)}; }) : [];
   const most = Math.max(0, ...bars.map(b => b.all.length)), top = bars.filter(b => b.all.length === most), left = all.length - bars.reduce((a, b) => a + b.all.length, 0);
   const busy = most < 2 || top.length > 3 ? "" : top.length === 1 ? `${top[0].name} was your busiest, with ${most} ${many}.` : `${andList(top.map(b => b.name))} were your busiest, with ${most} ${many} each.`;
   const older = !inYear && here.filter(e => Number(yearOf(e)) < from).length, undated = left - (older || 0);
-  const rest = [older ? `${older} ${older === 1 ? "is" : "are"} from before ${from}.` : "", undated ? `${plural(undated, one, many)} without ${inYear ? "a full date" : "a date"} ${undated === 1 ? "isn’t" : "aren’t"} shown here.` : ""].filter(Boolean).join(" ");
+  const rest = [older ? `${older} ${older === 1 ? "is" : "are"} from before ${from}.` : "", undated ? `${plural(undated, one, many)} without ${inYear ? "a month" : "a date"} ${undated === 1 ? "isn’t" : "aren’t"} shown here.` : ""].filter(Boolean).join(" ");
   const genres = new Map(); all.forEach(e => genresOf(titleOf(e)).forEach(g => genres.set(g, [...genres.get(g) || [], e])));
   const topG = [...genres].sort((a, b) => b[1].length - a[1].length || a[0].localeCompare(b[0])).slice(0, STAT_GENRES), gmax = topG.length ? topG[0][1].length : 1, who = ST.y ? [] : comeBackTo(all);
   const table = byMedium(all).sort((a, b) => b[1].length - a[1].length), has = k => table.some(([m]) => m === k), books = ["Book", "Manga"].filter(has).map(k => k === "Book" ? "books" : "manga"), foot = [has("Video Game") ? "Game hours are main-story estimates, or your own if you track hours." : "", books.length ? `${andList(books)[0].toUpperCase() + andList(books).slice(1)} don’t have a time.` : ""].filter(Boolean).join(" ");
@@ -1499,17 +1632,21 @@ function renderStats(){
 const ABOUT = new Map();   // title id -> {about, people, plays_on}, or null while it loads
 const TELLS = ["TMDB", "IGDB", "AniList", "Open Library"], ABOUT_DAYS = 30, ABOUT_LONG = 300;
 async function loadAbout(t){
-  const id = t["Title ID"]; if (ABOUT.has(id) || !t["Source ID"] || !TELLS.includes(t["Source"])) return;
+  const id = t["Title ID"]; if (ABOUT.get(id) && ABOUT.get(id).series) loadSeriesBooks(ABOUT.get(id).series, id); if (ABOUT.has(id) || !t["Source ID"] || !TELLS.includes(t["Source"])) return;
   ABOUT.set(id, null);
   let got = null;
   try {
     const {data} = await SB.from("title_details").select("*").eq("title_id", id).maybeSingle(); got = data;
-    if (!got || Date.now() - Date.parse(got.checked_at) > ABOUT_DAYS * 864e5) { const r = await SB.functions.invoke("lookup", {body: {about: id}}); got = r.data && r.data.details || got; }
+    if (!got || Date.now() - Date.parse(got.checked_at) > ABOUT_DAYS * 864e5 || t["Source"] === "Open Library" && !got.series) {   // series is empty until it has been asked for once
+      const r = await SB.functions.invoke("lookup", {body: {about: id}}); got = r.data && r.data.details || got;
+      if (got && got.changed) { rowsOf(await catalog().eq("id", id)); ABOUT.set(id, got); if (S.cur && pageOf(S.cur)["Title ID"] === id) { const back = keepCaret(); render(); back(); } }
+    }
   } catch (err) { console.warn("about", err); }
   if (!got) return ABOUT.delete(id);   // asked again the next time the page opens
   ABOUT.set(id, got);
   const e = S.cur && pageOf(S.cur); if (!e || e["Title ID"] !== id) return;
   $("aboutBox").outerHTML = aboutHTML(t); $("whoBox").outerHTML = whoHTML(t);
+  if ($("seriesBox")) $("seriesBox").outerHTML = seriesHTML(titleOf(e)); if (booksOn(t) && $("seriesFact")) $("seriesFact").remove(); loadSeriesBooks(got.series, id);
 }
 let aboutOpen = "";   // the title whose long description is open
 function aboutHTML(t){
@@ -1593,13 +1730,14 @@ function lengthFacts(t){
   facts.push(["Released", t["Release Date"] ? fmtDate(t["Release Date"]) : (t["Year"] || "Unknown")]);
   return facts;
 }
-const factsHTML = (t, facts, more = "") => `<dl class="facts">${facts.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join("")}${whoHTML(t)}${more}</dl>`;
-const seriesFact = t => t["Series"] ? [["Series", t["Series"] + (t["Series Order"] ? ", no. " + t["Series Order"] : "")]] : [];
+const factsHTML = (t, facts, more = "") => `<dl class="facts">${facts.map(([k, v]) => `<div${k === "Series" ? ` id="seriesFact"` : ""}><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join("")}${whoHTML(t)}${more}</dl>`;
+const booksOn = t => isBook(t) && ((ABOUT.get(t["Title ID"]) || {}).series || {}).books;   // its books are on the page, so it needs no line of its own
+const seriesFact = t => t["Series"] && !booksOn(t) ? [["Series", t["Series"] + (t["Series Order"] ? ", no. " + t["Series Order"] : "")]] : [];
 const byLine = t => [t["Creator"] && ({"Movie":"Directed by ","TV Series":"Created by ","Book":"By ","Manga":"By "}[t["Media Type"]] || "") + t["Creator"], t["Year"]].filter(Boolean).join(", ");
 const arrow = to => `<svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="${to < 0 ? "M10 3 5 8l5 5" : "m6 3 5 5-5 5"}" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
 function topHTML(e){
   const i = S.ctx.indexOf(e["Entry ID"]), n = S.ctx.length;
-  return `<div class="dtop"><div class="dback"><button class="logo" data-tab="home" aria-label="Log Notes home" title="Log Notes home">${LN(46)}</button><button class="btn plain" id="dClose">Back to ${S.view === "list" ? "the list" : esc(S.view)}</button></div>
+  return `<div class="dtop"><div class="dback"><button class="logo" data-tab="home" aria-label="Log Notes home" title="Log Notes home">${LN(46)}</button><button class="btn plain" id="dClose">Back to ${S.view === "list" ? "the list" : S.view === "notes" ? "your notes" : S.view === "best" ? "your list" : esc(S.view)}</button></div>
    <div class="dright">${n > 1 && i >= 0 ? `<div class="dnav"><button class="sq" id="dPrev" ${i <= 0 ? "disabled" : ""} aria-label="Previous title">${arrow(-1)}</button><span class="type">${i + 1} of ${n}</span><button class="sq" id="dNext" ${i >= n - 1 ? "disabled" : ""} aria-label="Next title">${arrow(1)}</button></div>` : ""}${canEdit() ? `<button class="sbtn" data-find aria-label="Search" title="Search">${GLASS}</button>` : ""}</div></div>`;
 }
 /* The cover with the medium and genres under it. links: what can be done about them. */
@@ -1627,6 +1765,8 @@ function newHTML(e){
     ${aboutHTML(t)}
     ${acts && `<div class="ph-only newacts">${acts}</div>`}
     ${factsHTML(t, [...lengthFacts(t), ...seriesFact(t)])}
+    ${seriesHTML(t)}
+    ${storyHTML(e)}
     ${watchHTML(t)}
    </div>
    <aside class="dside">${acts && `<div class="newside">${acts}</div>`}${timesFrom(t)}</aside>
@@ -1668,8 +1808,11 @@ function detailHTML(e){
     <h1>${esc(t["Title"])}</h1>
     ${aboutHTML(t)}
     <p class="deck">${["Planned","Wishlist"].includes(e["Status"]) ? esc(label(e["Status"], media)) + ". " : ""}${esc(deckFor(e, t))}</p>
-    ${pct != null && e["Status"] !== "Finished" ? `<div class="ruler"><div class="top"><span>Progress</span><span>${esc(progressText(e, t))}</span></div><div class="track" aria-hidden="true"><span class="bg"></span><span class="fill" style="width:${pct}%;background:${mcol(media)}"></span><span class="marks"></span></div></div>` : ""}
+    ${pct != null && e["Status"] !== "Finished" ? `<div class="ruler"><div class="top"><span>Progress</span><span>${esc(progressText(e, t))}</span></div><div class="track" aria-hidden="true"><span class="bg"></span><span class="fill" style="width:${pct}%;background:${mcol(media)}"></span>${marksHTML(e, t)}</div></div>` : ""}
+    ${pagesHTML(e)}
     ${linesHTML(e)}
+    ${seriesHTML(t)}
+    ${storyHTML(e)}
     ${factsHTML(t, facts, on.length ? `<div class="wide"><dt>On your lists</dt><dd>${on.map(l => `<button class="lnk" data-list="${esc(l.id)}">${esc(l.name)}</button>`).join(", ")}</dd></div>` : "")}
     ${watchHTML(t)}
     ${e["DLC & Expansions"] ? `<div class="notes"><h2>DLC and expansions</h2><div class="ruled">${esc(e["DLC & Expansions"])}</div></div>` : ""}
@@ -1681,7 +1824,7 @@ function detailHTML(e){
      ${ns ? `<div style="display:flex;align-items:center;gap:14px;margin-top:10px"><span class="bigstamp" aria-label="${esc(ns.score)} out of 10">${esc(ns.score)}</span><span class="muted" style="font-size:15px;line-height:1.4">out of 10${ns.from ? `,<br>${ns.from}` : e["Review Date"] ? `,<br>given ${esc(/^\d{4}$/.test(e["Review Date"]) ? e["Review Date"] : shortDate(e["Review Date"]))}` : ""}</span></div>
       <div class="tenbar" aria-hidden="true">${Array.from({length: 10}, (_, k) => `<i class="${k < Math.round(ns.score) ? "on" : ""}"></i>`).join("")}</div>` : `<p class="muted" style="margin:8px 0 0">Not scored yet.</p>`}
      ${e["Recommended"] ? `<p style="margin:14px 0 0"><span class="badge ${e["Recommended"] === "Recommended" ? "b-good" : "b-plain"}">${e["Recommended"] === "Recommended" ? "Recommended" : "Not recommended"}</span></p>` : ""}</div>
-    ${own ? `<div class="upbar">${acts[0].replace('class="btn"', 'class="btn ink"')}</div>${acts.slice(1).join("")}${act("pick", "Add to a list")}
+    ${own ? `<div class="upbar">${acts[0].replace('class="btn"', 'class="btn ink"')}</div>${acts.slice(1).join("")}${act("pick", "Add to a list")}${alsoTold(e["Title ID"]).length ? "" : `<button class="btn" data-story="${esc(e["Title ID"])}">Link the same story</button>`}
      <div class="delrow"><button class="btn del" data-delentry="${esc(e["Entry ID"])}">${TRASH}Remove from library</button></div>` : `<p class="ro">You’re looking at ${esc(S.viewing)}’s library.</p>`}
     ${timesFrom(t)}
    </aside>
@@ -1700,17 +1843,17 @@ function timesHTML(e){
 const ING = {"Video Game": "playing", "Book": "reading", "Manga": "reading"};
 /* ---------- the browser's Back and Forward ----------
    Every view, title page and window gets its own step in the browser's history, so Back undoes the last move.
-   Here: v is the view, t the open title, y the recap year, the open list or where the full history was opened from, i the step's number, b the step a title was opened from,
+   Here: v is the view, t the open title, y the year of the recap or of the best of the year, the open list or where the full history was opened from, i the step's number, b the step a title was opened from,
    d a step made for a window, and s how far down the page was. */
 let spot = {i: 0, v: "home", t: null, y: ""};
-const VIEWS = ["home","library","browse","reviews","goals","profile","recap","history","lists","list","stats"];
-const part = () => S.view === "recap" ? S.recapYear || "" : S.view === "list" ? S.list : S.view === "history" ? HIST.from : "";
-const setPart = y => { if (S.view === "recap") S.recapYear = y; if (S.view === "list") S.list = y; if (S.view === "history") HIST.from = y; };
+const VIEWS = ["home","library","browse","reviews","goals","profile","recap","history","lists","list","stats","notes","best"];
+const part = () => S.view === "recap" ? S.recapYear || "" : S.view === "best" ? S.bestYear || "" : S.view === "list" ? S.list : S.view === "history" ? HIST.from : "";
+const setPart = y => { if (S.view === "recap") S.recapYear = y; if (S.view === "best") S.bestYear = y; if (S.view === "list") S.list = y; if (S.view === "history") HIST.from = y; };
 const pageURL = () => "#" + (spot.t ? spot.t.startsWith(NEW) ? "title/" + spot.t.slice(NEW.length) : "t/" + spot.t : spot.v === "list" ? "list/" + spot.y : spot.v);
 /* The title an address asks for: #t/ and an entry's id, or #title/ and a title's id for one that isn't in the log. */
 const titleIn = h => h.startsWith("t/") ? h.slice(2) : h.startsWith("title/") ? NEW + h.slice(6) : null;
 /* The name on the browser's tab, so open tabs, bookmarks and the browser's own history can be told apart. */
-const PAGE_NAMES = {home: "Home", library: "Library", browse: "Browse", reviews: "Reviews", goals: "Goals", profile: "Profile", recap: "Recap", history: "History", lists: "Lists", list: "List", stats: "Stats",
+const PAGE_NAMES = {home: "Home", library: "Library", browse: "Browse", reviews: "Reviews", goals: "Goals", profile: "Profile", recap: "Recap", history: "History", lists: "Lists", list: "List", stats: "Stats", notes: "Margin notes", best: "Best of the year",
   login: "Log in", signup: "Sign up", guest: "Try it as a guest", check: "Check your email", forgot: "Forgot password", reset: "New password"};
 function namePage(){
   const e = S.cur && pageOf(S.cur), out = !$("auth").hidden, l = !out && S.view === "list" && listById(S.list), n = !out && e ? titleOf(e)["Title"] : l ? l.name : PAGE_NAMES[out ? A.view : S.view];
@@ -1847,9 +1990,10 @@ function showEntry(id, dir = 0){
   const e = pageOf(id); if (!e) return;
   if (!S.ctx.includes(id)) S.ctx = [id];
   const d = $("detail");
+  FIX = null; quoting = false; typedBy = "";
   if (d.hidden) lastFocus = document.activeElement;
   S.cur = id; S.dir = dir; namePage(); paintTint(titleOf(e));
-  d.innerHTML = detailHTML(e); d.hidden = false; d.scrollTop = 0; loadAbout(titleOf(e)); loadWatch(titleOf(e)); paintJot();
+  d.innerHTML = detailHTML(e); d.hidden = false; d.scrollTop = 0; loadAbout(titleOf(e)); loadWatch(titleOf(e)); paintJot(); readTrail(id);
   document.body.style.overflow = "hidden";
   $("dClose").focus({preventScroll:true});
 }
@@ -1866,6 +2010,298 @@ function hideEntry(){
   if (lastFocus && document.contains(lastFocus)) lastFocus.focus({preventScroll:true});
 }
 function stepEntry(k){ const i = S.ctx.indexOf(S.cur) + k; if (i >= 0 && i < S.ctx.length) openEntry(S.ctx[i], k); }
+
+/* ---------- your margin notes: every line and quote on one page ---------- */
+const NP = {kind: "", most: 0}, NOTES_ROWS = 60;   // kind: "" for all, "n" for notes, "q" for quotes. most: how many are drawn
+const allNoted = () => mineAll().flatMap(e => linesOf(e).map(n => ({e, n}))).sort((a, b) => String(b.n.written_at || "").localeCompare(String(a.n.written_at || "")));
+const noteMonth = n => n.written_at ? dayOf(new Date(n.written_at)).slice(0, 7) : "";
+const placeSaid = n => !n.place ? "" : /^(Ch|Ep|Min)\.|^[A-Z][a-z]+$/.test(n.place) ? n.place[0].toLowerCase() + n.place.slice(1) : n.place;
+const inWords = n => ["", "", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine", "Ten"][n] || String(n);
+/* One thing from this day in an earlier year: a line if there is one, or a finish, a review or a start. Nothing on most days. */
+function yearAgo(){
+  const now = today(), md = now.slice(4), old = d => d.length === 10 && d.slice(4) === md && d < now, all = allNoted();
+  const past = [...all.filter(x => x.n.written_at && !x.n.spoilers).map(({e, n}) => ({d: dayOf(new Date(n.written_at)), k: 9, e, n})), ...logEvents(mineAll(), true).filter(x => x.e && x.k && !x.day)].filter(x => old(x.d));
+  const x = past.sort((a, b) => b.d.localeCompare(a.d) || b.k - a.k)[0]; if (!x) return "";
+  const t = titleOf(x.e), n = Number(now.slice(0, 4)) - Number(x.d.slice(0, 4)), name = t["Title"], score = x.score != null ? ` and gave it ${x.score === 8 || x.score === 8.5 ? "an" : "a"} ${x.score}` : "";
+  const say = x.n ? x.n.line : x.dropped ? `You stopped with ${name}.` : x.k === 3 ? `You reviewed ${name}${score}.` : `You ${x.text[0].toLowerCase() + x.text.slice(1)} ${name}${score}.`.replace(" again:", " again,");
+  return `<section class="ago" style="--mc:${mcol(t["Media Type"])}"><button class="pc" data-open="${esc(x.e["Entry ID"])}" aria-label="Open ${esc(name)}">${coverBox(t)}</button><h2>${n === 1 ? "A year" : inWords(n) + " years"} ago today</h2><p>${x.n && x.n.quote ? `“${esc(say)}”` : esc(say)}</p><small>${x.n ? `${esc([name, placeSaid(x.n)].filter(Boolean).join(", "))}. ` : ""}${esc(new Date(x.d + "T12:00").toLocaleDateString(undefined, {month: "long", day: "numeric", year: "numeric"}))}</small></section>`;
+}
+function noteRow({e, n}, again){
+  const t = titleOf(e), key = "line:" + n.id, id = esc(e["Entry ID"]), at = placeSaid(n), day = n.written_at ? lineDay(n) : "";
+  return `<li class="${[n.quote && "qt", again && "again"].filter(Boolean).join(" ")}"><div class="mg">${again ? "" : `<button class="pc" data-open="${id}" aria-label="Open ${esc(t["Title"])}">${coverBox(t)}</button>`}</div>
+   <div class="bd">${n.spoilers && !uncovered.has(key) ? `<button class="cover2" data-showline="${esc(key)}" aria-label="Has spoilers. Show it: ${esc(t["Title"])}">Has spoilers. Show it</button>` : `<p class="tx">${esc(n.line)}</p>`}
+    <small><button data-open="${id}">${esc(t["Title"])}</button>${at ? ", " + esc(at) : ""}</small><small>${esc([day, n.said_by && `${day ? "said" : "Said"} by ${n.said_by}`].filter(Boolean).join(", "))}<button class="ed" data-line="${esc(n.id)}">Edit</button></small></div></li>`;
+}
+function renderNotes(){
+  const all = allNoted(), q = all.filter(x => x.n.quote).length, n = all.length - q, used = document.activeElement && document.activeElement.dataset.nkind;
+  if (!q || !n) NP.kind = "";
+  const hit = all.filter(x => !NP.kind || !!x.n.quote === (NP.kind === "q")); let to = Math.min(hit.length, NP.most || NOTES_ROWS); while (to < hit.length && noteMonth(hit[to].n) === noteMonth(hit[to - 1].n)) to++;   // whole months only
+  const months = new Map(); hit.slice(0, to).forEach(x => { const m = noteMonth(x.n); months.set(m, [...months.get(m) || [], x]); });
+  const dated = all.filter(x => x.n.written_at), oldest = dated.length && noteMonth(dated[dated.length - 1].n), some = (k, one, many) => k === 1 && n && q ? `a ${one}` : plural(k, one, many);
+  const say = !S.loaded ? "Reading your log…" : `${[n && some(n, "note"), q && some(q, "quote")].filter(Boolean).join(" and ")}${oldest && oldest !== noteMonth(all[0].n) ? ", back to " + monthOf(oldest) : ""}.`, up = say[0].toUpperCase() + say.slice(1);
+  setCtx([...new Set(hit.slice(0, to).map(x => x.e))]);
+  const ago = NP.kind || !S.loaded ? "" : yearAgo(), next = !all.length && deskOf(mineAll())[0] || mineAll().find(e => e["Status"] !== "Wishlist"), nt = next && titleOf(next);
+  $("v-notes").innerHTML = `<div class="npage"><button class="btn plain" data-tab="profile">Back to profile</button><h1 class="h1">Your margin notes</h1>
+   ${all.length || !S.loaded ? `<p class="lede" role="status">${esc(up)}</p>` : ""}
+   ${n && q ? `<div class="kinds" role="group" aria-label="Show">${[["", "All"], ["n", "Notes"], ["q", "Quotes"]].map(([k, l]) => `<button type="button" data-nkind="${k}" aria-pressed="${k === NP.kind}">${l}</button>`).join("")}</div>` : ""}
+   ${ago}
+   ${[...months].map(([m, rows]) => `${months.size > 1 || !m ? `<h2>${m ? esc(monthOf(m)) : "Earlier"}</h2>` : ""}<ul class="sheetn">${rows.map((x, i) => noteRow(x, i > 0 && rows[i - 1].e === x.e)).join("")}</ul>`).join("")}
+   ${to < hit.length ? `<button class="btn" id="notesMore">Show older notes</button>` : ""}
+   ${all.length || !S.loaded ? "" : `<div class="blankn"><ul class="sheetn"><li><div class="mg">${nt ? `<button class="pc" data-open="${esc(next["Entry ID"])}" aria-label="Open ${esc(nt["Title"])}">${coverBox(nt)}</button>` : ""}</div><div class="bd"><p class="tx">Nothing in the margin yet.${nt ? next["Status"] === "In Progress" ? ` How is ${esc(nt["Title"])} going?` : ` What do you think of ${esc(nt["Title"])}?` : ""}</p></div></li></ul>${nt ? `<button class="btn act" data-firstline="${esc(next["Entry ID"])}">Write the first line</button>` : `<button class="btn act" data-add>Log It</button>`}</div>`}</div>`;
+  if (used != null) { const b = document.querySelector(`[data-nkind="${used}"]`); if (b) b.focus({preventScroll: true}); }
+}
+
+/* ---------- the same story as a book, a show or a game ----------
+   Each person links their own titles. S.stories has one row for each story, with title ids; they don't have to be in the log. */
+let storySaves = Promise.resolve();
+const storyOf = id => (S.stories || []).find(x => x.titles.includes(id));
+const alsoTold = id => { const x = storyOf(id); return x ? x.titles.filter(y => y !== id) : []; };
+const STORY_MOST = 20, STORY_ROWS = 6;
+const noStory = {get all(){ try { return JSON.parse(localStorage.getItem("ln-nostory")) || []; } catch { return []; } }, add(a, b){ try { localStorage.setItem("ln-nostory", JSON.stringify([...new Set([...this.all, [a, b].sort().join(" ")])].slice(-300))); } catch {} }};
+const bareName = x => simple(String(x || "").replace(/^(the|an?)\s+/i, "").replace(/\s*\([^)]*\)\s*$/, ""));
+/* Another title in the log with the same name in another medium, unless someone said it isn't the same story. */
+function sameName(e){
+  const t = titleOf(e), id = t["Title ID"], name = bareName(t["Title"]), had = alsoTold(id), no = noStory.all; if (!name || e.New) return null;
+  return mineAll().find(x => { const o = titleOf(x), oid = o["Title ID"]; return oid !== id && o["Media Type"] !== t["Media Type"] && bareName(o["Title"]) === name && !had.includes(oid) && !no.includes([id, oid].sort().join(" ")); }) || null;
+}
+const aKind = t => { const n = NOUN[t["Media Type"]] || "title"; return (/^[aeiou]/.test(n) ? "an " : "a ") + n; };
+const tellKind = t => [MKEY[t["Media Type"]] || t["Media Type"], t["Year"]].filter(Boolean).join(", ");
+function storyHTML(e){
+  const t = titleOf(e), id = t["Title ID"], own = canEdit(), ids = alsoTold(id), all = ids.map(x => DB.tit.has(x) && asEntry(x)).filter(Boolean);
+  if (ids.length > all.length) loadMissing(ids);
+  const other = own && sameName(e), ask = other ? `<section class="same" id="sameBox"><p>There’s also ${aKind(titleOf(other))} called ${esc(titleOf(other)["Title"])} in your log. Same story?</p><button class="btn act" data-linkit="${esc(other["Title ID"])}">Link them</button><button class="btn" data-nolink="${esc(other["Title ID"])}">No</button></section>` : "";
+  if (!all.length) return ask;
+  const state = x => { if (x.New) return "Not in your log"; const n = newestScore(x), p = progressText(x, titleOf(x)); return n ? stamp(n.score) : esc(["In Progress", "On Hold"].includes(x["Status"]) && p !== "—" ? p : label(x["Status"], titleOf(x)["Media Type"])); };
+  return `<section class="story" id="storyBox"><h2>Same story</h2><ul>${all.map(x => { const o = titleOf(x); return `<li style="--mc:${mcol(o["Media Type"])}"><i class="tp" aria-hidden="true"></i><button data-open="${esc(x["Entry ID"])}" aria-label="Open ${esc(o["Title"])}, ${esc(tellKind(o))}">${coverBox(o)}<b>${esc(tellKind(o))}</b>${bareName(o["Title"]) === bareName(t["Title"]) ? "" : `<span class="nm">${esc(o["Title"])}</span>`}<span class="s">${state(x)}</span></button></li>`; }).join("")}${own && !e.New ? `<li class="more"><button data-story="${esc(id)}">Link another</button></li>` : ""}</ul></section>${ask}`;
+}
+const missing = new Set();
+async function loadMissing(ids){
+  const need = ids.filter(x => !DB.tit.has(x) && !missing.has(x)); if (!need.length) return;
+  need.forEach(x => missing.add(x));
+  try { rowsOf(await catalog().in("id", need)); if (S.cur) render(); } catch (err) { console.warn("story", err); need.forEach(x => missing.delete(x)); }
+}
+/* Links or unlinks two titles. It shows at once and saves in turn. Linking joins the stories both were in. */
+function linkStory(a, b, on){
+  const x = storyOf(a), y = storyOf(b), was = S.stories, all = on ? [...new Set([...(x ? x.titles : [a]), ...(y ? y.titles : [b])])] : x.titles.filter(z => z !== b);
+  if (all.length > STORY_MOST) { toast(`One story can have up to ${STORY_MOST} titles.`); return false; }
+  const old = [...new Set([x, y].filter(Boolean))], row = all.length > 1 ? {id: old.length ? old[0].id : rid("s-", 6), titles: all} : null, gone = old.filter(z => !row || z.id !== row.id).map(z => z.id);
+  S.stories = DB.sto = [...was.filter(z => !old.includes(z)), ...(row ? [row] : [])]; render();
+  storySaves = storySaves.then(async () => {
+    if (row) { const {error} = await SB.from("stories").upsert({...row, profile_id: DB.prof.id}, {onConflict: "id"}); if (error) throw error; }
+    if (gone.length) { const {error} = await SB.from("stories").delete().in("id", gone); if (error) throw error; }
+    S.lastSave = Date.now(); liveLine();
+  }).catch(err => { toast("The link didn’t save: " + errText(err)); setTimeout(() => refresh().then(render, () => {}), 0); });
+  return true;
+}
+/* The window for linking: what's in the log first, then the catalog. */
+let ST2 = null, st2T = 0;   // {e, ids (from the catalog), q (what they're for)}
+function storyDialog(e){
+  const t = titleOf(e); ST2 = {e, ids: [], q: null, first: alsoTold(t["Title ID"])};
+  openDlg(`<form method="dialog" class="lcard ucard" style="${cardInk(t)}">${cardTop(t, "Link the same story")}
+  <div class="db storywin"><div><label class="f">Look for a title<input id="stQ" autocomplete="off" autocapitalize="off" enterkeyhint="search" value="${esc(t["Title"])}"></label></div><div id="stRes"></div></div>
+  <div class="df"><button class="btn" value="cancel">Done</button></div></form>`);
+  dlg.classList.add("tall"); drawStories();
+}
+function drawStories(){
+  const w = ST2, box = $("stQ"); if (!w || !box) return;
+  const id = w.e["Title ID"], q = box.value.trim(), f = fold(q), on = alsoTold(id), row = t => { const x = asEntry(t["Title ID"]), yes = on.includes(t["Title ID"]); return `<li><button type="button" data-storypick="${esc(t["Title ID"])}" aria-pressed="${yes}">${coverBox(t)}<span><b>${esc(t["Title"])}</b><small>${esc([tellKind(t), x.New ? "" : label(x["Status"], t["Media Type"]).toLowerCase()].filter(Boolean).join(", "))}</small></span><u>${yes ? "Linked" : "Link"}</u></button></li>`; };
+  const held = w.first.filter(x => DB.tit.has(x)), mineToo = q ? findIn(q).titles.map(x => x["Title ID"]).filter(x => x !== id && !held.includes(x)).slice(0, STORY_ROWS) : [];
+  const near = x => { const n = fold(DB.tit.get(x)["Title"]); return n === f ? 0 : n.startsWith(f) ? 1 : 2; }, far = fold(w.q) === f ? w.ids.filter(x => x !== id && !held.includes(x) && asEntry(x).New).sort((a, b) => near(a) - near(b)).slice(0, STORY_ROWS) : [];
+  const part = (name, ids) => ids.length ? `<p class="lab">${name}</p><ul class="pickl">${ids.map(x => row(DB.tit.get(x))).join("")}</ul>` : "";
+  $("stRes").innerHTML = part("Linked", held) + part("In your log", mineToo) + part("Not in your log yet", far) + (held.length || mineToo.length || far.length ? "" : `<p class="empty-note" role="status">${q.length < 2 ? "Type the name of a book, show, movie or game." : fold(w.q) !== f ? "Looking in the catalog…" : w.wrong ? "The catalog isn’t answering right now. Try again in a minute." : `Nothing matches “${esc(q)}”. Log it first, then link it here.`}</p>`);
+  if (q.length > 1 && fold(w.q) !== f) { clearTimeout(st2T); st2T = setTimeout(async () => {
+    let ids = [], wrong = false; const like = looseTitle(q);
+    try { if (like) ids = rowsOf(await catalog().filter("title", "imatch", like).order("popular_rank", {nullsFirst: false}).order("id").limit(40)); } catch (err) { console.warn("story search", err); wrong = true; }
+    if (ST2 !== w || !$("stQ") || $("stQ").value.trim() !== q) return;
+    Object.assign(w, {ids, q, wrong}); drawStories();
+  }, 260); }
+}
+function pickStory(b){
+  const id = ST2.e["Title ID"], other = b.dataset.storypick, on = b.getAttribute("aria-pressed") !== "true"; if (!linkStory(id, other, on)) return;
+  drawStories(); const x = dlg.querySelector(`[data-storypick="${CSS.escape(other)}"]`); if (x) x.focus({preventScroll: true});
+}
+
+/* ---------- welcome back ----------
+   After three weeks without a change to the log, and without a visit in this browser, Home starts with a hello instead of a nudge. It says nothing about
+   how long it was. ln-seen: the last visit. ln-back: a hello that hasn't been answered yet, so it's still there after a reload that day. */
+const AWAY_DAYS = 21;
+let BACK = null;   // {day, since (the last month something changed), ask: ids on the desk, did: {id: what was answered}, when: the id being dated, said}
+function seenHere(){
+  const uid = S.uid, get = k => { try { return JSON.parse(localStorage.getItem(k)) || {}; } catch { return {}; } }, put = (k, x) => { try { localStorage.setItem(k, JSON.stringify(x)); } catch {} };
+  const last = get("ln-seen"), kept = get("ln-back"), all = mineAll();
+  put("ln-seen", {uid, at: Date.now()});
+  if (!canEdit() || !all.length || all.some(e => e.Example)) return;
+  if (kept.uid === uid && kept.day === today()) { BACK = {day: kept.day, since: kept.since, ask: kept.ask, did: {}, when: "", said: false}; return; }
+  const moved = [...all.flatMap(e => [e["Updated"], e["Added"], ...linesOf(e).map(n => n.written_at)]), ...S.replays.map(r => r["Added"])].filter(Boolean).map(x => Date.parse(x)).reduce((a, x) => Math.max(a, x || 0), 0);
+  if (!moved || Date.now() - moved < AWAY_DAYS * 864e5 || last.uid === uid && Date.now() - last.at < AWAY_DAYS * 864e5) return;
+  BACK = {day: today(), since: dayOf(new Date(moved)).slice(0, 7), ask: deskOf(all).map(e => e["Entry ID"]), did: {}, when: "", said: false};
+  put("ln-back", {uid, day: BACK.day, since: BACK.since, ask: BACK.ask});
+}
+const endBack = () => { try { localStorage.removeItem("ln-back"); } catch {} };
+const asking = e => !!BACK && !BACK.said && BACK.ask.includes(e["Entry ID"]) && (e["Status"] === "In Progress" || !!BACK.did[e["Entry ID"]]);
+function backNote(){
+  const x = allNoted().find(x => x.n.written_at && !x.n.spoilers); if (!x) return "";
+  const d = dayOf(new Date(x.n.written_at));
+  return `<div class="oldnote" style="--mc:${mcol(titleOf(x.e)["Media Type"])}"><p>${x.n.quote ? `“${esc(x.n.line)}”` : esc(x.n.line)}</p><small>${x.n.quote ? "Kept from" : "You, about"} <button data-open="${esc(x.e["Entry ID"])}">${esc(titleOf(x.e)["Title"])}</button>, ${esc(d.slice(0, 4) === thisYear() ? new Date(d + "T12:00").toLocaleDateString(undefined, {month: "long", day: "numeric"}) : fmtDate(d))}</small></div>`;
+}
+const backAsk = desk => BACK.said ? `<div class="wbask"><p role="status">Good. Your usual buttons are back.</p></div>` : desk.some(e => asking(e) && !BACK.did[e["Entry ID"]]) ? `<div class="wbask"><p>Did any of these change while you were away?</p><button class="btn" id="backSame">Nothing changed</button></div>` : "";
+/* The months someone may have been away, this one first. */
+function backMonths(){
+  const out = []; let [y, m] = today().split("-").map(Number); const from = BACK.since || today().slice(0, 7);
+  while (out.length < 4) { const x = `${y}-${String(m).padStart(2, "0")}`; if (x < from && out.length) break; out.push(x); if (--m < 1) { m = 12; y--; } }
+  return out;
+}
+function backButtons(e){
+  const id = esc(e["Entry ID"]), t = titleOf(e), name = esc(t["Title"]), did = BACK.did[e["Entry ID"]];
+  if (did) return `<p class="rowsaid" role="status">${esc(did)}</p>`;
+  if (BACK.when === e["Entry ID"]) return `<div class="when" role="group" aria-label="About when did you finish ${name}?"><p>About when?</p><div class="kinds">${backMonths().map((m, i) => `<button type="button" data-backwhen="${m}" data-id="${id}">${i ? esc(monthName(Number(m.slice(5)))) : "This month"}</button>`).join("")}<button type="button" data-backwhen="" data-id="${id}">Not sure</button></div></div>`;
+  return `<div class="quick">${outNow(t) ? `<button class="btn" data-backdid="up" data-id="${id}" aria-label="I caught up, ${name}">I caught up</button>` : `<button class="btn" data-backdid="fin" data-id="${id}" aria-label="I finished it, ${name}">I finished it</button>`}<button class="btn" data-backdid="hold" data-id="${id}" aria-label="Put on hold, ${name}">Put on hold</button></div>`;
+}
+async function backDid(btn, fields, said){
+  const id = btn.dataset.id, e = byId(id); if (!e || !BACK) return;
+  const t = titleOf(e), was = {"Status": e["Status"], "Progress": e["Progress"], "Finished": e["Finished"]}, to = applyRules(e, {"Status": e["Status"], "Progress": e["Progress"], "Progress Unit": e["Progress Unit"], ...fields}, t);
+  btn.closest(".quick,.when").querySelectorAll("button").forEach(b => { b.disabled = true; });
+  try {
+    await updateRow("Library", id, {"Status": to["Status"], "Progress": to["Progress"], ...("Finished" in fields ? {"Finished": fields["Finished"]} : {})});
+    BACK.did[id] = said; BACK.when = ""; if (BACK.ask.every(x => BACK.did[x] || !byId(x))) endBack();
+    render(); const next = document.querySelector("#v-home [data-backdid]"); if (next && next.offsetParent) next.focus({preventScroll: true});
+    toast(`${t["Title"]}: ${said.split(".")[0].toLowerCase()}.`, async () => { try { await updateRow("Library", id, was); if (BACK) delete BACK.did[id]; render(); } catch (err) { toast(errText(err)); } }, 12000);
+  } catch (err) { toast(errText(err)); render(); }
+}
+const backWhen = b => { const m = b.dataset.backwhen; return backDid(b, {"Status": "Finished", "Finished": m}, `Finished${!m ? "" : m === today().slice(0, 7) ? " this month" : " in " + monthName(Number(m.slice(5)))}. Rate it whenever you like.`); };
+function backChoice(b){
+  const id = b.dataset.id, kind = b.dataset.backdid;
+  if (kind === "hold") return backDid(b, {"Status": "On Hold"}, "On hold. It’ll wait for you.");
+  if (kind === "up") return backDid(b, {"Status": "Caught Up"}, "Caught up. New episodes show under Coming soon.");
+  BACK.when = id; render(); const x = [...document.querySelectorAll(`[data-backwhen][data-id="${CSS.escape(id)}"]`)].find(x => x.offsetParent); if (x) x.focus({preventScroll: true});
+}
+
+/* ---------- best of the year ----------
+   Someone's own top ten of what they finished that year, in their own order. S.best has a row for each year: picks, [{id, why}], number 1 first. */
+const BEST_MOST = 10;
+let BO = {on: "", edit: false}, bestSaves = Promise.resolve();   // on: the title whose tools are open. edit: changing the order
+const bestRow = yr => (S.best || []).find(x => String(x.year) === yr);
+const bestPool = yr => recapData(yr).best;
+const bestPicks = yr => { const x = bestRow(yr); return (x ? x.picks : bestPool(yr).slice(0, BEST_MOST).map(e => ({id: e["Title ID"]}))).filter(p => !asEntry(p.id).New); };
+const TOPS = ["", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"];
+function bestDoor(yr){
+  const n = Math.min(BEST_MOST, bestPool(yr).length); if (!canEdit() || n < 2) return "";
+  return bestRow(yr) ? `<div class="door"><p><b>Your best of ${esc(yr)}</b>Your own top ${TOPS[bestPicks(yr).length] || "ten"}, in your order.</p><button class="btn" data-best="${esc(yr)}">See your list</button></div>`
+    : `<div class="door"><p><b>Now pick your best of ${esc(yr)}</b>The recap goes by your scores. This one is your own top ${TOPS[n]}, in your order.</p><button class="btn" data-best="${esc(yr)}">Pick your ${TOPS[n]}</button></div>`;
+}
+function saveBest(yr, picks){
+  const x = bestRow(yr), row = {year: Number(yr), picks: picks.map(p => p.why ? {id: p.id, why: p.why} : {id: p.id})};
+  S.best = DB.bes = [...(S.best || []).filter(y => y !== x), row];
+  bestSaves = bestSaves.then(async () => {
+    const {error} = await SB.from("best_of").upsert({...row, profile_id: DB.prof.id, saved_at: new Date().toISOString()}, {onConflict: "profile_id,year"}); if (error) throw error;
+    S.lastSave = Date.now(); liveLine();
+  }).catch(err => { toast("Your list didn’t save: " + errText(err)); });
+}
+const undatedDone = picks => mineAll().filter(e => e["Status"] === "Finished" && !e["Finished"] && !picks.some(p => p.id === e["Title ID"])).sort((a, b) => (scoreOf(b) ?? -1) - (scoreOf(a) ?? -1) || String(b["Updated"]).localeCompare(String(a["Updated"])));
+const UNDATED = 6;
+const pickRow = (e, attr, word) => { const t = titleOf(e), s = scoreOf(e); return `<li><button type="button" ${attr}="${esc(e["Entry ID"])}">${coverBox(t)}<span><b>${esc(t["Title"])}</b><small>${esc(tellKind(t))}${s == null ? "" : ", " + esc(s) + "/10"}</small></span><u>${word}</u></button></li>`; };
+function renderBest(){
+  const yr = S.bestYear || recapYears().filter(recapOpen).pop() || thisYear(), el = $("v-best"), back = `<button class="btn plain" data-recap="${esc(yr)}">Back to your recap</button>`, head = `<h1 class="h1">Your best of ${esc(yr)}</h1>`;
+  const pool = S.loaded && recapOpen(yr) ? bestPool(yr) : [], picks = pool.length || bestRow(yr) ? bestPicks(yr) : [];
+  if (!picks.length && !pool.length) { el.innerHTML = `<div class="best">${back}${head}<p class="lede">${!S.loaded ? "Reading your log…" : recapOpen(yr) ? `Nothing in your log has a ${esc(yr)} finish date yet.` : "It opens December 31."}</p></div>`; return; }
+  setCtx(picks.map(p => asEntry(p.id)));
+  const row = (p, i, edit) => { const e = asEntry(p.id), t = titleOf(e), on = edit && BO.on === p.id, sc = scoreOf(e), inner = `<span class="no">${i + 1}</span>${coverBox(t)}<span><b>${esc(t["Title"])}</b><small>${esc(MKEY[t["Media Type"]] || t["Media Type"])}</small>${p.why ? `<span class="why">${esc(p.why)}</span>` : ""}</span>`;
+    return `<li class="${on ? "on" : ""}">${edit ? `<button type="button" class="rk" data-rank="${esc(p.id)}" aria-expanded="${on}">${inner}${sc != null ? stamp(sc) : `<span></span>`}</button>` : `<button type="button" class="rk" data-open="${esc(e["Entry ID"])}">${inner}<span></span></button>`}
+     ${on ? `<div class="tools2"><input class="typ" id="bestWhy" maxlength="140" autocomplete="off" enterkeyhint="done" aria-label="Why it’s here, in a line" placeholder="Why it’s here, in a line" value="${esc(p.why || "")}"><div><button type="button" class="btn" data-bmove="-1"${i ? "" : " disabled"}>Move up</button><button type="button" class="btn" data-bmove="1"${i < picks.length - 1 ? "" : " disabled"}>Move down</button><button type="button" class="btn" id="bestOff">Take it off</button></div></div>` : ""}</li>`; };
+  if (bestRow(yr) && !BO.edit && picks.length) {
+    const top = picks.length > 2 ? picks.slice(0, 3) : [], rest = picks.slice(top.length);
+    el.innerHTML = `<div class="best">${back}${head}${top.length ? `<div class="podium">${top.map((p, i) => { const e = asEntry(p.id), t = titleOf(e); return `<div style="--mc:${mcol(t["Media Type"])}"><button data-open="${esc(e["Entry ID"])}"><i class="tp" aria-hidden="true"></i>${coverBox(t)}<span class="no">${i + 1}</span>${esc(t["Title"])}</button>${p.why ? `<span class="why">${esc(p.why)}</span>` : ""}</div>`; }).join("")}</div>` : ""}
+     ${rest.length ? `<ol class="rank" start="${top.length + 1}">${rest.map((p, i) => row(p, i + top.length)).join("")}</ol>` : ""}
+     <div class="acts2"><button class="btn act" id="bestPic">${LNRecap.canShare() ? "Share as a picture" : "Save as a picture"}</button><button class="btn" id="bestEdit">Change it</button></div></div>`;
+    return;
+  }
+  const few = pool.length < BEST_MOST, left = undatedDone(picks), full = picks.length >= BEST_MOST;
+  el.innerHTML = `<div class="best">${back}${head}<p class="lede">${few && !bestRow(yr) ? pool.length === 1 ? `You finished one title in ${esc(yr)}, so it takes the top spot.` : `You finished ${TOPS[pool.length]} titles in ${esc(yr)}, so this is a top ${TOPS[pool.length]}.` : "Your scores set the first order. The rest is up to you."}</p>
+   ${picks.length ? `<ol class="rank">${picks.map((p, i) => row(p, i, true)).join("")}</ol>` : `<p class="empty">Nothing on the list. Add a title to begin.</p>`}
+   <div class="acts2">${picks.length ? `<button class="btn act" id="bestDone">Done</button>` : ""}<button class="btn" id="bestAdd">Add a title</button></div>
+   ${left.length ? `<section class="undated"><h2>Finished, but not dated</h2><p>${left.length === 1 ? "This could be" : "These could be"} from ${esc(yr)}. Add ${left.length === 1 ? "it" : "one"} and it gets the year too.${full ? " Your list is full, so take one off first." : ""}</p><ul class="pickl">${left.slice(0, UNDATED).map(e => pickRow(e, "data-bestold", "Add")).join("")}</ul></section>` : ""}</div>`;
+}
+const bestYear = () => S.bestYear || recapYears().filter(recapOpen).pop() || thisYear();
+const redrawBest = sel => { renderBest(); const x = sel && document.querySelector(sel); if (x) x.focus({preventScroll: true}); };
+function keepWhy(){   // what's in the box for the open title, before anything else redraws it
+  const box = $("bestWhy"), yr = bestYear(); if (!box || !BO.on) return;
+  const picks = bestPicks(yr), p = picks.find(x => x.id === BO.on), why = box.value.trim(); if (!p || (p.why || "") === why) return;
+  saveBest(yr, picks.map(x => x === p ? {id: x.id, why} : x));
+}
+function moveBest(by){
+  keepWhy(); const yr = bestYear(), picks = bestPicks(yr), i = picks.findIndex(p => p.id === BO.on), j = i + by; if (i < 0 || j < 0 || j >= picks.length) return;
+  [picks[i], picks[j]] = [picks[j], picks[i]]; saveBest(yr, picks); BO.edit = true;
+  redrawBest(`[data-bmove="${by}"]:not(:disabled)`); const at = document.querySelector(".best li.on"); if (at) { if (!at.contains(document.activeElement)) at.querySelector("[data-bmove]:not(:disabled)").focus({preventScroll: true}); at.scrollIntoView({block: "nearest"}); }
+}
+function dropBest(){
+  keepWhy(); const yr = bestYear(), was = bestPicks(yr), id = BO.on, name = titleOf(asEntry(id))["Title"]; saveBest(yr, was.filter(p => p.id !== id)); BO = {on: "", edit: true}; redrawBest("#bestAdd");
+  toast(`${name} is off the list. It stays in your log.`, () => { saveBest(yr, was); if (S.view === "best") redrawBest(); }, 12000);
+}
+/* date: it had no finish date, so it gets the year. */
+async function addBest(e, date){
+  const yr = bestYear(), picks = bestPicks(yr); if (picks.length >= BEST_MOST) return toast("Your list has ten already. Take one off first.");
+  if (date) try { await updateRow("Library", e["Entry ID"], {"Finished": yr}); } catch (err) { return toast(errText(err)); }
+  saveBest(yr, [...picks, {id: e["Title ID"]}]); BO = {on: e["Title ID"], edit: true}; closeDlg(); redrawBest("#bestWhy");
+  toast(date ? `${titleOf(e)["Title"]} added, finished in ${yr}.` : `${titleOf(e)["Title"]} added.`, async () => { saveBest(yr, picks); if (date) try { await updateRow("Library", e["Entry ID"], {"Finished": ""}); } catch (err) { toast(errText(err)); } if (S.view === "best") redrawBest(); }, 12000);
+}
+function bestAddDialog(){
+  if (bestPicks(bestYear()).length >= BEST_MOST) return toast("Your list has ten already. Take one off first.");
+  openDlg(`<form method="dialog">${dlgHead("Add a title", `What you finished in ${esc(bestYear())}, and what has no finish date`)}
+  <div class="db ladd"><input id="bestQ" type="search" aria-label="Find a title" placeholder="Find a title" autocomplete="off" enterkeyhint="search"><ul class="pickl" id="bestRows"></ul><p class="empty-note" id="bestMore" role="status"></p></div>
+  <div class="df"><button class="btn" value="cancel">Close</button></div></form>`);
+  dlg.classList.add("tall"); drawBestAdd();
+}
+function drawBestAdd(){
+  const yr = bestYear(), picks = bestPicks(yr), q = $("bestQ").value.trim(), had = new Set(picks.map(p => p.id));
+  const all = [...bestPool(yr).filter(e => !had.has(e["Title ID"])), ...undatedDone(picks)].map(e => e.Of || e).filter((e, i, a) => a.indexOf(e) === i && (!q || fitsWords(e, q)));
+  $("bestRows").innerHTML = all.slice(0, LADD_SHOWN).map(e => pickRow(e, "data-bestpick", "Add")).join("");
+  $("bestMore").textContent = !all.length ? q ? "No finished titles match that search." : `Everything you finished in ${yr} is on the list.` : all.length > LADD_SHOWN ? `Showing ${LADD_SHOWN} of ${all.length} titles. Search to find the rest.` : "";
+}
+async function bestPicture(btn){
+  const yr = bestYear(), d = {who: S.viewing, year: yr, picks: bestPicks(yr).map(p => { const t = titleOf(asEntry(p.id)); return {title: t["Title"], media: t["Media Type"], src: artSrc(t), color: mcol(t["Media Type"]), why: p.why || ""}; })};
+  btn.disabled = true;
+  try { const r = await LNRecap.saveBest(d), left = LNRecap.missingBest(d); if (r !== "cancelled" && (r === "saved" || left)) toast((r === "saved" ? "Picture saved to your downloads." : "Picture shared.") + (left ? ` ${plural(left, "cover")} couldn’t be copied, so the picture shows the title instead.` : "")); }
+  catch (e) { toast("The picture didn’t save: " + errText(e)); }
+  btn.disabled = false;
+}
+
+/* ---------- books: the pages of someone's own copy, and the series a book is in ---------- */
+let pagesFor = "";   // the entry whose page box is open
+const isBook = t => t["Media Type"] === "Book";
+function pagesHTML(e){
+  const cat = S.titles.get(e["Title ID"]) || {}, t = titleOf(e), n = num(cat["Total"]); if (!canEdit() || e.New || !isBook(t) || progUnit(t) !== "pages" || e["Status"] === "Finished") return "";
+  if (pagesFor !== e["Entry ID"]) return `<button type="button" class="lnkpg" id="pagesOpen">${t["Total"] ? "My copy has a different number of pages" : "Add how many pages your copy has"}</button>`;
+  return `<form class="pagefix" id="pagesForm"><div><label for="pagesIn">Pages in your copy</label><input id="pagesIn" inputmode="numeric" autocomplete="off" maxlength="5" value="${esc(t["Total"] || "")}"><button class="btn act">Save</button><button type="button" class="btn ghost" id="pagesNo">Cancel</button></div><p>This changes it only for you.${n ? ` The catalog says ${n}.` : ""}</p></form>`;
+}
+async function savePages(){
+  const e = byId(pagesFor), box = $("pagesIn"), n = Math.round(num(box.value) || 0), cat = num((S.titles.get(e["Title ID"]) || {})["Total"]), was = e["Own Total"];
+  if (!(n > 0 && n <= 100000) && !(box.value.trim() === "" && was)) { toast("Type the number of pages, such as 320."); return box.focus(); }
+  if (n && e["Progress"] >= n) { toast(`You’re on page ${e["Progress"]}, so it has to be more than that.`); return box.focus(); }
+  try {
+    await updateRow("Library", e["Entry ID"], {"Own Total": !n || n === cat ? null : n}); pagesFor = ""; render(); const b = $("pagesOpen"); if (b) b.focus({preventScroll: true});
+    toast(n ? `Your copy has ${n} pages.` : "Back to the catalog’s number.", async () => { try { await updateRow("Library", e["Entry ID"], {"Own Total": was}); render(); } catch (err) { toast(errText(err)); } });
+  } catch (err) { toast(errText(err)); }
+}
+/* The other books of the series, as Open Library has them (title_details.series). */
+const bookIn = id => { for (const t of DB.tit.values()) if (t["Source"] === "Open Library" && t["Source ID"] === id) return t; return null; };
+function seriesHTML(t){
+  const x = isBook(t) && ABOUT.get(t["Title ID"]), s = x && x.series, all = s && s.books || []; if (all.length < 2) return `<section id="seriesBox" hidden></section>`;
+  const here = all.findIndex(b => b.sourceId === t["Source ID"]), e = asEntry(t["Title ID"]), rows = all.map((b, i) => ({b, i, t: i === here ? t : bookIn(b.sourceId)})), whole = all.every(b => Number.isInteger(b.n));
+  const at = here >= 0 && whole ? `${!canEdit() || e.New || !["In Progress", "On Hold"].includes(e["Status"]) ? "This is" : "You’re on"} book ${all[here].n} of ${Math.max(...all.map(b => b.n))}.` : plural(all.length, "book") + ".";
+  const state = x => { if (!x) return canEdit() ? "Not in your log" : ""; const n = newestScore(x), p = progressText(x, titleOf(x)); return n ? stamp(n.score) : esc(x["Status"] === "Planned" ? "Up next" : ["In Progress", "On Hold"].includes(x["Status"]) && p !== "—" ? p : label(x["Status"], "Book")); };
+  return `<section class="series" id="seriesBox"><h2>${esc(/\bseries\b/i.test(s.name) ? s.name : `The ${s.name} series`)}</h2><p>${at}</p><ol>${rows.map(({b, i, t: o}) => { const has = o && asEntry(o["Title ID"]), mineToo = has && !has.New ? has : null, stand = o || {"Title ID": "ol:" + b.sourceId, "Title": b.title, "Media Type": "Book", "Cover URL": b.coverUrl || ""};
+    return `<li class="${i === here ? "here" : mineToo ? "" : "out"}"><button type="button" ${i === here ? `aria-current="true" disabled` : o ? `data-open="${esc(has["Entry ID"])}"` : canEdit() ? `data-seriesbook="${i}"` : "disabled"}>${coverBox(stand, `<span class="no">${esc(b.n ?? "")}</span>`)}<b>${esc(o ? o["Title"] : b.title)}</b><span class="s">${state(mineToo)}</span></button></li>`; }).join("")}</ol></section>`;
+}
+async function loadSeriesBooks(series, id){
+  const need = (series && series.books || []).map(b => b.sourceId).filter(x => !bookIn(x)); if (!need.length) return;
+  try { rowsOf(await catalog().eq("source", "Open Library").in("source_id", need)); const e = S.cur && pageOf(S.cur); if (e && e["Title ID"] === id && $("seriesBox")) $("seriesBox").outerHTML = seriesHTML(titleOf(e)); } catch (err) { console.warn("series", err); }
+}
+/* A book of the series that isn't in the catalog yet: Log It opens with it filled in. */
+async function logSeriesBook(i){
+  const t = titleOf(pageOf(S.cur)), s = ABOUT.get(t["Title ID"]).series, b = s.books[i];
+  addDialog({title: b.title, media: "Book"}); hideSugg();
+  if (!S.guest) await pickOutside({title: b.title, creator: b.creator || t["Creator"], year: b.year, releaseDate: null, genres: list(t["Genres"]), series: s.name, order: b.n, total: b.pages, unit: "pages", source: "Open Library", sourceId: b.sourceId, coverUrl: b.coverUrl});
+}
 
 /* ---------- profile ---------- */
 const TOP_GROUPS = [["Games", ["Video Game"], "#77A3D8"], ["Movies, TV & anime", ["Movie","TV Series","Anime"], "#7964AE"], ["Books & manga", ["Book","Manga"], "#A1CCDB"]];
@@ -1902,7 +2338,7 @@ function goalBrief(g){
 }
 const sinceWhen = (prof, all) => { const d = [prof["Since"], ...all.map(addedDay)].filter(Boolean).sort()[0]; return d ? new Date(d + "T12:00").toLocaleDateString(undefined, {month:"long", year:"numeric"}) : ""; };
 const sinceText = (prof, all) => { const d = sinceWhen(prof, all); return d ? "Keeping notes since " + d + "." : "No notes yet."; };
-const NOTES_SHOWN = 5;   // on the profile, until "Show all" is chosen
+const NOTES_SHOWN = 5;   // on the profile. The rest is on a page of its own
 /* ----- the look of a profile and its public page. The first choice of each is the standard one ----- */
 const PAGE = {
   tape: [["match", "Match the medium"], ["coral", "Coral"], ["gold", "Gold"], ["mint", "Mint"], ["kraft", "Kraft"]],
@@ -1966,7 +2402,7 @@ function renderProfile(){
   const counts = MEDIA.filter(([k]) => k !== "All").map(([k, l]) => [k, l, all.filter(e => titleOf(e)["Media Type"] === k).length]);
   const favs = favEntries(DB.prof && DB.prof.favorites), tops = favs.length ? [] : topRated();   // one or the other, so no cover shows twice
   const reviews = all.filter(e => e["Review"] || e["Rating"] != null);
-  const notes = all.filter(e => linesOf(e).length).sort((a, b) => String(linesOf(b)[0].written_at || "").localeCompare(String(linesOf(a)[0].written_at || ""))), few = S.allNotes ? notes : notes.slice(0, NOTES_SHOWN);
+  const notes = all.filter(e => linesOf(e).length).sort((a, b) => String(linesOf(b)[0].written_at || "").localeCompare(String(linesOf(a)[0].written_at || ""))), few = notes.slice(0, NOTES_SHOWN);
   const others = (S.set ? S.set.members : []).filter(m => m !== who);
   setCtx(favs.length ? favs : tops.filter(x => x.best).map(x => x.best));
   const small = phone.matches, acts = profButtons(me, all.length > 0, small), taping = me && favs.length ? favsHTML(favs, st) : "", since = sinceWhen(prof, all);   // on a phone the buttons and favorites come after the name, not next to it
@@ -1985,7 +2421,7 @@ function renderProfile(){
    <div class="pmain">
     ${favs.length ? small ? taping : "" : topsHTML(tops, who, me, st)}
     <h2>${me ? "Your margin notes" : "Margin notes"}</h2>
-    ${notes.length ? `<ul class="pnotes">${few.map(e => { const t = titleOf(e), [n] = linesOf(e), more = linesOf(e).length - 1; return `<li><button class="pc" data-open="${esc(e["Entry ID"])}" aria-label="Open ${esc(t["Title"])}">${coverBox(t)}</button><div><h3><button data-open="${esc(e["Entry ID"])}">${esc(t["Title"])}</button></h3><p>${esc(n.line)}</p><small>${esc([n.place, lineDay(n)].filter(Boolean).join(", "))}${more ? `, and ${plural(more, "more line", "more lines")}` : ""}</small></div></li>`; }).join("")}</ul>${few.length < notes.length ? `<button class="lnk" id="allNotes">Show all ${notes.length} titles</button>` : ""}` : `<p class="empty">No margin notes yet.${me ? " To add one, open a title and write a line." : ""}</p>`}
+    ${notes.length ? `<ul class="pnotes">${few.map(e => { const t = titleOf(e), [n] = linesOf(e), more = linesOf(e).length - 1; return `<li><button class="pc" data-open="${esc(e["Entry ID"])}" aria-label="Open ${esc(t["Title"])}">${coverBox(t)}</button><div><h3><button data-open="${esc(e["Entry ID"])}">${esc(t["Title"])}</button></h3><p>${n.quote ? `“${esc(n.line)}”` : esc(n.line)}</p><small>${esc([n.place, lineDay(n)].filter(Boolean).join(", "))}${more ? `, and ${plural(more, "more line", "more lines")}` : ""}</small></div></li>`; }).join("")}</ul>${me ? `<button class="lnk under" data-tab="notes">See all your margin notes</button>` : ""}` : `<p class="empty">No margin notes yet.${me ? " To add one, open a title and write a line." : ""}</p>`}
    </div>
    <aside class="pside">
     <section class="nums"><h2>By the numbers</h2><dl>
@@ -2031,16 +2467,17 @@ function render(){
   const had = ribbonLengths();
   renderHeader(); namePage();
   if (!S.me) { VIEWS.forEach(k => { $("v-" + k).innerHTML = ""; }); $("v-" + S.view).innerHTML = welcomeHTML(); $("main").classList.remove("first"); return; }
-  if (S.view !== "home") { sendoff = null; NUDGE.thanks = ""; }
-  if (S.view === "home") renderHome(); else if (S.view === "library") renderLibrary(); else if (S.view === "browse") renderBrowse(); else if (S.view === "reviews") renderReviews(); else if (S.view === "profile") renderProfile(); else if (S.view === "recap") renderRecap(); else if (S.view === "history") renderHistory(); else if (S.view === "lists") renderLists(); else if (S.view === "list") renderList(); else if (S.view === "stats") renderStats(); else renderGoals();
+  if (S.view !== "home") { sendoff = null; NUDGE.thanks = ""; if (BACK && (BACK.said || BACK.ask.every(x => BACK.did[x] || !byId(x)))) BACK = null; }
+  if (S.view === "home") renderHome(); else if (S.view === "library") renderLibrary(); else if (S.view === "browse") renderBrowse(); else if (S.view === "reviews") renderReviews(); else if (S.view === "profile") renderProfile(); else if (S.view === "recap") renderRecap(); else if (S.view === "history") renderHistory(); else if (S.view === "lists") renderLists(); else if (S.view === "list") renderList(); else if (S.view === "stats") renderStats(); else if (S.view === "notes") renderNotes(); else if (S.view === "best") renderBest(); else renderGoals();
   slideRibbons(had);
   if (S.cur) { const e = pageOf(S.cur); if (e) {
     const d = $("detail"), y = d.scrollTop, id = e["Entry ID"];
     if (id !== S.cur) { S.ctx = S.ctx.map(x => x === S.cur ? id : x); S.cur = id; route(true); }   // it's in the log now
-    const box = document.activeElement.id === "lineNew" && document.activeElement, at = box && [box.selectionStart, box.selectionEnd], sp = $("lineNew-sp") && $("lineNew-sp").checked;
+    const back = keepCaret(), sp = $("lineNew-sp") && $("lineNew-sp").checked;
     paintTint(titleOf(e)); d.innerHTML = detailHTML(e); d.querySelector(".dsheet").classList.remove("dstep"); d.scrollTop = y;
-    if (at) { $("lineNew").focus({preventScroll: true}); $("lineNew").setSelectionRange(...at); }   // someone is writing
+    back();   // someone is writing
     if (sp && typed.get(id)) $("lineNew-sp").checked = true;
+    readTrail(id);
   } }
   paintJot();
 }
@@ -2128,11 +2565,11 @@ function tuckCard(btn, r, name){
 /* multi: pick several. clear: pressing the picked one again unpicks it. */
 const seg = (name, opts, sel, multi, clear) => `<div class="seg" data-seg="${name}" ${multi ? "data-multi" : ""} ${clear ? "data-clear" : ""}>${opts.map(o => { const [v, l] = Array.isArray(o) ? o : [o, o]; return `<button type="button" data-v="${esc(v)}" aria-pressed="${multi ? sel.includes(v) : sel === v}">${esc(l)}</button>`; }).join("")}</div>`;
 /* "When did you finish?" Today, a date, just the year, or not sure (left blank). */
-function whenMode(value, fallback){ const s = String(value || ""); return /^\d{4}-\d\d-\d\d/.test(s) ? "date" : /^\d{4}$/.test(s) ? "year" : s ? "date" : fallback; }
+function whenMode(value, fallback){ const s = String(value || ""); return /^\d{4}-\d\d-\d\d/.test(s) ? "date" : /^\d{4}$/.test(s) ? "year" : isMonth(s) ? "month" : s ? "date" : fallback; }
 function whenField(p, value, fallback, label, days = [["today","Today"],["date","On a date"],["year","Just the year"],["unknown","Not sure"]]){
   const mode = whenMode(value, fallback), s = String(value || "");
-  return `<div class="when" data-when="${p}"><p class="lab">${esc(label || "When did you finish?")}</p>
-   ${seg(p + "when", days, mode)}
+  return `<div class="when" data-when="${p}"${mode === "month" ? ` data-month="${esc(s)}"` : ""}><p class="lab">${esc(label || "When did you finish?")}</p>
+   ${seg(p + "when", mode === "month" ? [["month", `In ${fmtDate(s)}`], ...days] : days, mode)}
    <div class="row2" style="margin-top:10px">
     <label class="f" data-when-show="date" ${mode === "date" ? "" : "hidden"}>Date<input id="${p}-date" type="date" max="${today()}" value="${esc(/^\d{4}-\d\d-\d\d/.test(s) ? s.slice(0,10) : "")}"></label>
     <label class="f" data-when-show="year" ${mode === "year" ? "" : "hidden"}>Year<input id="${p}-year" inputmode="numeric" maxlength="4" placeholder="e.g. 2019" value="${esc(/^\d{4}$/.test(s) ? s : "")}"></label>
@@ -2142,6 +2579,7 @@ function whenField(p, value, fallback, label, days = [["today","Today"],["date",
 function whenVal(p){
   const m = segVal(p + "when");
   if (m === "today") return today();
+  if (m === "month") return dlg.querySelector(`[data-when="${p}"]`).dataset.month;
   if (m === "date") return v(p + "-date");
   if (m === "year") { const y = v(p + "-year"); return /^\d{4}$/.test(y) ? y : ""; }
   return "";
@@ -3449,14 +3887,16 @@ async function saveData(btn){
   const csv = dlg.querySelector("input[name=d-kind]:checked").value === "csv", id = DB.prof.id;
   btn.disabled = true; btn.textContent = "Preparing…";
   try {
-    const [entries, margin_notes, goals, lists, replays, progress_steps] = await Promise.all([
+    const [entries, margin_notes, goals, lists, replays, progress_steps, stories, best_of] = await Promise.all([
       allRows(() => SB.from("entries").select("*, titles(*), entry_private(target_price)", EXACT).eq("profile_id", id).order("id")),
       allRows(() => SB.from("margin_notes").select("*, entries!inner(profile_id)", EXACT).eq("entries.profile_id", id).order("id")),
       csv ? [] : allRows(() => SB.from("goals").select("*", EXACT).eq("profile_id", id).order("id")),
       csv ? [] : allRows(() => SB.from("lists").select("*", EXACT).eq("profile_id", id).order("added_at").order("id")),
       csv ? [] : allRows(() => SB.from("replays").select("*, entries!inner(profile_id)", EXACT).eq("entries.profile_id", id).order("id")),
-      csv ? [] : allRows(() => SB.from("progress_steps").select("*, entries!inner(profile_id)", EXACT).eq("entries.profile_id", id).order("entry_id").order("saved_at"))]);
-    const bare = ({entries: _, ...r}) => r, log = {profile: DB.prof, entries, goals, lists, replays: replays.map(bare), margin_notes: margin_notes.map(bare), progress_steps: progress_steps.map(bare)};
+      csv ? [] : allRows(() => SB.from("progress_steps").select("*, entries!inner(profile_id)", EXACT).eq("entries.profile_id", id).order("entry_id").order("saved_at")),
+      csv ? [] : allRows(() => SB.from("stories").select("*", EXACT).eq("profile_id", id).order("added_at").order("id")),
+      csv ? [] : allRows(() => SB.from("best_of").select("*", EXACT).eq("profile_id", id).order("year"))]);
+    const bare = ({entries: _, ...r}) => r, log = {profile: DB.prof, entries, goals, lists, replays: replays.map(bare), margin_notes: margin_notes.map(bare), progress_steps: progress_steps.map(bare), stories, best_of};
     const name = `log-notes-${(S.me.toLowerCase().normalize("NFKD").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") + "-").replace(/^-$/, "")}${today()}.${csv ? "csv" : "json"}`;
     LNDownload.save(name, csv ? LNDownload.spreadsheet(log) : LNDownload.backup(log), csv ? "text/csv;charset=utf-8" : "application/json");
     closeDlg(); toast(csv ? "Spreadsheet downloaded." : "Backup downloaded.");
@@ -3489,7 +3929,7 @@ function importSteps(source, problem = ""){
   <div class="df"><button type="button" class="btn ghost" id="impBack" data-from="${source}">Back</button><button type="button" class="btn" id="impPick">${x.btn || "Choose file"}</button></div></form>`);
 }
 async function importFiles(source, files){
-  const im = IM = {id: crypto.randomUUID(), source, noun: IMPORTS[source].noun, items: [], goals: [], lists: []};
+  const im = IM = {id: crypto.randomUUID(), source, noun: IMPORTS[source].noun, items: [], goals: [], lists: [], stories: [], best: []};
   importProgress(im);
   try { Object.assign(im, await LNImport.read(source, files)); }
   catch (err) { if (IM === im) importSteps(source, err.code ? errText(err) : "That file didn’t open. Download it again, then choose the new one."); return; }
@@ -3579,11 +4019,12 @@ function addLabel(im){
   return fill.length ? parts.length === 1 ? `Add ${parts[0]}` : `Update ${plural(fill.length, im.noun)}` : alsoIn(im) ? `Add ${alsoIn(im)}` : "Nothing to add";
 }
 /* What a backup has besides titles, in words. */
-const alsoIn = im => andList([im.goals.length && plural(im.goals.length, "goal"), im.lists.length && plural(im.lists.length, "list")].filter(Boolean));
+const alsoIn = im => andList([im.goals.length && plural(im.goals.length, "goal"), im.lists.length && plural(im.lists.length, "list"), im.stories.length && plural(im.stories.length, "linked story", "linked stories"), im.best.length && plural(im.best.length, "best of the year", "bests of the year")].filter(Boolean));
 const nothingToAdd = im => !im.items.some(x => x.use || x.gets) && !alsoIn(im);
 function importCheck(im){
   const have = S.goals.map(goalKey); im.goals = im.goals.filter(g => !have.includes(goalKey(fromRow(G_MAP, g))));
   const named = S.lists.map(l => fold(l.name)); im.lists = im.lists.filter(l => !named.includes(fold(l.name)));   // one with the same name stays as it is
+  im.best = im.best.filter(x => !DB.bes.some(y => y.year === x.year)); im.stories = im.stories.filter(x => !DB.sto.some(y => y.titles.some(t => x.titles.includes(t))));
   const of = importSort(im), pick = of("pick"), none = of("none"), fill = of("fill"), inLog = new Set(S.entries.map(e => e["Title ID"]));
   const count = (n, text) => n ? `<div class="imp-n"><b>${n}</b><span>${text}</span></div>` : "";
   openDlg(`<form method="dialog">${dlgHead("Check your import")}
@@ -3618,7 +4059,7 @@ async function saveNew(table, rows, conflict){
 async function importTitles(use){
   const fresh = use.filter(x => !x.use.id);
   const rows = fresh.map(({titleId, row, media, series, order, use: d}) => ({id: titleId || rid("", 16), created_by: S.uid, ...(row || {title: d.title, media_type: media, creator: d.creator, year: d.year, release_date: d.releaseDate, genres: d.genres,
-    series: d.series || series, series_order: order, total: d.total, unit: d.unit, length_source: d.lengthSource, source: d.source, source_id: d.sourceId, cover_url: d.coverUrl})}));
+    series: d.series || series, series_order: order ?? d.order, total: d.total, unit: d.unit, length_source: d.lengthSource, source: d.source, source_id: d.sourceId, cover_url: d.coverUrl})}));
   await saveNew("titles", rows.filter(r => r.source_id), "media_type,source,source_id");
   await saveNew("titles", rows.filter(r => !r.source_id), "id");
   /* Someone else may have added the same title in the meantime, so ask which rows are really there. */
@@ -3663,6 +4104,10 @@ async function importAdd(btn){
     await saveNew("goals", im.goals.map(g => ({...g, id: g.id = g.id || rid("g-", 6), ...by})), "id");
     const now = new Map(im.items.map(x => [x.titleId, x.match && x.match.id]));   // a title can have another id in the catalog by now
     await saveNew("lists", im.lists.map(l => ({...l, id: l.id = l.id || rid("l-", 6), titles: [...new Set(l.titles.map(t => now.get(t) || t))], ...by})), "id");
+    /* A title here that already has a story of its own keeps that one, and so does a year that already has its list. */
+    const told = new Set(DB.sto.flatMap(x => x.titles));
+    im.told = im.stories.map(x => ({id: x.id = x.id || rid("s-", 6), profile_id: by.profile_id, titles: [...new Set(x.titles.map(t => now.get(t) || t))]})).filter(x => x.titles.length > 1 && !x.titles.some(t => told.has(t))); await saveNew("stories", im.told, "id");
+    im.years = im.best.filter(x => !DB.bes.some(y => y.year === x.year)).map(x => ({...x, profile_id: by.profile_id, picks: x.picks.map(p => ({...p, id: now.get(p.id) || p.id}))})); await saveNew("best_of", im.years, "profile_id,year");
     await importFill(fill);
     const filled = fill.filter(x => x.filled), parts = gapParts(filled);
     im.added = mine.length;
@@ -3687,6 +4132,8 @@ async function undoImport(im, btn){
   if (btn) { btn.disabled = true; btn.textContent = "Undoing…"; }
   try {
     for (const table of ["entries", "goals", "lists"]) { const {error} = await SB.from(table).delete().eq("profile_id", DB.prof.id).eq("import_id", im.id); if (error) throw error; }
+    if (im.told.length) { const {error} = await SB.from("stories").delete().in("id", im.told.map(x => x.id)); if (error) throw error; }
+    if (im.years.length) { const {error} = await SB.from("best_of").delete().eq("profile_id", DB.prof.id).in("year", im.years.map(x => x.year)); if (error) throw error; }
     const filled = im.items.filter(x => x.filled);
     for (const some of chunks(filled.flatMap(x => x.gets.runs.map(r => r.id)), 100)) { const {error} = await SB.from("replays").delete().in("id", some); if (error) throw error; }
     for (const some of chunks(filled.filter(x => Object.keys(x.gets.fields).length), 10)) await Promise.all(some.map(async x => {
@@ -3701,8 +4148,8 @@ async function undoImport(im, btn){
 /* ----- what's next: a drawn card with things to carry on with, things from the queue, and something new ----- */
 const TIMES = [["tonight", "Tonight"], ["weekend", "This weekend"], ["long", "Long haul"]];
 let WN = {time: "weekend", media: "All", turn: 0, going: [], planned: [], fresh: []};
-/* A rough number of hours left, or null if the length isn't known. An anime episode counts as 24 minutes, a TV episode as 45, a manga chapter as 10 and a book chapter as 30. */
-const HOURS = {"Movie": 1 / 60, "TV Series": .75, "Anime": .4, "Manga": 1 / 6, "Book": .5};
+/* A rough number of hours left, or null if the length isn't known. An anime episode counts as 24 minutes, a TV episode as 45, a manga chapter as 10 and a page of a book as a minute and a half. */
+const HOURS = {"Movie": 1 / 60, "TV Series": .75, "Anime": .4, "Manga": 1 / 6, "Book": .025};
 function hoursLeft(t, e){
   const at = (e && e["Progress"]) || 0;
   if (t["Media Type"] === "Video Game") { const h = t["Hours (Main)"]; return h ? Math.max(0, e && inHours(e, t) ? h - at : h * (1 - at / 100)) : null; }
@@ -3948,7 +4395,7 @@ function listAddDialog(l){
   <div class="df"><button class="btn" value="cancel">Done</button></div></form>`);
   dlg.classList.add("tall"); drawListAdd();
 }
-dlg.addEventListener("close", () => { LA = null; });
+dlg.addEventListener("close", () => { LA = ST2 = null; });
 function drawListAdd(){
   const l = LA && listById(LA), box = $("laddQ"); if (!l || !box) return;
   const q = box.value.trim(), all = q ? findIn(q).titles : mineAll().sort((a, b) => String(b["Added"]).localeCompare(String(a["Added"])));
@@ -4114,7 +4561,7 @@ async function saveGoal(b){
   } catch (e) { toast(errText(e)); b.disabled = false; b.textContent = "Save goal"; }
 }
 /* ---------- events ---------- */
-function setView(v){ if (v === "history") HIST.from = S.view === "profile" ? "profile" : ""; S.view = v; hideEntry(); route(); render(); window.scrollTo({top:0, behavior: reduce ? "auto" : "smooth"}); }
+function setView(v){ if (S.view === "best") { keepWhy(); BO = {on: "", edit: false}; } if (v === "history") HIST.from = S.view === "profile" ? "profile" : ""; S.view = v; hideEntry(); route(); render(); window.scrollTo({top:0, behavior: reduce ? "auto" : "smooth"}); }
 document.addEventListener("click", ev => {
   const row = ev.target.closest("tr[data-row]"); if (row) return openEntry(row.dataset.row, 0, row);
   const t = ev.target.closest("button,[data-open]"); if (!t) return;
@@ -4150,11 +4597,33 @@ document.addEventListener("click", ev => {
   if (d.dellist) return askDeleteList(listById(d.dellist));
   if (t.id === "saveList") return saveList(t);
   if (d.year) { S.goalYear = d.year; renderGoals(); return; }
+  if (d.best) { S.bestYear = d.best; BO = {on: "", edit: !bestRow(d.best)}; return setView("best"); }
+  if (d.rank) { keepWhy(); BO = {on: BO.on === d.rank ? "" : d.rank, edit: true}; return redrawBest(`[data-rank="${CSS.escape(d.rank)}"]`); }
+  if (d.bmove) return moveBest(Number(d.bmove));
+  if (t.id === "bestOff") return dropBest();
+  if (t.id === "bestDone") { keepWhy(); const yr = bestYear(); if (!bestRow(yr)) saveBest(yr, bestPicks(yr)); BO = {on: "", edit: false}; renderBest(); window.scrollTo(0, 0); return $("bestEdit").focus({preventScroll: true}); }
+  if (t.id === "bestEdit") { BO = {on: "", edit: true}; renderBest(); window.scrollTo(0, 0); return document.querySelector("[data-rank]").focus({preventScroll: true}); }
+  if (t.id === "bestAdd") { keepWhy(); return bestAddDialog(); }
+  if (t.id === "bestPic") return bestPicture(t);
+  if (d.bestold || d.bestpick) { keepWhy(); const e = byId(d.bestold || d.bestpick); if (e) { t.disabled = true; addBest(e, !e["Finished"]).finally(() => { t.disabled = false; }); } return; }
+  if (d.story) { const e = asEntry(d.story); if (!e.New) storyDialog(e); return; }
+  if (d.storypick) return pickStory(t);
+  if (d.linkit) { if (linkStory(titleOf(byId(S.cur))["Title ID"], d.linkit, true)) { const x = document.querySelector("#storyBox button"); if (x) x.focus({preventScroll: true}); } return; }
+  if (d.nolink) { noStory.add(titleOf(byId(S.cur))["Title ID"], d.nolink); $("sameBox").remove(); return toast("Okay. You can still link them later."); }
+  if (t.id === "pagesOpen") { pagesFor = S.cur; render(); $("pagesIn").focus({preventScroll: true}); return $("pagesIn").select(); }
+  if (t.id === "pagesNo") { pagesFor = ""; render(); return $("pagesOpen").focus({preventScroll: true}); }
+  if (d.seriesbook) return logSeriesBook(Number(d.seriesbook));
+  if ("nkind" in d) { NP.kind = d.nkind; NP.most = 0; return renderNotes(); }
+  if (t.id === "notesMore") { NP.most = document.querySelectorAll(".sheetn li").length + NOTES_ROWS; const n = document.querySelectorAll(".sheetn li").length; renderNotes(); const x = document.querySelectorAll(".sheetn li")[n]; if (x) x.querySelector(".bd button").focus({preventScroll: true}); return; }
+  if (d.showline) { uncovered.add(d.showline); renderNotes(); const x = document.querySelector(`[data-line="${CSS.escape(d.showline.slice(5))}"]`); if (x) x.focus({preventScroll: true}); return; }
+  if (d.firstline) { openEntry(d.firstline); const x = $("lineNew"); if (x) { x.scrollIntoView({block: "center"}); x.focus({preventScroll: true}); } return; }
+  if (t.id === "backSame") { BACK.said = true; endBack(); render(); const x = [...document.querySelectorAll("#v-home .quick .btn")].find(x => x.offsetParent); if (x) x.focus({preventScroll: true}); return; }
+  if (d.backdid) return backChoice(t);
+  if ("backwhen" in d) return backWhen(t);
   if (d.recap) { S.recapYear = d.recap; if (S.view !== "recap") return setView("recap"); route(); return renderRecap(); }
   if (t.id === "saveCard") return saveCard(t);
   if (t.id === "newGoal") return goalDialog();
   if (d.editgoal) { const g = S.goals.find(g => g["Goal ID"] === d.editgoal); if (g) goalDialog(g); return; }
-  if (t.id === "allNotes") { S.allNotes = true; renderProfile(); document.querySelectorAll(".pnotes h3 button")[NOTES_SHOWN].focus(); return; }
   if (t.id === "saveGoal") return saveGoal(t);
   if (d.lognew) return addDialog({pick: d.lognew});
   if (d.waitnew) return waitFor(t);
@@ -4167,9 +4636,14 @@ document.addEventListener("click", ev => {
   if (t.id === "brRetry") { BR.wrong = false; return renderBrowse(); }
   if (d.edit) { const e = byId(d.edit); if (e) editDialog(e); return; }
   if (d.line) { const n = lineById(d.line); if (n) lineDialog(n); return; }
+  if (d.day) { FIX = FIX && FIX.key === d.day ? null : startFix(d.day); return paintTrail(FIX ? "fixTo" : `[data-day="${CSS.escape(d.day)}"]`); }
+  if (t.id === "fixNo") { const k = FIX && FIX.key; FIX = null; return paintTrail(`[data-day="${CSS.escape(k || "")}"]`); }
+  if (t.id === "fixSave") return saveDay(t);
+  if (t.id === "fixGone") return saveDay(t, true);
+  if (d.lkind) { quoting = d.lkind === "q"; paintTrail("lineNew"); return; }
   if (d.delline) return removeLine(t);
   if (t.id === "saveLine") return saveLineEdit(t);
-  if (t.id === "allLines") { allLines = S.cur; const at = $("detail").scrollTop; $("lines").outerHTML = linesHTML(byId(S.cur)); $("detail").scrollTop = at; return document.querySelectorAll("#lines .mlines button")[LINES_SHOWN].focus({preventScroll: true}); }
+  if (t.id === "allLines") { allLines = S.cur; const at = $("detail").scrollTop; $("lines").outerHTML = linesHTML(byId(S.cur)); $("detail").scrollTop = at; return document.querySelectorAll("#lines .mlines li")[LINES_SHOWN].querySelector("button").focus({preventScroll: true}); }
   if (d.where) { const e = byId(d.where); if (e) whereDialog(e); return; }
   if (d.ep) return pickEpisode(Number(d.ep));
   if (d.step) { const e = byId(d.step); if (e) stepProgress(e); return; }
@@ -4294,6 +4768,7 @@ document.addEventListener("click", ev => {
     if (sg.dataset.seg === "status" && dlg.querySelector("#own") && d.v === "Wishlist") { const a = dlg.querySelector("#f-access"); if (a && !a.value) a.value = "Not Owned"; }
     if (sg.dataset.seg === "rstatus") dlg.querySelectorAll("[data-run-when]").forEach(x => { x.hidden = x.dataset.runWhen !== d.v; });
     if (sg.dataset.seg === "punit") paintUnit(d.v);
+    if (sg.dataset.seg === "mkind") $("m-byWrap").hidden = d.v !== "q";
     if (sg.dataset.seg === "nkind") { NOTE.kind = d.v; $("n-text").placeholder = NOTE_KINDS[d.v]; }
     if (sg.dataset.seg === "season") return pickSeason(Number(d.v));
     if (sg.dataset.seg.endsWith("when")) showWhen(sg.dataset.seg.slice(0, -4));
@@ -4319,8 +4794,10 @@ dlg.addEventListener("keydown", ev => {
 });
 dlg.addEventListener("submit", ev => { if (!ev.submitter || ev.submitter.value !== "cancel") ev.preventDefault(); });
 phone.addEventListener("change", () => { if (S.loaded) render(); });
-dlg.addEventListener("input", ev => { slideProgress(ev.target); if (ev.target.id === "d-ep") typeEpisode(ev.target); if (ev.target.id === "d-prog") autoFinish(); if (ev.target.id === "d-prog" || ev.target.id === "d-review") paintFinish(); if (ev.target.id === "favQ") drawFavGrid(); if (ev.target.id === "findQ") drawFound(); if (ev.target.id === "laddQ") drawListAdd(); if (ev.target.id === "l-ids") drawListRows(); if (ev.target.id === "s-initials") drawLook(); if (ev.target.id === "g-year") goalTypeFields(); });
+dlg.addEventListener("input", ev => { slideProgress(ev.target); if (ev.target.id === "d-ep") typeEpisode(ev.target); if (ev.target.id === "d-prog") autoFinish(); if (ev.target.id === "d-prog" || ev.target.id === "d-review") paintFinish(); if (ev.target.id === "favQ") drawFavGrid(); if (ev.target.id === "findQ") drawFound(); if (ev.target.id === "laddQ") drawListAdd(); if (ev.target.id === "stQ") drawStories(); if (ev.target.id === "bestQ") drawBestAdd(); if (ev.target.id === "l-ids") drawListRows(); if (ev.target.id === "s-initials") drawLook(); if (ev.target.id === "g-year") goalTypeFields(); });
 document.addEventListener("input", ev => { if (ev.target.id !== "lq") return; S.q = ev.target.value; renderLibrary(); });
+document.addEventListener("focusout", ev => { if (ev.target.id === "bestWhy") keepWhy(); });
+document.addEventListener("keydown", ev => { if (ev.target.id === "bestWhy" && ev.key === "Enter" && !ev.isComposing) { ev.preventDefault(); keepWhy(); BO.on = ""; redrawBest(); } if (FIX && ev.target.dataset && ev.target.dataset.fix && ev.key === "Enter") { ev.preventDefault(); saveDay($("fixSave")); } });
 document.addEventListener("keydown", ev => {
   const r = ev.target.closest && ev.target.closest("tr[data-row]");
   if (r && (ev.key === "Enter" || ev.key === " ")) { ev.preventDefault(); return openEntry(r.dataset.row, 0, r); }
@@ -4599,7 +5076,7 @@ async function openNotebook(session){
   if (A.switching && !firstTime && session.user.is_anonymous) return;   // a guest is on the log-in page; coming back to the tab shouldn't close it, unless the email was confirmed in another one
   A.switching = false;
   const before = S.uid || A.last; A.last = session.user.id;   // A.last: whose log is still in this page after a log-out in another tab
-  if (firstTime && before && before !== session.user.id) { DB.prof = null; DB.ent = []; DB.rep = []; DB.goa = []; DB.lis = []; S.loaded = false; S.view = "home"; S.list = ""; S.pendingOpen = ""; S.q = ""; S.narrow = {}; Object.assign(BR, BR_ANY, {shelves: null, grid: null}); hideEntry(); routeStart(true); rebuild(); }   // someone else's log was open here
+  if (firstTime && before && before !== session.user.id) { DB.prof = null; DB.ent = []; DB.rep = []; DB.goa = []; DB.lis = []; DB.sto = []; DB.bes = []; TRAIL.clear(); BACK = null; S.loaded = false; S.view = "home"; S.list = ""; S.pendingOpen = ""; S.q = ""; S.narrow = {}; Object.assign(BR, BR_ANY, {shelves: null, grid: null}); hideEntry(); routeStart(true); rebuild(); }   // someone else's log was open here
   S.session = session; S.uid = session.user.id; S.canWrite = true; S.sample = true;
   S.guest = !!session.user.is_anonymous;
   S.needsPass = !S.guest && !!(session.user.user_metadata && session.user.user_metadata.needs_password);
@@ -4671,7 +5148,7 @@ function saidHTML(key){
 const SHARED_LINES = 3, wholeNotes = new Set();   // of each title, until "Show all" is chosen
 function sharedLines(e){
   const all = linesOf(e), few = wholeNotes.has(e["Title ID"]) ? all : all.slice(0, SHARED_LINES);
-  return `<ul class="mlines" data-lines="${esc(e["Title ID"])}">${few.map(n => `<li><div><span class="at">${esc(n.place || "")}</span> <div class="tx">${saidHTML("line:" + n.id)}</div> <small>${esc(lineDay(n))}</small></div></li>`).join("")}</ul>${few.length < all.length ? `<button class="lnk" data-morelines="${esc(e["Title ID"])}" aria-label="Show all ${all.length} lines about ${esc(titleOf(e)["Title"])}">Show all ${all.length} lines</button>` : ""}`;
+  return `<ul class="mlines" data-lines="${esc(e["Title ID"])}">${few.map(n => `<li${n.quote ? ` class="qt"` : ""}><div><span class="at">${esc(n.place || "")}</span> <div class="tx">${saidHTML("line:" + n.id)}</div> <small>${esc(lineDay(n))}${n.said_by ? `<span>Said by ${esc(n.said_by)}</span>` : ""}</small></div></li>`).join("")}</ul>${few.length < all.length ? `<button class="lnk" data-morelines="${esc(e["Title ID"])}" aria-label="Show all ${all.length} lines about ${esc(titleOf(e)["Title"])}">Show all ${all.length} lines</button>` : ""}`;
 }
 function renderShared(){
   const all = mineAll().sort((a, b) => SHARED_ORDER.indexOf(a["Status"]) - SHARED_ORDER.indexOf(b["Status"]) || b["Added"].localeCompare(a["Added"]));

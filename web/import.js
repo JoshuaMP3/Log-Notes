@@ -135,8 +135,8 @@ window.LNImport = (() => {
   /* ---------- a Log Notes backup, made by download.js ---------- */
   const pick = (row, keys) => Object.fromEntries(keys.filter(k => row[k] != null).map(k => [k, row[k]]));
   const TITLE = ["title", "media_type", "creator", "year", "release_date", "genres", "series", "series_order", "part_type", "total", "unit", "length", "hours_main", "hours_full", "length_source", "source", "source_id", "cover_url", "seasons", "aired", "ended"];
-  const ENTRY = ["status", "priority", "progress", "progress_unit", "up_next", "started", "finished", "format", "access", "copy", "store", "tags", "notes", "dlc_expansions", "rating", "recommended", "review", "review_date", "review_spoilers", "notes_spoilers", "added_at"];
-  const LINE = ["place", "line", "spoilers", "written_at"];
+  const ENTRY = ["status", "priority", "progress", "progress_unit", "own_total", "up_next", "started", "finished", "format", "access", "copy", "store", "tags", "notes", "dlc_expansions", "rating", "recommended", "review", "review_date", "review_spoilers", "notes_spoilers", "added_at"];
+  const LINE = ["place", "line", "spoilers", "quote", "said_by", "written_at"];
   const STEP = ["saved_at", "before", "after", "unit", "status"];
   const RUN = ["run_no", "status", "format", "started", "finished", "how_its_going", "updated_rating", "added_at"];
   const GOAL = ["year", "goal_type", "media_type", "target", "details", "goal", "visibility", "count_repeats", "added_at"];
@@ -152,7 +152,8 @@ window.LNImport = (() => {
       entry: pick(e, ENTRY), price: e.target_price, runs: (d.replays || []).filter(r => r.entry_id === e.id).map(r => pick(r, RUN)),
       lines: (d.margin_notes || []).filter(n => n.entry_id === e.id && n.line).map(n => pick(n, LINE)),
       steps: (d.progress_steps || []).filter(s => s.entry_id === e.id && s.saved_at && s.after != null).map(s => pick(s, STEP))}));   // backups from before December 31, 2026 have none
-    return {items, goals: (d.goals || []).map(g => pick(g, GOAL)), lists: (d.lists || []).map(l => pick(l, LIST))};   // backups from before December 24, 2026 have no lists
+    return {items, goals: (d.goals || []).map(g => pick(g, GOAL)), lists: (d.lists || []).map(l => pick(l, LIST)),
+      stories: (d.stories || []).filter(x => Array.isArray(x.titles)).map(x => pick(x, ["titles"])), best: (d.best_of || []).filter(x => x.year && Array.isArray(x.picks)).map(x => pick(x, ["year", "picks"]))};   // backups from before December 24, 2026 have no lists
   }
 
   const READERS = {"Goodreads": goodreads, "Letterboxd": letterboxd, "MyAnimeList": myanimelist, "Log Notes": backup};
