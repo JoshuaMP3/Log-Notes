@@ -2276,7 +2276,7 @@ function pagesHTML(e){
 async function savePages(){
   const e = byId(pagesFor), box = $("pagesIn"), n = Math.round(num(box.value) || 0), cat = num((S.titles.get(e["Title ID"]) || {})["Total"]), was = e["Own Total"];
   if (!(n > 0 && n <= 100000) && !(box.value.trim() === "" && was)) { toast("Type the number of pages, such as 320."); return box.focus(); }
-  if (n && e["Progress"] >= n) { toast(`You’re on page ${e["Progress"]}, so it has to be more than that.`); return box.focus(); }
+  if (n && e["Progress"] >= n) { toast(`You’re on page ${e["Progress"]}, so the total has to be more than that.`); return box.focus(); }
   try {
     await updateRow("Library", e["Entry ID"], {"Own Total": !n || n === cat ? null : n}); pagesFor = ""; render(); const b = $("pagesOpen"); if (b) b.focus({preventScroll: true});
     toast(n ? `Your copy has ${n} pages.` : "Back to the catalog’s number.", async () => { try { await updateRow("Library", e["Entry ID"], {"Own Total": was}); render(); } catch (err) { toast(errText(err)); } });
