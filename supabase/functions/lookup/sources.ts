@@ -173,6 +173,11 @@ export async function ani(query: string, variables: Record<string, unknown>): Pr
   check(r, "AniList");
   return (await r.json())?.data ?? null;
 }
+/* AniList often knows only the year or the month of something new. The date is then still to be announced, and the year is kept. */
+function stillToCome(sd: any): boolean {
+  const now = new Date(), y = now.getUTCFullYear();
+  return sd.year > y || sd.year === y && sd.month > now.getUTCMonth() + 1;
+}
 export function aniTitle(m: any, type: AniType): Found {
   const story = (m.staff?.edges ?? []).filter((e: any) => /^(story\b|art( \(.*)?$|original (story|creator|work))/i.test(e.role))   // not letterers, translators or assistants
     .map((e: any) => String(e.node?.name?.full ?? "").replace(/\s+/g, " ").trim()).filter(Boolean);
@@ -180,7 +185,7 @@ export function aniTitle(m: any, type: AniType): Found {
   return {
     title: String(m.title?.english || m.title?.romaji || "").trim(),
     creator: type === "ANIME" ? (m.studios?.nodes ?? []).map((s: any) => s.name).slice(0, 2).join(", ") || null : [...new Set(story)].slice(0, 2).join(", ") || null,
-    year: sd.year ?? null, releaseDate: isoDay(sd.year, sd.month, sd.day) ?? (sd.year ? null : "TBA"),
+    year: sd.year ?? null, releaseDate: isoDay(sd.year, sd.month, sd.day) ?? (!sd.year || stillToCome(sd) ? "TBA" : null),
     genres: (m.genres ?? []).slice(0, 3), series: null,
     total: type === "ANIME" ? m.episodes ?? null : m.chapters ?? null, unit: type === "ANIME" ? "episodes" : "chapters",
     next: soon ? { episode: soon.episode, date: new Date(soon.airingAt * 1000).toISOString() } : null,

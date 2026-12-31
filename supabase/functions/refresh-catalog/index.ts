@@ -4,7 +4,7 @@
 //   1. adds popular, top-rated and upcoming movies from TMDB (needs TMDB_API_KEY or TMDB_READ_TOKEN)
 //   2. adds popular and top-rated TV shows from TMDB, and asks which of the shows it has got new episodes and when the next one is out
 //   3. adds popular and upcoming games from IGDB (needs TWITCH_CLIENT_ID and TWITCH_CLIENT_SECRET)
-//   4. re-checks release dates for titles that aren't out yet
+//   4. re-checks release dates for titles that aren't out yet (those from AniList in step 5)
 //   5. asks how popular the catalog's titles are right now, for the Browse page. AniList says in the same answer when the next episode of an anime is out
 //   6. deletes descriptions that are five months old, because TMDB lets its data be kept for six, and month-old answers about where to watch
 // A part whose keys are missing is skipped, not failed. Every run is logged in catalog_sync_runs.
@@ -293,10 +293,11 @@ async function gamePopularity(): Promise<void> {
 /* Asks only about titles that people have added to the catalog, 50 at a time, and slowly enough for its limit of 30 requests a minute.
    "trending" is how much is happening around a title at the moment. Many older titles have the same small number, so of those,
    the one on more people's lists comes first. */
-async function refreshAnime(): Promise<void> {
+async function refreshAnime(): Promise<number> {
+  let dates = 0;
   const next: Record<string, NextEpisode | null> = {}, scores: Record<string, Record<string, number>> = { Anime: {}, Manga: {} };
   for (let from = 0; ; from += 50) {
-    const { data, error } = await db.from("titles").select("id,media_type,source_id").eq("source", "AniList").order("id").range(from, from + 49);
+    const { data, error } = await db.from("titles").select("id,media_type,source_id,release_date,year").eq("source", "AniList").order("id").range(from, from + 49);
     if (error) throw error;
     const rows = data.filter((r) => r.media_type in scores && /^\d+$/.test(r.source_id ?? ""));
     if (from && rows.length) await new Promise((r) => setTimeout(r, 2100));
@@ -306,6 +307,13 @@ async function refreshAnime(): Promise<void> {
       if (!m) continue;
       scores[r.media_type][r.source_id] = m.trending + Math.min(m.popularity / 1e7, 0.99);
       if (r.media_type === "Anime") next[r.id] = soon ? { episode: soon.episode, date: new Date(soon.airingAt * 1000).toISOString() } : null;
+      /* A title that isn't out yet gets its date once AniList has the whole day. Until then only its year can change. */
+      if (r.release_date !== "TBA" && !(r.release_date >= today())) continue;
+      const { year, month, day } = m.startDate ?? {}, two = (n: number) => String(n).padStart(2, "0");
+      const release_date = year && month && day ? `${year}-${two(month)}-${two(day)}` : "TBA";
+      if (release_date === r.release_date && (year ?? null) === r.year) continue;
+      const { error: e } = await db.from("titles").update({ release_date, year: year ?? null }).eq("id", r.id);
+      if (!e) dates++;
     }
     if (data.length < 50) break;
   }
@@ -313,11 +321,12 @@ async function refreshAnime(): Promise<void> {
     ...Object.entries(scores).map(([medium, s]) => db.rpc("save_popularity", { medium, from_source: "AniList", scores: s })), db.rpc("save_next_episodes", { found: next }),
   ]);
   for (const { error } of saved) if (error) throw error;
+  return dates;
 }
 async function anilist(ids: number[]): Promise<Map<string, any>> {
   const r = await fetch("https://graphql.anilist.co", {
     method: "POST", headers: { "content-type": "application/json", accept: "application/json" },
-    body: JSON.stringify({ query: "query ($ids: [Int]) { Page(perPage: 50) { media(id_in: $ids) { id trending popularity nextAiringEpisode { episode airingAt } } } }", variables: { ids } }),
+    body: JSON.stringify({ query: "query ($ids: [Int]) { Page(perPage: 50) { media(id_in: $ids) { id trending popularity startDate { year month day } nextAiringEpisode { episode airingAt } } } }", variables: { ids } }),
   });
   if (!r.ok) throw new Error(`AniList: HTTP ${r.status}`);
   return new Map((await r.json()).data.Page.media.map((m: any) => [String(m.id), m]));
@@ -363,6 +372,8 @@ Deno.serve(async (req) => {
     haveTmdb && moviePopularity("movie", "Movie"), haveTmdb && moviePopularity("tv", "TV Series"), haveIgdb && gamePopularity(), refreshAnime(),
   ]);
   popular.forEach((r) => { if (r.status === "rejected") result.errors.push("Popularity: " + (r.reason?.message ?? r.reason)); });
+  const anime = popular[3];
+  if (anime.status === "fulfilled") result.dates_updated += anime.value as number;
   const { error: ranking } = await db.rpc("rank_popular");
   if (ranking) result.errors.push("Popularity: " + ranking.message);
   const daysAgo = (n: number) => new Date(Date.now() - n * 864e5).toISOString();
