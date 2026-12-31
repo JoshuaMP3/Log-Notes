@@ -1,6 +1,6 @@
 /* Help, Privacy, Terms and "not found" stand on their own, so they bring the basics that index.html has built in. dark.css changes the colors. */
-:root{color-scheme:light;--paper:#F1F6FD;--desk:#E8EDF5;--tab:#DCE3ED;--white:#FFFFFF;--ink:#091726;--muted:#5B6775;--line:#CFD5DE;
---primary:#77A3D8;--ptext:#4973A5;--accent:#7964AE;--gtint:#D6EADB;--wtint:#F3E3C3;--bad:#C25E55;--action:#2F5FA7;--stamp:#7964AE;--pad:#E9E4F4;
+:root{color-scheme:light;--paper:#F1F6FD;--desk:#E8EDF5;--tab:#DCE3ED;--white:#FFFFFF;--ink:#091726;--muted:#596573;--line:#CFD5DE;
+--primary:#77A3D8;--ptext:#446C9D;--accent:#7964AE;--gtint:#D6EADB;--wtint:#F3E3C3;--bad:#C25E55;--action:#2F5FA7;--stamp:#7964AE;--pad:#E9E4F4;
 --sans:"Familjen Grotesk",system-ui,sans-serif;--type:"Courier Prime",ui-monospace,Menlo,monospace}
 *{box-sizing:border-box;min-width:0}
 html{background:var(--desk)}
