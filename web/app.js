@@ -1161,7 +1161,7 @@ function renderLibrary(){
   else body = show(rows);
   if (rest.length) body += `<section class="rest"><h2 class="sec">Elsewhere in your library</h2>${show(rest)}</section>`;
   const page = `<div class="pad">
-   <div class="headrow"><div><h1 class="h1">Library</h1><p class="lede">${all.some(e => e.Example) ? "Example titles, only for the tour." : all.length ? `${plural(all.length, "title")}: ${mediaCount(all)}.` : "Nothing here yet."}</p></div>${libTabs("library")}
+   <div class="headrow"><div><h1 class="h1">Library</h1><p class="lede">${all.some(e => e.Example) ? "Example titles, only for the tour." : all.length ? `${plural(all.length, "title")}: ${mediaCount(all)}.` : "Nothing here yet."}</p></div>${severalBtn()}${libTabs("library")}
     <div class="ctl"><label><span class="sr">Search the library</span><input id="lq" type="search" placeholder="Search titles, creators, tags" value="${esc(S.q)}"></label>
      <label class="muted" style="display:flex;gap:8px;align-items:center;font-size:14px">Sort <select id="sortSel"><option value="added">Recently added</option><option value="title">Title A to Z</option><option value="score">Highest score</option><option value="progress">Most progress</option><option value="release">Release date</option></select></label>
      <div class="seg2" role="group" aria-label="View"><button id="m-grid" aria-pressed="${S.mode === "grid"}">Covers</button><button id="m-list" aria-pressed="${S.mode === "list"}">Rows</button></div></div></div>
@@ -1319,7 +1319,7 @@ function reviewHTML(e){
     <p class="by">${esc([mediaName(t["Media Type"]).replace(/s$/, ""), [t["Creator"], t["Year"]].filter(Boolean).join(", ")].filter(Boolean).join(", "))}</p>
     ${e["Review"] ? `<p class="txt">${esc(e["Review"])}</p>` : ""}
     ${tags.length ? `<div class="tagrow" style="margin-top:14px">${tags.map(x => `<span>${esc(x)}</span>`).join("")}</div>` : ""}</div>
-   <div class="side">${ns ? `<span class="bigstamp" aria-label="${esc(ns.score)} out of 10">${esc(ns.score)}</span><span class="muted" style="font-size:13px">out of 10${ns.from ? ", " + ns.from : ""}</span>` : ""}
+   <div class="side">${ns ? `<div class="rv-got">${pictureBtn(e, "rp-at icon")}<span class="bigstamp" aria-label="${esc(ns.score)} out of 10">${esc(ns.score)}</span></div><span class="muted" style="font-size:13px">out of 10${ns.from ? ", " + ns.from : ""}</span>` : ""}
     ${e["Recommended"] === "Recommended" ? `<span class="badge b-good">Recommended</span>` : e["Recommended"] ? `<span class="badge b-plain">Not recommended</span>` : ""}
     ${e["Review Date"] ? `<span class="type muted" style="font-size:13px">${esc(/^\d{4}$/.test(e["Review Date"]) ? e["Review Date"] : fmtDate(e["Review Date"]))}</span>` : ""}
     ${canEdit() ? `<button class="lnk" data-review="${esc(e["Entry ID"])}" aria-label="Edit review of ${esc(t["Title"])}">Edit review</button>` : ""}</div></article>`;
@@ -1805,7 +1805,7 @@ function detailHTML(e){
   return `<div class="wrap" style="padding-right:28px">
   ${topHTML(e)}
   <div class="dsheet dstep ${S.dir < 0 ? "back" : ""}">
-   ${phoneHead(t, ns ? `<span class="ph-score" aria-label="${esc(ns.score)} out of 10">${esc(ns.score)}/10</span>` : `<p>Not scored yet</p>`)}
+   ${phoneHead(t, ns ? `<div class="ph-got"><span class="ph-score" aria-label="${esc(ns.score)} out of 10">${esc(ns.score)}/10</span>${pictureBtn(e, "rp-at")}</div>` : `<p>Not scored yet</p>`)}
    ${posterHTML(t, own ? `<button class="lnk" data-pic="${esc(e["Entry ID"])}" style="margin-top:10px">Change cover</button>` : "")}
    <div class="dmain">
     <p class="by">${esc(byLine(t))}</p>
@@ -1826,7 +1826,7 @@ function detailHTML(e){
    <aside class="dside">
     <div class="scorecard"><h2>${own ? "Your score" : "Score"}</h2>
      ${ns ? `<div style="display:flex;align-items:center;gap:14px;margin-top:10px"><span class="bigstamp" aria-label="${esc(ns.score)} out of 10">${esc(ns.score)}</span><span class="muted" style="font-size:15px;line-height:1.4">out of 10${ns.from ? `,<br>${ns.from}` : e["Review Date"] ? `,<br>given ${esc(/^\d{4}$/.test(e["Review Date"]) ? e["Review Date"] : shortDate(e["Review Date"]))}` : ""}</span></div>
-      <div class="tenbar" aria-hidden="true">${Array.from({length: 10}, (_, k) => `<i class="${k < Math.round(ns.score) ? "on" : ""}"></i>`).join("")}</div>` : `<p class="muted" style="margin:8px 0 0">Not scored yet.</p>`}
+      <div class="tenbar" aria-hidden="true">${Array.from({length: 10}, (_, k) => `<i class="${k < Math.round(ns.score) ? "on" : ""}"></i>`).join("")}</div>${canPicture(e) ? `<div style="margin-top:12px">${pictureBtn(e, "rp-at")}</div>` : ""}` : `<p class="muted" style="margin:8px 0 0">Not scored yet.</p>`}
      ${e["Recommended"] ? `<p style="margin:14px 0 0"><span class="badge ${e["Recommended"] === "Recommended" ? "b-good" : "b-plain"}">${e["Recommended"] === "Recommended" ? "Recommended" : "Not recommended"}</span></p>` : ""}</div>
     ${own ? `<div class="upbar">${acts[0].replace('class="btn"', 'class="btn ink"')}</div>${acts.slice(1).join("")}${act("pick", "Add to a list")}${alsoTold(e["Title ID"]).length ? "" : `<button class="btn" data-story="${esc(e["Title ID"])}">Link the same story</button>`}
      <div class="delrow"><button class="btn del" data-delentry="${esc(e["Entry ID"])}">${TRASH}Remove from library</button></div>` : `<p class="ro">You’re looking at ${esc(S.viewing)}’s library.</p>`}
@@ -2265,6 +2265,80 @@ async function bestPicture(btn){
   const yr = bestYear(), d = {who: S.viewing, year: yr, picks: bestPicks(yr).map(p => { const t = titleOf(asEntry(p.id)); return {title: t["Title"], media: t["Media Type"], src: artSrc(t), color: mcol(t["Media Type"]), why: p.why || ""}; })};
   btn.disabled = true;
   try { const r = await LNRecap.saveBest(d), left = LNRecap.missingBest(d); if (r !== "cancelled" && (r === "saved" || left)) toast((r === "saved" ? "Picture saved to your downloads." : "Picture shared.") + (left ? ` ${plural(left, "cover")} couldn’t be copied, so the picture shows the title instead.` : "")); }
+  catch (e) { toast("The picture didn’t save: " + errText(e)); }
+  btn.disabled = false;
+}
+
+/* ---------- pictures of ratings ----------
+   One title as the note from the saving animation, or several covers on the Log It card. rated.js draws them, and what's shown is what gets saved. */
+const PIC_MOST = 9, PIC_SHOWN = 24, PIC_ICON = `<svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="3.5" width="15" height="13" rx="2"/><circle cx="7" cy="8" r="1.4"/><path d="m3 14.5 4.2-3.8 2.6 2.2 3.4-3.6 4 4"/></svg>`;
+let PIC = null, picShape = "tall";   // the open picture window: the entry, or the picks and their heading, and what's left off
+const canPicture = e => canEdit() && !e.New && !!newestScore(e);
+const pictureBtn = (e, cls) => canPicture(e) ? `<button type="button" class="${cls}" data-rated="${esc(e["Entry ID"])}"${/\bicon\b/.test(cls) ? ` aria-label="Save a picture of ${esc(titleOf(e)["Title"])}" title="Save a picture"` : ""}>${PIC_ICON}${/\bicon\b/.test(cls) ? "" : "Save a picture"}</button>` : "";
+/* What can go on one picture, newest score first. */
+const pictured = () => mineAll().filter(newestScore).map(e => ({e, at: newestScore(e).d || e["Review Date"] || e["Added"] || ""})).sort((a, b) => String(b.at).localeCompare(String(a.at))).map(x => x.e);
+const severalBtn = () => canEdit() && mineAll().filter(newestScore).length > 1 ? `<button type="button" class="btn" data-several>Make a picture</button>` : "";
+const pictureItem = e => { const id = e["Entry ID"], t = titleOf(e); if (!PIC.items.has(id)) PIC.items.set(id, {title: t["Title"], media: t["Media Type"], src: artSrc(t), score: newestScore(e).score}); return PIC.items.get(id); };
+/* "Dec 15, 2026, finished", or "watched again" when the score comes from a later time. */
+function pictureDate(e){
+  const x = timesOf(e).filter(x => x.score != null).pop(), st = x.r ? x.r["Status"] : e["Status"], day = x.r ? x.r["Finished"] : e["Finished"];
+  return st === "Finished" && day ? `${fmtDate(day)}, ${label("Finished", titleOf(e)["Media Type"]).toLowerCase()}${x.r ? " again" : ""}` : "";
+}
+function pictureData(){
+  const root = document.documentElement, look = root.dataset.look || "", on = k => !PIC.off.has(k);
+  const d = {shape: picShape, look, desk: look && getComputedStyle(root).getPropertyValue("--dye").trim() || "#B3C1D6", name: on("name") ? S.viewing + "’s log" : ""};
+  if (PIC.picks) return Object.assign(d, {heading: PIC.heading.trim(), items: PIC.picks.map(id => pictureItem(byId(id)))});
+  return Object.assign(pictureItem(PIC.e), d, {date: on("date") ? pictureDate(PIC.e) : "", review: on("review") && !PIC.e["Review Spoilers"] ? PIC.e["Review"] || "" : ""});
+}
+async function paintPicture(play){
+  const cv = $("rpCard"); if (!cv) return;
+  const d = pictureData(); cv.classList.toggle("sq", picShape === "square");
+  cv.setAttribute("aria-label", d.items ? `The picture: ${d.heading ? d.heading + ", " : ""}${d.items.map(p => `${p.title} ${p.score} out of 10`).join(", ")}` : `The picture: ${d.title}, ${d.score} out of 10`);
+  await LNRated.show(cv, d, play && !reduce);
+  const left = LNRated.missing(d), box = $("rpMiss"); if (!box || !PIC) return;
+  box.hidden = !left; box.textContent = left ? `${d.items ? plural(left, "cover") : "This cover"} can’t be copied into a picture, so ${left > 1 ? "their titles are" : "the title is"} written instead.` : "";
+}
+const pictureCard = (media, head, body) => `<form method="dialog" class="lcard ucard rpic" style="--mc:${mcol(media)}${media === "Movie" ? ";--mt:#fff" : ""}"><div class="lc-tabs" id="rpTabs"><span class="utab">${esc(MKEY[media] || media)}</span></div>
+  <div class="dh"><h3>${head}</h3><button class="x" value="cancel" aria-label="Close">×</button></div>
+  <div class="db"><div class="rp-see"><canvas id="rpCard" width="540" height="960" role="img"></canvas><p class="empty-note" id="rpMiss" role="status" hidden></p></div><div class="rp-pick">${body}</div></div>
+  <div class="df"><button type="button" class="btn act" id="rpSave">${LNRecap.canShare() ? "Share picture" : "Save picture"}</button></div></form>`;
+const pictureShape = () => `<div><p class="lab" id="rpShapeLab">Shape</p><div class="seg" role="group" aria-labelledby="rpShapeLab">${[["tall", "Tall, for stories"], ["square", "Square, for posts"]].map(([k, l]) => `<button type="button" data-rpshape="${k}" aria-pressed="${k === picShape}">${l}</button>`).join("")}</div></div>`;
+const pictureParts = (parts, note) => `<div><p class="lab" id="rpOnLab">What’s on it</p><div class="seg" role="group" aria-labelledby="rpOnLab">${parts.map(([k, l]) => `<button type="button" data-rppart="${k}" aria-pressed="true">${l}</button>`).join("")}</div>${note ? `<p class="empty-note" style="margin:10px 0 0">${note}</p>` : ""}</div>`;
+function ratedDialog(e){
+  if (!e || !canPicture(e)) return;
+  PIC = {e, off: new Set(), items: new Map()}; const hid = e["Review"] && e["Review Spoilers"];
+  openDlg(pictureCard(titleOf(e)["Media Type"], "Save a picture", pictureShape() + pictureParts([...(e["Review"] && !hid ? [["review", "My review"]] : []), ...(pictureDate(e) ? [["date", "The date"]] : []), ["name", "My name"]], hid ? "Your review has spoilers, so it stays off the picture." : "")));
+  paintPicture(true);
+}
+function severalDialog(){
+  const all = pictured(), these = medium() === "All" ? all : all.filter(e => titleOf(e)["Media Type"] === medium());
+  PIC = {picks: (these.length ? these : all).slice(0, PIC_MOST).map(e => e["Entry ID"]), heading: "Rated lately", off: new Set(), items: new Map()};
+  openDlg(pictureCard("Video Game", "Make a picture", `<div><label class="lab" for="rpHead">Heading</label><div class="f"><input id="rpHead" maxlength="24" autocomplete="off" value="Rated lately"></div></div>${pictureShape()}
+   <div><p class="lab"><span id="rpCovLab">Up to nine ratings</span><b id="rpCount" role="status"></b></p>${all.length > PIC_SHOWN ? `<div class="f"><input id="rpFind" type="search" aria-label="Find a title" placeholder="Find a title" autocomplete="off" enterkeyhint="search"></div>` : ""}<ul class="rp-cov" id="rpCov" aria-labelledby="rpCovLab"></ul><p class="empty-note" id="rpMore" role="status"></p></div>${pictureParts([["name", "My name"]])}`));
+  drawPictured(); paintPicture(true);
+}
+/* The covers to pick from. Without a search, the picked ones are always among them. */
+function drawPictured(){
+  const q = $("rpFind") ? $("rpFind").value.trim() : "", all = pictured().filter(e => !q || fitsWords(e, q)), shown = all.filter((e, i) => i < PIC_SHOWN || !q && PIC.picks.includes(e["Entry ID"]));
+  $("rpCov").innerHTML = shown.map(e => { const t = titleOf(e), n = newestScore(e).score, id = e["Entry ID"]; return `<li><button type="button" data-rpick="${esc(id)}" aria-pressed="${PIC.picks.includes(id)}" aria-label="${esc(t["Title"])}, ${esc(n)} out of 10" style="--m:${mcol(t["Media Type"])}">${coverBox(t, "")}<small>${esc(n)}</small></button></li>`; }).join("");
+  $("rpMore").textContent = !all.length ? "No rated titles match that search." : all.length > shown.length ? `Showing ${shown.length} of ${all.length} ratings. Search to find the rest.` : "";
+  countPictured();
+}
+function countPictured(){
+  const media = [...new Set(PIC.picks.map(id => titleOf(byId(id))["Media Type"]))];
+  $("rpCount").textContent = `${PIC.picks.length} of ${PIC_MOST}`; $("rpSave").disabled = !PIC.picks.length;
+  if (!media.length) return;
+  $("rpTabs").innerHTML = media.map(m => `<span class="utab" style="background:${mcol(m)};color:${m === "Movie" ? "#fff" : "#091726"}">${esc(MKEY[m] || m)}</span>`).join(""); dlg.querySelector(".rpic").style.setProperty("--mc", mcol(media[0]));
+}
+function pickPictured(b){
+  const id = b.dataset.rpick, had = PIC.picks.includes(id);
+  if (!had && PIC.picks.length >= PIC_MOST) return toast("Nine is the most that fit. Take one off first.");
+  PIC.picks = had ? PIC.picks.filter(x => x !== id) : [...PIC.picks, id]; b.setAttribute("aria-pressed", !had); countPictured(); paintPicture();
+}
+async function savePicture(btn){
+  const d = pictureData(), slug = (d.items ? d.heading : d.title).normalize("NFKD").replace(/[^\w\s-]/g, "").trim().toLowerCase().replace(/[\s_]+/g, "-").slice(0, 60);
+  btn.disabled = true;
+  try { if (await LNRated.save(d, `log-notes-${slug || "ratings"}.png`) === "saved") toast("Picture saved to your downloads."); }
   catch (e) { toast("The picture didn’t save: " + errText(e)); }
   btn.disabled = false;
 }
@@ -2887,7 +2961,7 @@ function addDialog(prefill){
 /* ----- saving: the cover is taped onto a notebook page, then the entry types itself in -----
    A tap, Enter, Space or Esc ends it early. o.saving: the save, if it's still going on. The finished note then stays until that's done, but never longer than the animation would. */
 async function postAnimation(o){
-  const post = $("post"), pg = $("notePg"), cv = $("noteCv"), tape = $("noteTape"), A = $("noteA"), B = $("noteB"), C = $("noteC"), car = $("noteCar"), done = $("noteDone");
+  const post = $("post"), pg = $("notePg"), cv = $("noteCv"), tape = $("noteTape"), A = $("noteA"), B = $("noteB"), C = $("noteC"), car = $("noteCar"), done = $("noteDone"), row = done.parentNode, pic = $("notePic");
   const media = o.media || "Video Game", t = o.t || {"Title ID": "", "Title": o.title, "Media Type": media};
   const d = new Date().toLocaleDateString(undefined, {month:"short", day:"numeric"});
   const a = `${d}, ${o.kind}`, b = o.title;
@@ -2901,23 +2975,24 @@ async function postAnimation(o){
   tape.style.background = TAPE[media] || "rgba(207,213,222,.9)";
   done.textContent = o.kind === "reviewed" ? "Review saved." : o.waited ? lastWords() : o.kind === "finished" ? (o.score != null || o.rated ? "Stamped and scored." : "Marked finished.") : "Added to your log, in ink.";
   const stampEl = ([txt, ink, tint]) => `<span class="note-st" style="color:${ink};border-color:${ink};background:${tint}">${esc(txt)}</span>`;
-  const els = [post, pg, cv, tape, C, done, car];
+  const els = [post, pg, cv, tape, C, row, car]; let wants = false; pic.hidden = o.score == null;
   els.forEach(n => n.getAnimations().forEach(x => x.cancel()));
   post.hidden = false;
   /* Everything on the note at once, for someone who prefers less motion and for an early end. */
-  const whole = () => { A.textContent = a; B.textContent = b; C.innerHTML = stamps.length ? stamps.map(stampEl).join("") : `<span class="typed">${esc(cTxt)}</span>`; car.style.visibility = "hidden"; done.style.opacity = ""; };
+  const whole = () => { A.textContent = a; B.textContent = b; C.innerHTML = stamps.length ? stamps.map(stampEl).join("") : `<span class="typed">${esc(cTxt)}</span>`; car.style.visibility = "hidden"; row.style.visibility = ""; };
   const since = Date.now(), ears = new AbortController(); let over = false;
   const ended = new Promise(end => {
     const stop = () => { if (Date.now() - since > 300) { over = true; end(); } };   // the second tap of a double tap on the button isn't meant for the note
+    pic.addEventListener("click", () => { wants = over = true; end(); }, {signal: ears.signal});
     post.addEventListener("click", stop, {signal: ears.signal});
     ["keydown", "keyup"].forEach(k => addEventListener(k, ev => {
-      if (!["Enter", " ", "Escape"].includes(ev.key)) return;
+      if (!["Enter", " ", "Escape"].includes(ev.key) || ev.target === pic && ev.key !== "Escape") return;   // the button is pressed like any other
       ev.preventDefault(); ev.stopPropagation(); if (k === "keydown" && !ev.repeat) stop();
     }, {capture: true, signal: ears.signal}));
   });
   const pause = ms => new Promise(go => setTimeout(() => { if (!over) go(); }, ms));   // after an early end, the rest never plays
   async function play(){
-    A.textContent = ""; B.textContent = ""; C.innerHTML = ""; car.style.visibility = "hidden"; done.style.opacity = "0";
+    A.textContent = ""; B.textContent = ""; C.innerHTML = ""; car.style.visibility = "hidden"; row.style.visibility = "hidden";
     const ease = "cubic-bezier(.2,.8,.3,1)";
     post.animate([{opacity:0}, {opacity:1}], {duration:200, easing:"ease-out"});
     pg.animate([{opacity:0, transform:"translateY(14px)"}, {opacity:1, transform:"none"}], {duration:220, easing:"ease-out"});
@@ -2933,11 +3008,11 @@ async function postAnimation(o){
     for (const st of stamps) { C.insertAdjacentHTML("beforeend", stampEl(st)); C.lastChild.animate([{opacity:0, transform:"scale(1.7) rotate(-10deg)"}, {opacity:1, transform:"scale(.94) rotate(-3deg)", offset:.7}, {opacity:1, transform:"rotate(-3deg)"}], {duration:280, easing:ease}); await pause(300); }
     if (cTxt) { C.innerHTML = `<span class="typed"></span>`; await type(C.firstChild, cTxt, 26); }
     await pause(320);
-    done.style.opacity = ""; done.animate([{opacity:0, transform:"translateY(6px)"}, {opacity:1, transform:"none"}], {duration:260, easing:"ease-out"});
-    await pause(900);
+    row.style.visibility = ""; row.animate([{opacity:0, transform:"translateY(6px)"}, {opacity:1, transform:"none"}], {duration:260, easing:"ease-out"});
+    await pause(pic.hidden ? 900 : 2600);   // long enough to reach the button. A tap anywhere else ends it
   }
   if (reduce) whole();
-  await Promise.race([reduce ? wait(1400) : play(), ended]);
+  await Promise.race([reduce ? wait(pic.hidden ? 1400 : 4000) : play(), ended]);
   if (over) {
     whole(); els.forEach(n => n.getAnimations().forEach(x => x.finish()));
     if (o.saving) await Promise.race([o.saving.catch(() => {}), wait((reduce ? 1400 : 3500) - (Date.now() - since))]);
@@ -2945,6 +3020,7 @@ async function postAnimation(o){
   if (!reduce) await post.animate([{opacity:1}, {opacity:0}], {duration: over ? 140 : 240, easing:"ease-in", fill:"forwards"}).finished;
   post.hidden = true; car.style.visibility = "hidden"; ears.abort();
   els.forEach(n => n.getAnimations().forEach(x => x.cancel()));
+  return wants;   // whoever asked for the note opens the picture window, once everything is saved
 }
 /* What someone typed as a release date. The database takes a whole date or TBA, so "2019" or "2019-05" only gives the year. Nothing back for anything else. */
 function releaseOf(text, year){
@@ -2996,15 +3072,16 @@ async function saveAdd(){
     await appendRow("Library", entry, line);
   })();
   const kind = status === "Finished" ? "finished" : "logged";
-  const [res] = await Promise.allSettled([save, postAnimation({t: ex, title, media, kind, status, score: entry["Rating"] ?? null, saving: save})]);
+  const [res, note] = await Promise.allSettled([save, postAnimation({t: ex, title, media, kind, status, score: entry["Rating"] ?? null, saving: save})]);
   if (res.status === "rejected") return toast(`“${title}” wasn’t saved. We kept what you entered, so open Log It to try again. ${errText(res.reason)}`);
   LNDraft.forget(kept);
   toast(`“${title}” is in your library.${line && typed.has(line.entry_id) ? " Your line didn’t save, so it’s waiting on the title’s page." : ""}`);
-  if (S.cur && pageOf(S.cur)["Title ID"] === titleId) return load();   // it was logged from its own page, which stays open
+  const picture = () => { if (note.value) ratedDialog(byId(entry["Entry ID"])); };
+  if (S.cur && pageOf(S.cur)["Title ID"] === titleId) { await load(); return picture(); }   // it was logged from its own page, which stays open
   S.filter = (GROUPS.find(g => g[1].includes(status)) || GROUPS[0])[0]; S.narrow = {}; S.q = ""; S.view = "library"; S.userFilter = true;
   if (S.media !== "All" && S.media !== media) { S.media = "All"; try { localStorage.setItem("ln-media", "All"); } catch {} }   // or the new title wouldn't show
   route();
-  await load();
+  await load(); picture();
 }
 
 /* ----- a score from 1 to 10, with an optional half point; pressing the picked number again clears it ----- */
@@ -3251,7 +3328,7 @@ async function saveEdit(e){
   try {
     await updateRow("Library", e["Entry ID"], after, lineRow({...e, ...after}, dlg.querySelector("#d-line")));
     Object.assign(e, after); LNDraft.forget(kept); typed.delete(e["Entry ID"]); render();
-    if (done) { const parts = laterParts(t); closeDlg(); await postAnimation({t, title: t["Title"], media: t["Media Type"], kind: "finished", score: after["Rating"], rated: !!after["Review Date"], waited: waited && !sendoff}); await afterNote(t, parts); }
+    if (done) { const parts = laterParts(t); closeDlg(); const pic = await postAnimation({t, title: t["Title"], media: t["Media Type"], kind: "finished", score: after["Rating"], rated: !!after["Review Date"], waited: waited && !sendoff}); await afterNote(t, pic ? [] : parts); if (pic) ratedDialog(byId(e["Entry ID"])); }
     else { toast("Saved."); closeDlg(); }
   } catch (err) { sendoff = null; toast(errText(err)); b.disabled = false; paintFinish(); }
 }
@@ -3293,8 +3370,9 @@ async function saveReview(btn){
     await updateRow("Library", e["Entry ID"], fields); Object.assign(e, fields); LNDraft.forget(kept); render();
     closeDlg();
     const t = titleOf(e), sc = newestScore(e), parts = finishing ? laterParts(t) : null;
-    await postAnimation({t, title: t["Title"], media: t["Media Type"], kind: finishing ? "finished" : "reviewed", score: rating ?? (sc ? sc.score : null), rec, rated: true, waited});
-    if (finishing) await afterNote(t, parts);
+    const pic = await postAnimation({t, title: t["Title"], media: t["Media Type"], kind: finishing ? "finished" : "reviewed", score: rating ?? (sc ? sc.score : null), rec, rated: true, waited});
+    if (finishing) await afterNote(t, pic ? [] : parts);
+    if (pic) ratedDialog(byId(e["Entry ID"]));
   } catch (err) { toast(errText(err)); btn.disabled = false; btn.textContent = "Save review"; }
 }
 
@@ -4401,6 +4479,8 @@ function listAddDialog(l){
   dlg.classList.add("tall"); drawListAdd();
 }
 dlg.addEventListener("close", () => { LA = ST2 = null; });
+dlg.addEventListener("close", () => { PIC = null; });
+dlg.addEventListener("input", ev => { if (ev.target.id === "rpHead") { PIC.heading = ev.target.value; paintPicture(); } if (ev.target.id === "rpFind") drawPictured(); });
 function drawListAdd(){
   const l = LA && listById(LA), box = $("laddQ"); if (!l || !box) return;
   const q = box.value.trim(), all = q ? findIn(q).titles : mineAll().sort((a, b) => String(b["Added"]).localeCompare(String(a["Added"])));
@@ -4610,6 +4690,12 @@ document.addEventListener("click", ev => {
   if (t.id === "bestEdit") { BO = {on: "", edit: true}; renderBest(); window.scrollTo(0, 0); return document.querySelector("[data-rank]").focus({preventScroll: true}); }
   if (t.id === "bestAdd") { keepWhy(); return bestAddDialog(); }
   if (t.id === "bestPic") return bestPicture(t);
+  if (d.rated) return ratedDialog(byId(d.rated));
+  if ("several" in d) return severalDialog();
+  if (d.rpshape) { picShape = d.rpshape; t.parentNode.querySelectorAll("button").forEach(x => x.setAttribute("aria-pressed", x === t)); return paintPicture(true); }
+  if (d.rppart) { const on = PIC.off.has(d.rppart); PIC.off[on ? "delete" : "add"](d.rppart); t.setAttribute("aria-pressed", on); return paintPicture(); }
+  if (d.rpick) return pickPictured(t);
+  if (t.id === "rpSave") return savePicture(t);
   if (d.bestold || d.bestpick) { keepWhy(); const e = byId(d.bestold || d.bestpick); if (e) { t.disabled = true; addBest(e, !e["Finished"]).finally(() => { t.disabled = false; }); } return; }
   if (d.story) { const e = asEntry(d.story); if (!e.New) storyDialog(e); return; }
   if (d.storypick) return pickStory(t);

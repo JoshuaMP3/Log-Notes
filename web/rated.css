@@ -1,0 +1,48 @@
+/* Pictures of ratings. The window is the same index card as Log It (card.css), with the picture on the left and the choices on the right. */
+.lcard.rpic .db{display:grid;grid-template-columns:330px minmax(0,1fr);background:none;overflow:hidden}
+.lcard.rpic .db>*{padding:22px 24px;border:0}
+.rp-see{display:grid;place-items:center;border-right:1.5px solid color-mix(in srgb,var(--accent) 42%,transparent)!important}
+.rp-see canvas{display:block;border-radius:8px;box-shadow:0 10px 22px -10px rgba(9,23,38,.55),0 1px 3px rgba(9,23,38,.2);width:282px;height:auto;aspect-ratio:1080/1920}
+.rp-see canvas.sq{aspect-ratio:1}
+.rp-pick{overflow-y:auto;overscroll-behavior:contain;padding:0!important}
+.rp-pick>div{padding:18px 24px;border-bottom:1px solid var(--rule)}
+.rp-pick>div:last-child{border-bottom:0}
+.rp-pick .lab{display:flex;justify-content:space-between;gap:10px;margin:0 0 10px;font-size:16px}
+.rp-pick .lab b{font-weight:700;color:var(--accent);white-space:nowrap}
+.rp-pick .seg{display:flex;flex-wrap:wrap}
+.lcard.rpic .db .seg button{min-height:44px;font-size:16px}
+.rp-pick #rpHead{width:100%;min-height:46px;font-size:20px;font-weight:700}
+.rp-pick #rpFind{width:100%;margin-bottom:14px}
+.rp-cov{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:16px 12px;list-style:none;margin:0;padding:6px 0 0}
+.rp-cov button{position:relative;display:block;width:100%;border:0;background:none;padding:0;cursor:pointer;transition:transform .22s cubic-bezier(.3,2,.5,1)}
+.rp-cov .pp{width:100%;border-radius:3px;box-shadow:0 3px 8px -2px rgba(9,23,38,.4)}
+.rp-cov [aria-pressed=false] .pp{opacity:.5}
+.rp-cov [aria-pressed=true]{transform:rotate(-2deg)}
+.rp-cov li:nth-child(even) [aria-pressed=true]{transform:rotate(1.6deg)}
+.rp-cov [aria-pressed=true]::after{content:"";position:absolute;left:20%;top:-6px;width:60%;height:14px;transform:rotate(-5deg);background:color-mix(in srgb,var(--m) 82%,transparent);clip-path:polygon(0 10%,5% 0,95% 0,100% 12%,96% 30%,100% 50%,96% 70%,100% 88%,95% 100%,5% 100%,0 88%,4% 70%,0 50%,4% 30%)}
+.rp-cov small{display:block;margin-top:5px;text-align:center;font:700 15px var(--type);color:var(--accent)}
+.rpic .df .btn{min-width:190px}
+.rpic .lc-tabs{display:flex;gap:5px}.rpic .lc-tabs .utab{flex:0 1 auto}.rpic .lc-tabs .utab+.utab,.rpic .lc-tabs:has(.utab+.utab) .utab{min-width:0;padding:0 10px;flex:0 1 104px;white-space:nowrap}
+.note-row{display:flex;gap:12px;align-items:center;justify-content:center;flex-wrap:wrap}
+.note-row .btn{background:var(--white);min-height:46px}
+/* the way in: by the score, in the Library and on the Reviews page */
+.rp-at{display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:0;border:0;background:none;color:var(--action);font:600 15px var(--sans);cursor:pointer}
+[data-theme=dark] .rp-at{color:var(--ptext)}
+.rp-at:hover{text-decoration:underline;text-underline-offset:3px}
+.rp-at.icon{justify-content:center;width:44px;border-radius:10px}
+.rp-at.icon:hover{background:var(--atint)}
+.ph-got{display:flex;flex-wrap:wrap;align-items:center;gap:2px 14px}
+.rv-got{display:flex;align-items:center;gap:8px}
+@media(min-width:701px){dialog:has(>.rpic){width:min(820px,calc(100vw - 24px))}dialog:has(.rpic):not(:has(.rp-cov)){width:min(790px,calc(100vw - 24px))}}
+@media(max-width:700px){
+ .lcard.rpic .db{display:block;overflow-y:auto}
+ .lcard.rpic .db>*{padding:14px 16px}
+ .lcard.rpic .rp-pick .seg{gap:6px}.lcard.rpic .db .seg button{font-size:15px;padding-inline:5px}
+ .rp-see{position:sticky;top:0;z-index:2;border-right:0!important;border-bottom:1px solid var(--rule)!important;background:color-mix(in srgb,var(--rule) 32%,var(--white))}
+ .rp-see canvas{width:auto;height:min(40vh,340px)}.rp-see canvas.sq{height:min(36vh,300px)}
+ .rp-pick{overflow:visible}.rp-pick>div{padding:16px var(--px)}
+ .rp-cov{grid-template-columns:repeat(4,minmax(0,1fr))}
+ .rpic .df .btn{width:100%}
+ .rv .rp-at.icon{position:absolute;right:4px;top:102px}
+}
+@media(prefers-reduced-motion:reduce){.rp-cov button{transition:none}}
