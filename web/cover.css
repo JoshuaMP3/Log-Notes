@@ -32,12 +32,8 @@
 }
 @media(max-width:700px){.cvr .df .btn{width:100%}.lcard.cvr .db>.cv-see{padding-block:18px}}
 @media(prefers-reduced-motion:reduce){.cv-grid button{transition:none}}
-/* The tab on a title's cover that opens the window. All 44 pixels take a tap; on a phone the paper is smaller, so it hides less of the cover. */
-.cv-tab{position:absolute;right:0;bottom:0;z-index:2;display:flex;align-items:flex-end;justify-content:flex-end;min-width:44px;height:44px;margin:0;padding:0;border:0;background:none;cursor:pointer;-webkit-tap-highlight-color:transparent}
-.cv-tab span{display:flex;align-items:center;gap:8px;height:40px;padding:0 14px 0 12px;background:var(--white);color:var(--ink);border-radius:10px 0 0 0;box-shadow:0 0 0 1px rgba(9,23,38,.16),-2px -2px 8px rgba(9,23,38,.28);transition:background-color .15s,color .15s}
-[data-theme=dark] .cv-tab span{box-shadow:0 0 0 1px rgba(226,235,250,.34),-2px -2px 8px rgba(0,0,0,.4)}
-.cv-tab b{font-size:15px;font-weight:600}
-.cv-tab:focus-visible{outline:0}.cv-tab:focus-visible span{outline:3px solid var(--action);outline-offset:-3px}
-.cv-tab:active span{background:var(--ink);color:var(--white)}
-@media(hover:hover){.cv-tab:hover span{background:var(--ink);color:var(--white)}}
-@media(max-width:700px){.cv-tab span{width:36px;height:36px;padding:0;justify-content:center}.cv-tab b{display:none}}
+/* The button that opens the window, right under a title's cover. On a phone .dposter hides its own copy along with its cover. */
+.cv-at{display:block;justify-self:start;min-height:44px;padding:0;text-align:left;font-size:15px}
+.dposter>.cv-at{margin-top:4px}[data-look=print] .dposter>.cv-at{margin-top:18px}
+.dposter>.cv-at+.tagrow{margin-top:4px!important}
+@media(max-width:700px){.dposter>.cv-at{display:none}.ph-head>.cv-at{grid-column:1;margin:-16px 0 -12px}}
