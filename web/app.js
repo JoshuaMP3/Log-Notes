@@ -45,16 +45,18 @@ function overWindow(t){
 }
 /* also: a second button, as [its text, what it does] */
 let tT; function toast(m, undo, ms = 6500, also){ const t = $("toast"); t.textContent = m; [undo && ["Undo", undo], also].filter(Boolean).forEach(([text, act]) => { const b = document.createElement("button"); b.type = "button"; b.textContent = text; if (act !== undo) b.className = "keep"; b.onclick = () => { t.hidden = true; act(); }; t.append(" ", b); }); t.hidden = false; overWindow(t); clearTimeout(tT); tT = setTimeout(() => t.hidden = true, ms); }
+const noNet = e => /Failed to fetch|NetworkError|Load failed|fetch failed/i.test(String((e && e.message) || ""));
 function errText(e){
-  if (!e) return "Something went wrong. Please try again.";
+  if (!e) return "Something went wrong. Try again in a minute.";
   const m = String(e.message || e.error_description || "");
   if (e.code === "tool_error") return m.slice(0, 200);
   if (e.code === "42501" || /row-level security|permission denied/i.test(m)) return "You can't change this. It belongs to someone else or to the shared catalog.";
   if (e.code === "23505") return "That's already saved.";
   if (e.code === "23514") return "One of the values isn't allowed here.";
-  if (/Failed to fetch|NetworkError|Load failed|fetch failed/i.test(m)) return "Couldn't reach Log Notes. Check your connection and try again.";
+  if (noNet(e)) return "Couldn't reach Log Notes. Check your connection and try again.";
   if (/JWT|session|not authenticated/i.test(m)) return "You've been logged out. Log in again.";
-  return "Something went wrong" + (m ? ": " + m.slice(0, 160) : ".");
+  console.error(e);   // the database's own words mean nothing to the person
+  return "Something went wrong. Try again in a minute.";
 }
 
 let rq = 0;
@@ -685,11 +687,11 @@ function renderHeader(){
   const mem = S.set ? S.set.members : [];
   const pb = $("pBtn"), ps = pageStyle(DB.prof && DB.prof.page_style, S.me);
   pb.querySelector("span").textContent = ps.initials; pb.className = "pbtn " + stampClass(ps);
-  pb.setAttribute("aria-label", S.me ? "Your profile" : S.canWrite === false ? "About this page" : "Start your log"); pb.title = pb.getAttribute("aria-label");
+  pb.setAttribute("aria-label", S.me || !S.loaded ? "Your profile" : S.canWrite === false ? "About this page" : "Start your log"); pb.title = pb.getAttribute("aria-label");
   if (S.view === "profile" && S.me) pb.setAttribute("aria-current", "page"); else pb.removeAttribute("aria-current");
   /* on a phone the profile is the menu bar's last tab, and Goals sits at the top of the page, next to search */
   const tp = $("t-profile"), gb = $("goalsBtn");
-  tp.querySelector("i").className = "pstamp " + stampClass(ps); tp.querySelector("b").textContent = ps.initials; tp.querySelector("span").textContent = S.me ? "Profile" : pb.title;
+  tp.querySelector("i").className = "pstamp " + stampClass(ps); tp.querySelector("b").textContent = ps.initials; tp.querySelector("span").textContent = S.me || !S.loaded ? "Profile" : pb.title;
   tp.setAttribute("aria-selected", ["profile", "stats", "notes"].includes(S.view) || (S.view === "history" && HIST.from === "profile"));
   if (["goals", "recap", "best"].includes(S.view)) gb.setAttribute("aria-current", "page"); else gb.removeAttribute("aria-current");
   $("addBtn").hidden = $("findBtn").hidden = !canEdit();
@@ -1150,7 +1152,7 @@ function renderLibrary(){
   const chips = !groups.length ? "" : [["All",[],"All"]].concat(groups).map(g => `<button class="chip" data-filter="${esc(g[0])}" aria-pressed="${S.filter === g[0]}">${esc(g[0] === "All" ? "All" : groupLabel(g, S.media))}${g[0] === "All" ? "" : `<span class="n">${counts(g[0])}</span>`}</button>`).join("");
   const covers = rows => `<div class="shelf">${rows.map(e => { const t = titleOf(e);
     return `<button class="pc" data-open="${esc(e["Entry ID"])}">${ribbonCover(e, `<span class="strip" style="background:${mcol(t["Media Type"])}"></span>`)}<span class="t">${esc(t["Title"])}</span><span class="by">${esc([t["Creator"], t["Year"]].filter(Boolean).join(", "))}</span><span class="st${seasonsOf(t).length ? " show" : ""}"><span>${esc(label(e["Status"], t["Media Type"]))}</span>${shelfMeta(e, t)}</span></button>`; }).join("")}</div>`;
-  const table = rows => `<div class="scroll"><table class="ix"><thead><tr><th style="width:56px"><span hidden>Cover</span></th><th>Title</th><th>Status</th><th>Progress</th><th>Score</th><th>Length</th></tr></thead><tbody>${rows.map(e => { const t = titleOf(e), ns = newestScore(e);
+  const table = rows => `<div class="scroll"><table class="ix"><thead><tr><th style="width:56px"><span class="sr">Cover</span></th><th>Title</th><th>Status</th><th>Progress</th><th>Score</th><th>Length</th></tr></thead><tbody>${rows.map(e => { const t = titleOf(e), ns = newestScore(e);
     return `<tr data-row="${esc(e["Entry ID"])}" tabindex="0"><td><div class="th" data-thumb-of="${esc(t["Title ID"])}">${thumbHTML(t)}</div></td><td><div class="tt">${esc(t["Title"])}</div><div class="sub">${esc([mediaName(t["Media Type"]).replace(/s$/, ""), t["Creator"], t["Year"]].filter(Boolean).join(", "))}</div></td><td>${esc(label(e["Status"], t["Media Type"]))}${e["Status"] === "Finished" && e["Finished"] ? " " + esc(/^\d{4}$/.test(e["Finished"]) ? e["Finished"] : shortDate(e["Finished"])) : ""}</td><td>${esc(progressText(e, t))}</td><td>${ns ? stamp(ns.score) : '<span class="muted">none yet</span>'}</td><td>${esc(lengthText(t))}</td></tr>`; }).join("")}</tbody></table></div>`;
   const show = S.mode === "grid" || phone.matches ? covers : table;
   let body;
@@ -1160,7 +1162,7 @@ function renderLibrary(){
   if (rest.length) body += `<section class="rest"><h2 class="sec">Elsewhere in your library</h2>${show(rest)}</section>`;
   const page = `<div class="pad">
    <div class="headrow"><div><h1 class="h1">Library</h1><p class="lede">${all.some(e => e.Example) ? "Example titles, only for the tour." : all.length ? `${plural(all.length, "title")}: ${mediaCount(all)}.` : "Nothing here yet."}</p></div>${libTabs("library")}
-    <div class="ctl"><label><span hidden>Search the library</span><input id="lq" type="search" placeholder="Search titles, creators, tags" value="${esc(S.q)}"></label>
+    <div class="ctl"><label><span class="sr">Search the library</span><input id="lq" type="search" placeholder="Search titles, creators, tags" value="${esc(S.q)}"></label>
      <label class="muted" style="display:flex;gap:8px;align-items:center;font-size:14px">Sort <select id="sortSel"><option value="added">Recently added</option><option value="title">Title A to Z</option><option value="score">Highest score</option><option value="progress">Most progress</option><option value="release">Release date</option></select></label>
      <div class="seg2" role="group" aria-label="View"><button id="m-grid" aria-pressed="${S.mode === "grid"}">Covers</button><button id="m-list" aria-pressed="${S.mode === "list"}">Rows</button></div></div></div>
    ${mediaRow()}<div class="ph-only ph-pick"><select id="phStatus" aria-label="Status">${[["All",[],"Any status"]].concat(groups).map(g => `<option value="${esc(g[0])}">${esc(g[0] === "All" ? "Any status" : groupLabel(g, S.media))} (${counts(g[0])})</option>`).join("")}</select>
@@ -2455,6 +2457,7 @@ async function copyLink(){
 
 /* ---------- before someone has a notebook ---------- */
 function welcomeHTML(){
+  if (S.loadFailed) return `<div class="welcome"><div role="alert"><h1 class="h1">Your log didn’t load</h1><p class="lede">${esc(S.loadFailed)}</p><button class="btn act" id="loadRetry" style="margin-top:20px">Try again</button></div></div>`;
   const covers = [...S.titles.values()].filter(t => artSrc(t)).slice(0, 3);
   const act = !S.loaded ? `<p class="muted" style="margin:24px 0 0">Opening Log Notes…</p>`
     : S.canWrite === false || !S.uid ? `<p style="margin:24px 0 0;max-width:52ch;color:var(--muted)">This page is view-only for you. To keep your own log here, ask the person who shared it to invite you as an Editor.</p>`
@@ -3839,7 +3842,7 @@ function favsDialog(at){
   openDlg(`<form method="dialog">${dlgHead("Pick your favorites", tips.length ? "These are your top rated. Change any you like, then save." : DB.prof.is_public ? "Up to four, at the top of your profile and your public page." : "Up to four, at the top of your profile. Your log is private, so only you see them.")}
   <div class="db favpick"><div class="spots" id="favSpots" role="group" aria-label="Your four spots"></div>
    <div class="phd"><p class="lab" id="favSay" aria-live="polite"></p><button type="button" class="lnk" id="favOff">Remove from favorites</button></div>
-   <label><span hidden>Search your log</span><input id="favQ" type="search" placeholder="Search your log" autocomplete="off" enterkeyhint="search"></label>
+   <label><span class="sr">Search your log</span><input id="favQ" type="search" placeholder="Search your log" autocomplete="off" enterkeyhint="search"></label>
    ${FV.list.some(e => scoreOf(e) != null) ? `<p class="empty-note" id="favHint">Your highest scores come first.</p>` : ""}
    <div class="favgrid" id="favGrid" role="group" aria-label="Titles in your log"></div><p class="empty-note" id="favMore" role="status"></p></div>
   <div class="df"><button class="btn ghost" value="cancel">Cancel</button><button type="button" class="btn" id="saveFavs">Save favorites</button></div></form>`);
@@ -4635,6 +4638,7 @@ document.addEventListener("click", ev => {
   }
   if (t.id === "brClear") { Object.assign(BR, BR_ANY, {grid: null}); renderBrowse(); return $("br-medium").focus({preventScroll: true}); }
   if (t.id === "brMore") return browseMore(t);
+  if (t.id === "loadRetry") return loadLog(true);
   if (t.id === "brRetry") { BR.wrong = false; return renderBrowse(); }
   if (d.edit) { const e = byId(d.edit); if (e) editDialog(e); return; }
   if (d.line) { const n = lineById(d.line); if (n) lineDialog(n); return; }
@@ -4692,7 +4696,7 @@ document.addEventListener("click", ev => {
   if (t.id === "saveRev") return saveReview(t);
   if (t.id === "meBtn" || t.id === "joinBtn") return joinDialog();
   if (t.id === "saveJoin") return saveJoin(t);
-  if (t.id === "pBtn" || t.id === "t-profile") { if (!S.me) return joinDialog(); return setView("profile"); }
+  if (t.id === "pBtn" || t.id === "t-profile") { if (!S.me && S.loaded) return joinDialog(); return setView("profile"); }
   if (t.id === "editProf") return profileDialog();
   if (t.id === "saveProf") return saveProfile(t);
   if (t.id === "resetLook") { for (const k in PAGE) dlg.querySelector(`input[name=s-${k}]`).checked = true; $("s-initials").value = pageStyle({}, S.me).initials; return drawLook(); }
@@ -5086,12 +5090,21 @@ async function openNotebook(session){
   hideAuth();
   if (!firstTime) return;
   if (!S.routed) { S.routed = true; routeStart(); }
-  render(); $("syncLine").textContent = "Loading…";
+  loadLog();
+}
+/* again: from the Try again button, on the page that says the log didn't load. */
+async function loadLog(again){
+  const who = S.uid; S.loadFailed = ""; render(); $("syncLine").textContent = "Loading…";
   try {
     if (!S.set) { const {data, error} = await SB.from("settings").select("key,value"); if (error) throw error; S.set = buildSet(Object.fromEntries(data.map(r => [r.key, r.value]))); }
     await refresh();
     S.loaded = true; liveLine(); render(); afterLoad();
-  } catch (e) { $("syncLine").textContent = "Can't reach the library"; toast("The library didn't load: " + errText(e)); }
+  } catch (e) {
+    if (who !== S.uid) return;   // someone else has logged in here since
+    console.error("log", e); S.loadFailed = noNet(e) ? "Check your connection, then try again." : "Everything in it is still saved. Try again in a minute.";
+    $("syncLine").textContent = "Not loaded"; render();
+    if (again && $("loadRetry")) $("loadRetry").focus();
+  }
 }
 /* ---------- a shared log ---------- */
 /* ?log=name shows someone's public log in place of the app. It's read only, needs no log-in, and has only what shared_log() in the database gives back. */
