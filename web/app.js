@@ -986,7 +986,7 @@ function renderHome(){
 }
 /* The one title that just went from Up next to the desk, or back, while Home was in view. */
 function movedHome(desk, next){
-  if (!S.rows || S.cur || dlg.open || $("v-home").hidden || !$("post").hidden) return "";
+  if (!S.rows || !S.rows.desk || !S.rows.next || S.cur || dlg.open || $("v-home").hidden || !$("post").hidden) return "";
   const has = (arr, e) => arr.some(x => x["Entry ID"] === e["Entry ID"]);
   const moved = [...desk.filter(e => has(S.rows.next, e)), ...next.filter(e => has(S.rows.desk, e))];
   return moved.length === 1 ? moved[0]["Entry ID"] : "";
