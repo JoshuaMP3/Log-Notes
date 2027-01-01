@@ -13,9 +13,13 @@ window.LNRated = (() => {
   const tabShape = (c, x, y, w, h, r) => { c.beginPath(); c.moveTo(x, y + h); c.lineTo(x, y + r); c.arcTo(x, y, x + r, y, r); c.lineTo(x + w - r, y); c.arcTo(x + w, y, x + w, y + r, r); c.lineTo(x + w, y + h); c.closePath(); };   // round on top, square at the bottom
   function wrap(c, text, width, max){
     const out = []; let cur = "";
-    for (const word of String(text).split(/\s+/)) { const next = cur ? cur + " " + word : word; if (cur && c.measureText(next).width > width) { out.push(cur); cur = word; } else cur = next; }
+    for (const word of String(text).split(/\s+/)) {
+      const next = cur ? cur + " " + word : word; if (cur && c.measureText(next).width > width) { out.push(cur); cur = word; } else cur = next;
+      while (out.length <= max && c.measureText(cur).width > width) { const ch = Array.from(cur); if (ch.length < 2) break; let n = 1; while (c.measureText(ch.slice(0, n + 1).join("")).width <= width) n++; out.push(ch.slice(0, n).join("")); cur = ch.slice(n).join(""); }   // a word wider than the line, or a language without spaces
+      if (out.length > max) break;
+    }
     if (cur) out.push(cur);
-    if (out.length > max) { out.length = max; let l = out[max - 1]; while (c.measureText(l + "…").width > width) l = l.replace(/\s*\S+$/, ""); out[max - 1] = l.replace(/[,.;:]$/, "") + "…"; }
+    if (out.length > max) { out.length = max; let l = out[max - 1]; while (l && c.measureText(l + "…").width > width) l = /\s/.test(l) ? l.replace(/\s+\S*$/, "") : Array.from(l).slice(0, -1).join(""); out[max - 1] = l.replace(/[,.;:、。]$/, "") + "…"; }
     return out;
   }
   const sheet = (cv, W, H, z) => { if (cv.width !== W * z) cv.width = W * z; if (cv.height !== H * z) cv.height = H * z; const c = cv.getContext("2d"); c.setTransform(z, 0, 0, z, 0, 0); return c; };
@@ -49,7 +53,7 @@ window.LNRated = (() => {
     c.save(); c.shadowColor = "rgba(9,23,38,.34)"; c.shadowBlur = w * .07; c.shadowOffsetY = w * .035; box(c, -w / 2, -h / 2, w, h, w * .025); c.fillStyle = (PALE[p.media] || "#E8EDF5"); c.fill(); c.restore();
     c.save(); box(c, -w / 2, -h / 2, w, h, w * .025); c.clip();
     if (pic) { const s = Math.max(w / pic.naturalWidth, h / pic.naturalHeight), iw = pic.naturalWidth * s, ih = pic.naturalHeight * s; c.drawImage(pic, -iw / 2, -ih / 2, iw, ih); }
-    else { const fs = w / 7.6; c.strokeStyle = "rgba(9,23,38,.13)"; c.lineWidth = 2; for (let y = -h / 2 + w * .42; y < h / 2; y += fs * 1.35) { c.beginPath(); c.moveTo(-w / 2, y); c.lineTo(w / 2, y); c.stroke(); } c.fillStyle = INK; c.font = `700 ${fs}px ${TYPE}`; c.textAlign = "left"; wrap(c, p.title, w * .82, 5).forEach((l, i) => c.fillText(l, -w * .41, -h / 2 + w * .42 - fs * .2 + i * fs * 1.35)); }
+    else { let fs = w / 7.6; c.font = `700 ${fs}px ${TYPE}`; fs *= Math.max(.66, Math.min(1, w * .82 / Math.max(1, ...String(p.title).split(/\s+/).map(x => c.measureText(x).width)))); c.strokeStyle = "rgba(9,23,38,.13)"; c.lineWidth = 2; for (let y = -h / 2 + w * .42; y < h / 2; y += fs * 1.35) { c.beginPath(); c.moveTo(-w / 2, y); c.lineTo(w / 2, y); c.stroke(); } c.fillStyle = INK; c.font = `700 ${fs}px ${TYPE}`; c.textAlign = "left"; wrap(c, p.title, w * .82, 5).forEach((l, i) => c.fillText(l, -w * .41, -h / 2 + w * .42 - fs * .2 + i * fs * 1.35)); }
     c.restore();
     if (tape > 0) { c.translate(0, -h / 2); c.rotate(-.09); c.scale(1 + (1 - tape) * .25, 1); const tw = w * .62, th = w * .165, P = [[0, .1], [.05, 0], [.95, 0], [1, .12], [.96, .3], [1, .5], [.96, .7], [1, .88], [.95, 1], [.05, 1], [0, .88], [.04, .7], [0, .5], [.04, .3]];
       c.globalAlpha = .84 * tape; c.fillStyle = mc(p.media); c.beginPath(); P.forEach(([a, b], i) => c[i ? "lineTo" : "moveTo"]((a - .5) * tw, (b - .5) * th)); c.closePath(); c.fill(); }
