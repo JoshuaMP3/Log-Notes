@@ -105,7 +105,7 @@ async function books(q: string): Promise<Suggestion[]> {
   const params = { limit: "20", lang: "en", fields: BOOK_FIELDS + ",readinglog_count,editions,editions.title,editions.cover_i" };
   const typed = words(q), last = typed.at(-1) ?? "";
   if (!last) return [];
-  let hits = (await openLibrary({ ...params, q: q.length < 3 ? `title:${last}` : typed.join(" ") }, AbortSignal.timeout(9000))).map((d) => bookHit(d, q));   // searches need 3 letters
+  let hits = (await openLibrary({ ...params, q: typed.join(" ").length < 3 ? `title:${last}` : typed.join(" ") }, AbortSignal.timeout(9000))).map((d) => bookHit(d, q));   // searches need 3 letters
   if (last.length > 2 && !hits.some((h) => h.fame >= 200 && h.names.some((n) => fits(typed, n)))) {
     const open = [...typed.slice(0, -1).filter((w) => !SMALL.has(w)), last + "*"].join(" ");
     try { hits = [...hits, ...(await openLibrary({ ...params, q: open }, AbortSignal.timeout(5000))).map((d) => bookHit(d, q))]; } catch { /* keep what the first search found */ }
