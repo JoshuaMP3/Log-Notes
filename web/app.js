@@ -73,7 +73,7 @@ const T_MAP = [["Title ID","id"],["Title","title"],["Media Type","media_type"],[
   ["Length","length"],["Hours (Main)","hours_main","num"],["Hours (100%)","hours_full","num"],["Length Source","length_source"],["Source","source"],
   ["Source ID","source_id"],["Cover URL","cover_url"],["Cover File ID","cover_drive_file_id"],["Added","added_at","ro"],
   ["Seasons","seasons","ints"],["Aired","aired","int"],["Ended","ended","bool"],["Next Episode","next_episode","json"]];   // TV only: see "TV shows" below
-const E_MAP = [["Entry ID","id"],["Title ID","title_id"],["Status","status"],["Priority","priority"],["Progress","progress","num"],["Progress Unit","progress_unit"],["Own Total","own_total","num"],["Up Next","up_next","int"],
+const E_MAP = [["Entry ID","id"],["Title ID","title_id"],["Status","status"],["Priority","priority"],["Progress","progress","num"],["Progress Unit","progress_unit"],["Own Total","own_total","num"],["Own Cover","own_cover"],["Up Next","up_next","int"],
   ["Started","started"],["Finished","finished"],["Format","format"],["Access","access"],["Copy","copy"],["Store","store"],["Tags","tags","list"],
   ["DLC & Expansions","dlc_expansions"],["Rating","rating","num"],["Recommended","recommended"],["Review","review"],
   ["Review Date","review_date"],["Review Spoilers","review_spoilers","bool"],["Added","added_at"],["Imported","imported_at","ro"],["Updated","updated_at","ro"]];
@@ -137,6 +137,9 @@ function rebuild(){
   S.me = DB.prof ? DB.prof.username : "";
   S.viewing = S.me;   // everyone sees only their own notebook
   S.entries = (ex ? ex.entries : DB.ent).map(e => ({...e, "Member": S.me}));
+  /* A cover someone picked takes the place of the catalog's everywhere in their log. The catalog's waits in "First Cover". */
+  DB.tit.forEach(t => { if ("First Cover" in t) { t["Cover URL"] = t["First Cover"]; delete t["First Cover"]; } });
+  S.entries.forEach(e => { const t = e["Own Cover"] && S.titles.get(e["Title ID"]); if (t) { t["First Cover"] = t["Cover URL"]; t["Cover URL"] = e["Own Cover"]; } });
   S.replays = DB.rep.map(r => ({...r}));
   S.lines = byEntry(DB.lin);
   S.members = DB.prof ? [{"Member": DB.prof.username, "Bio": DB.prof.bio || "", "Since": DB.prof.since || "", "Updated": DB.prof.updated_at || "", uid: S.uid, _id: DB.prof.id, owner: true}] : [];
@@ -311,7 +314,7 @@ function artSet(url){
   return "";
 }
 /* wide: about how many pixels across the cover is on the page */
-const artAttrs = (t, wide) => { const s = artSrc(t), set = artSet(s); return `${set ? `srcset="${esc(set)}" sizes="${wide === 190 ? "(max-width: 760px) 128px, " : ""}${wide}px" ` : ""}src="${esc(s)}"`; };
+const artAttrs = (t, wide) => { const s = artSrc(t), set = artSet(s); return `${set ? `srcset="${esc(set)}" sizes="${wide === 190 ? "(max-width: 760px) 128px, " : ""}${wide}px" ` : ""}${t["First Cover"] ? `data-first="${esc(t["First Cover"])}" ` : ""}src="${esc(s)}"`; };
 const thumbHTML = t => artSrc(t) ? `<img ${artAttrs(t, 48)} alt="" loading="lazy" decoding="async">` : `<i class="nocover" style="--m:${mcol(t["Media Type"])}"></i>`;
 const pending = new Set();
 function fetchArt(){}
@@ -3060,6 +3063,14 @@ async function saveAdd(){
       "Review Date": rating != null || rec || review ? (fin || today()) : "", ...(status === "Finished" && total ? {"Progress": total} : {})});
   }
   if (!ex && S.guest) return toast("Guests can log titles already in the catalog. Pick one from the list, or sign up to add new titles.");
+  let cover = v("a-img");   // from the match, or a link they typed, which has to open a picture
+  if (!ex && cover && cover !== (picked && picked.coverUrl)) {
+    const b = dlg.querySelector("#saveAdd"), form = b.closest("form"), was = b.textContent, link = pictureLink(cover);
+    b.disabled = true; b.textContent = "Checking the picture…"; const ok = !!link && await opensPicture(link); b.disabled = false; b.textContent = was;
+    if (!form.isConnected || !dlg.open) return;
+    if (!ok) { dlg.querySelector("#titleMore").open = true; dlg.querySelector("#a-img").focus(); return toast(NO_PICTURE, null, 12000); }
+    cover = link;
+  }
   const line = lineRow(entry, dlg.querySelector("#a-line"), show), kept = LNDraft.hold(); closeDlg();
   const save = (async () => {
     if (!ex) {
@@ -3067,7 +3078,7 @@ async function saveAdd(){
       await appendRow("Titles", {"Title ID": titleId, "Title": title, "Media Type": media, "Creator": v("a-creator"), "Year": year,
         "Release Date": release, "Genres": v("a-genres"), "Series": v("a-series"), "Series Order": num(v("a-order")), "Part Type": v("a-part"),
         "Total": media === "Video Game" ? (S.set.defTotal[media] || 100) : num(v("a-total")), "Unit": unit, "Source": sid ? src : "", "Source ID": sid,
-        "Cover URL": /^https:\/\//.test(v("a-img")) ? v("a-img") : "", "Added": new Date().toISOString(), ...(S.lk || {})});
+        "Cover URL": /^https:\/\//.test(cover) ? cover : "", "Added": new Date().toISOString(), ...(S.lk || {})});
     }
     await appendRow("Library", entry, line);
   })();
@@ -3597,25 +3608,85 @@ function sentCard(report){
   $("fbDone").focus();
 }
 
-/* ----- picture ----- */
+/* ----- a title's cover -----
+   What someone picks shows in their log only, and the catalog's cover stays. Movies and TV shows have other posters to pick from, and
+   any title takes a link to a picture. */
+let CV = null;   // the open window: {id, title, first: the catalog's cover, own: theirs so far, poster: the one they tapped, url: a link that works, link: its check, more: every poster shows}
+const POSTERS = new Map(), LINK_MOST = 2000;   // title id -> the posters TMDB has
+const coverPick = () => CV.url || CV.poster, coverFile = url => url.split("/").pop();
+const hasPosters = t => ["Movie", "TV Series"].includes(t["Media Type"]);
 function picDialog(e){
-  const t = titleOf(e);
-  openDlg(`<form method="dialog" data-keep="pic:${esc(e["Entry ID"])}">${dlgHead("Change cover", esc(t["Title"]))}
-  <div class="db">
-   <p class="empty-note" style="margin:0">The new cover shows right away, for everyone who has this title.</p>
-   <label class="f">A picture link<input id="c-url" type="url" placeholder="https://…jpg" value="${esc(t["Cover URL"])}"></label>
-  </div>
-  <div class="df"><button class="btn ghost" value="cancel">Cancel</button><button type="button" class="btn" id="savePic" data-title="${esc(t["Title ID"])}">Save cover</button></div></form>`);
+  const t = titleOf(e), first = "First Cover" in t ? t["First Cover"] : t["Cover URL"], own = e["Own Cover"] || "";
+  CV = {id: e["Entry ID"], title: t["Title ID"], first, own, poster: own || first, url: "", link: null, more: false};
+  openDlg(`<form method="dialog" class="lcard ucard cvr" style="${cardInk(t)}" data-keep="pic:${esc(e["Entry ID"])}"><div class="lc-tabs"><span class="utab">${esc(MKEY[t["Media Type"]] || t["Media Type"])}</span></div>
+  <div class="dh"><h3>Change cover</h3><button class="x" value="cancel" aria-label="Close">×</button></div>
+  <div class="db"><div class="cv-see"><div class="cv-stay"><div class="cv-big"><span class="pp"><span class="pic" id="cvPic"></span></span></div><div class="cv-say"><b>${esc(t["Title"])}</b><p>The new cover shows in your log only.</p>${own ? `<button type="button" class="btn" id="cvReset">Reset cover</button>` : ""}</div></div></div>
+   <div id="cvPosters"></div>
+   <div><label class="f">${hasPosters(t) ? "Or paste a picture link" : "A picture link"}<input id="c-url" type="url" inputmode="url" autocomplete="off" placeholder="https://"></label><p class="cv-said" id="cvSaid" role="status"></p></div></div>
+  <div class="df"><button type="button" class="btn act" id="savePic">Save cover</button></div></form>`);
+  showCover(); drawPosters();
+  if (watchable(t) && !POSTERS.has(CV.title)) loadPosters(CV.title);
 }
-async function savePic(btn){
-  const t = S.titles.get(btn.dataset.title); if (!t) return;
-  btn.disabled = true; btn.textContent = "Saving…";
+function showCover(){
+  const t = S.titles.get(CV.title), url = coverPick();
+  $("cvPic").innerHTML = picHTML({...t, "Cover URL": url, "First Cover": ""}, 200);
+  document.querySelectorAll("#cvPosters [data-cover]").forEach(b => b.setAttribute("aria-pressed", b.dataset.cover === url));
+}
+async function loadPosters(id){
+  let got = null;
+  try { const {data} = await SB.functions.invoke("lookup", {body: {posters: id}}); got = data && "posters" in data ? data.posters || [] : null; } catch (err) { console.warn("posters", err); }
+  if (got) POSTERS.set(id, got);
+  if (CV && CV.title === id) { CV.failed = !got; drawPosters(); }
+}
+/* The original comes first, then the one they picked before, then the rest, each once. */
+function drawPosters(){
+  const box = $("cvPosters"), t = S.titles.get(CV.title), got = POSTERS.get(CV.title), media = t["Media Type"]; if (!box) return;
+  if (!hasPosters(t)) { box.innerHTML = `<p class="empty-note">Other posters are available for movies and TV shows only. For ${media === "Video Game" ? "a game" : media === "Book" ? "a book" : mediaWord(media)}, paste a link to a picture.</p>`; return; }
+  const row = phone.matches ? 8 : 10, files = new Set(), all = [CV.first, CV.own, ...(got || [])].filter(u => u && !files.has(coverFile(u)) && files.add(coverFile(u))), shown = CV.more ? all : all.slice(0, row), left = all.length - shown.length;
+  const note = !watchable(t) || got && !got.length ? "There are no other posters for this title." : got ? "" : CV.failed ? `The other posters didn’t load. <button type="button" class="lnk" id="cvAgain">Try again</button>` : "Getting other posters…";
+  box.innerHTML = `<p class="lab">Posters${watchable(t) ? "<span>From TMDB</span>" : ""}</p>${shown.length ? `<ul class="cv-grid">${shown.map((u, i) => `<li><button type="button" data-cover="${esc(u)}" aria-label="${u === CV.first ? "Original cover" : `Poster ${i + 1}`}"><img ${artAttrs({"Cover URL": u}, 92)} alt="" loading="lazy" decoding="async"></button>${u === CV.first ? "<small aria-hidden=\"true\">Original</small>" : ""}</li>`).join("")}</ul>` : ""}
+   ${note ? `<p class="empty-note" role="status">${note}</p>` : ""}${left > 0 ? `<button type="button" class="btn" id="cvMore">Show ${left} more</button>` : ""}`;
+  showCover();
+}
+function pickCover(b){ CV.poster = b.dataset.cover; CV.url = ""; CV.link = null; $("c-url").value = ""; sayLink(""); showCover(); }
+/* The link as it gets saved, or nothing when it can't be a picture on the web. A result from Google's picture search has the picture's own link inside. */
+function pictureLink(text){
+  let u; try { u = new URL(/^[a-z][a-z\d+.-]*:/i.test(text) ? text : "https://" + text); } catch { return ""; }
+  const inside = /(^|\.)google\.[a-z.]+$/.test(u.hostname) && u.searchParams.get("imgurl"); if (inside) return pictureLink(inside);
+  if (u.protocol === "http:") u.protocol = "https:";
+  u.hash = "";
+  const link = u.href.replace(/'/g, "%27").replace(/\\/g, "%5C");
+  return u.protocol === "https:" && u.hostname.includes(".") && link.length <= LINK_MOST ? link : "";
+}
+/* A web page with a picture on it isn't a picture, so the browser has to be able to open the link as one before it's saved. */
+const opensPicture = url => new Promise(done => { const i = new Image(), stop = setTimeout(() => done(false), 15000), end = ok => { clearTimeout(stop); done(ok); }; i.onload = () => end(true); i.onerror = () => end(false); i.src = url; });
+const NO_PICTURE = "That link doesn’t open a picture. It may be a web page with the picture on it. Open the picture by itself, then copy that link.";
+const sayLink = (text, bad) => { const p = $("cvSaid"); p.textContent = text; p.classList.toggle("bad", !!bad); };
+function typeLink(){
+  const cv = CV, text = v("c-url"); if (!cv) return;
+  cv.url = ""; cv.link = null; sayLink(""); showCover();
+  if (!text) return;
+  const check = cv.link = wait(400).then(async () => {
+    const still = () => CV === cv && cv.link === check && !!$("cvSaid"); if (!still()) return;
+    const url = pictureLink(text); sayLink(url ? "Checking the link…" : "");
+    const ok = !!url && await opensPicture(url); if (!still()) return;
+    cv.url = ok ? url : ""; sayLink(ok ? "That works. Save it to use it." : NO_PICTURE, !ok); showCover();
+  });
+}
+async function savePic(btn, reset){
+  const cv = CV, said = btn.textContent; if (!cv) return;
+  const open = () => CV === cv && btn.isConnected && dlg.open, back = () => { btn.disabled = false; btn.textContent = said; };
+  btn.disabled = true;
+  for (let seen = null; !reset && seen !== cv.link;) { seen = cv.link; btn.textContent = "Checking…"; await seen; if (!open()) return; }
+  if (!reset && v("c-url") && !cv.url) { back(); return $("c-url").focus(); }
+  const pick = coverPick(), own = reset || pick === cv.first ? "" : pick, was = cv.own, kept = "pic:" + cv.id;
+  if (own === was) { LNDraft.forget(kept); return closeDlg(); }
+  btn.textContent = reset ? "Resetting…" : "Saving…";
+  const put = async url => { await updateRow("Library", cv.id, {"Own Cover": url}); render(); };
   try {
-    const url = v("c-url");
-    if (!/^https:\/\//.test(url)) throw {code:"tool_error", message:"Enter a picture link that starts with https://."};
-    await updateRow("Titles", t["Title ID"], {"Cover URL": url});
-    closeDlg(); paintPic(S.titles.get(t["Title ID"]) || t); toast("Cover updated.");
-  } catch (err) { toast(errText(err)); btn.disabled = false; btn.textContent = "Save cover"; }
+    await put(own); LNDraft.forget(kept); if (open()) closeDlg();
+    toast(own ? "Cover changed." : "The original cover is back.", async () => { try { await put(was); } catch (err) { toast(errText(err)); } }, 12000);
+  } catch (err) { toast(errText(err)); if (btn.isConnected) back(); }
 }
 /* ----- profile ----- */
 /* Who can see the log, and the notes in it. The Settings window shows this. */
@@ -4479,8 +4550,8 @@ function listAddDialog(l){
   dlg.classList.add("tall"); drawListAdd();
 }
 dlg.addEventListener("close", () => { LA = ST2 = null; });
-dlg.addEventListener("close", () => { PIC = null; });
-dlg.addEventListener("input", ev => { if (ev.target.id === "rpHead") { PIC.heading = ev.target.value; paintPicture(); } if (ev.target.id === "rpFind") drawPictured(); });
+dlg.addEventListener("close", () => { PIC = CV = null; });
+dlg.addEventListener("input", ev => { if (ev.target.id === "rpHead") { PIC.heading = ev.target.value; paintPicture(); } if (ev.target.id === "rpFind") drawPictured(); if (ev.target.id === "c-url") typeLink(); });
 function drawListAdd(){
   const l = LA && listById(LA), box = $("laddQ"); if (!l || !box) return;
   const q = box.value.trim(), all = q ? findIn(q).titles : mineAll().sort((a, b) => String(b["Added"]).localeCompare(String(a["Added"])));
@@ -4654,6 +4725,10 @@ document.addEventListener("click", ev => {
   if (t.id === "saveRun") return saveRun(t);
   if (t.id === "dropRun") return dropRun();
   if (t.id === "savePic") return savePic(t);
+  if (t.id === "cvReset") return savePic(t, true);
+  if (d.cover) return pickCover(t);
+  if (t.id === "cvMore") { const n = $("cvPosters").querySelectorAll("li").length; CV.more = true; drawPosters(); return $("cvPosters").querySelectorAll("[data-cover]")[n].focus({preventScroll: true}); }
+  if (t.id === "cvAgain") { CV.failed = false; drawPosters(); return loadPosters(CV.title); }
   if (d.part) return addPart(t);
   if (d.sugg) return pickSugg(Number(d.sugg));
   if (d.open) {
@@ -5313,4 +5388,5 @@ document.addEventListener("visibilitychange", () => { if (!document.hidden && S.
 /* A cover that fails to load is hidden (done here, because the security policy blocks inline onerror handlers). */
 document.addEventListener("error", e => { const el = e.target; if (!(el instanceof HTMLImageElement)) return;
   if (el.hasAttribute("srcset")) return el.removeAttribute("srcset");   // the smaller copy failed: try the stored link
+  if (el.dataset.first) { const first = el.dataset.first; delete el.dataset.first; el.src = first; return; }   // a cover someone picked is gone from its site: back to the catalog's
   if (el.hasAttribute("data-hide-broken")) el.style.visibility = "hidden"; }, true);

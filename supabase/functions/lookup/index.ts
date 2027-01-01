@@ -3,6 +3,7 @@
 //   {about}            -> {details}, what a catalog title is about, by its id: see about.ts
 //   {watch, country}   -> {watch}, where a movie or show in the catalog can be watched in that country: see watch.ts
 //   {services}         -> {countries, services}, the services a country has
+//   {posters}          -> {posters}, other posters for a movie or show in the catalog, by its id: see posters.ts
 //   {sourceId, media}  -> {found, existingId}, everything about the movie, show or game that was picked
 //   {query, media}     -> {found, existingId} for the best match. Only for pages opened before the drop-down came in.
 //   {items, media}     -> {results}, one for each item: see batch.ts. Not for guests, who can't add titles to the catalog.
@@ -13,6 +14,7 @@ import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { aboutTitle } from "./about.ts";
 import { matchBatch } from "./batch.ts";
+import { postersOf } from "./posters.ts";
 import { Busy, type Found, gameById, movieById, showById } from "./sources.ts";
 import { suggest } from "./suggest.ts";
 import { servicesIn, watchTitle } from "./watch.ts";
@@ -63,6 +65,7 @@ Deno.serve(async (req) => {
     if (body.about != null) return json({ details: await aboutTitle(db, text(body.about)) });
     if (body.watch != null) return json({ watch: await watchTitle(db, text(body.watch), text(body.country)) });
     if (body.services != null) return json(await servicesIn(text(body.services)));
+    if (body.posters != null) return json({ posters: await postersOf(db, text(body.posters)) });
     if (body.search != null) {
       const q = text(body.search), titles = q.length < 2 ? [] : await suggest(q, media), ids = await catalogIds(media, titles);
       return json({ titles: titles.map((t) => ({ ...t, id: ids.get(t.sourceId) ?? null })) });
