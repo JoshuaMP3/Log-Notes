@@ -2296,7 +2296,7 @@ async function paintPicture(play){
   cv.setAttribute("aria-label", d.items ? `The picture: ${d.heading ? d.heading + ", " : ""}${d.items.map(p => `${p.title} ${p.score} out of 10`).join(", ")}` : `The picture: ${d.title}, ${d.score} out of 10`);
   await LNRated.show(cv, d, play && !reduce);
   const left = LNRated.missing(d), box = $("rpMiss"); if (!box || !PIC) return;
-  box.hidden = !left; box.textContent = left ? `${d.items ? plural(left, "cover") : "This cover"} can’t be copied into a picture, so the title is written instead.` : "";
+  box.hidden = !left; box.textContent = left ? `${d.items ? plural(left, "cover") : "This cover"} can’t be copied into a picture, so ${left > 1 ? "their titles are" : "the title is"} written instead.` : "";
 }
 const pictureCard = (media, head, body) => `<form method="dialog" class="lcard ucard rpic" style="--mc:${mcol(media)}${media === "Movie" ? ";--mt:#fff" : ""}"><div class="lc-tabs" id="rpTabs"><span class="utab">${esc(MKEY[media] || media)}</span></div>
   <div class="dh"><h3>${head}</h3><button class="x" value="cancel" aria-label="Close">×</button></div>
