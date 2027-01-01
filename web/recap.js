@@ -158,5 +158,5 @@ window.LNRecap = (() => {
     const cv = document.createElement("canvas"); drawBest(cv, d); return send(cv, `log-notes-best-of-${d.year}.png`);
   }
   const missingBest = d => missing({top: d.picks.slice(0, 3)});
-  return {show, save, canShare, missing, saveBest, missingBest};
+  return {show, save, canShare, missing, saveBest, missingBest, cover, send, logo, box};   // the last four are for rated.js
 })();
