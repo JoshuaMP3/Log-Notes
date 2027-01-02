@@ -279,6 +279,7 @@ async function keepLine(row){
 /* Takes something out of the log and keeps a copy for 30 days. what: title, review, goal or list. Gives back the copy's id, for putBack. */
 async function removeRow(what, id){
   if (!S.uid) throw {code:"tool_error", message:"Log in to save changes."};
+  if (what === "list") await listSaves;   // so the copy has the titles that were just added
   const {data, error} = await SB.rpc("remove_from_log", {what, which: id});
   if (error) throw error.code === "P0002" ? {code:"tool_error", message:"That’s already gone. Try reloading the page."} : error;
   await saved();
@@ -1482,7 +1483,7 @@ function renderGoals(){
      ${recapOpen(S.goalYear) && done.length ? `<button class="btn" data-recap="${esc(S.goalYear)}">Open your recap</button>` : ""}</div>
     <div><h2 style="font-size:18px;margin-bottom:8px">How pace works</h2><p class="muted" style="margin:0;font-size:15px;line-height:1.55">Each goal compares where you are with where you’d be if you spread it evenly over the year.</p></div>
     <div><h2 style="font-size:18px;margin-bottom:8px">What’s in your backlog</h2><p class="muted" style="margin:0;font-size:15px;line-height:1.55">Titles that are planned, in progress or on hold. Your wishlist and titles that aren’t out yet don’t count.</p></div>
-    ${past.length ? `<div><h2 style="font-size:18px;margin-bottom:8px">Earlier years</h2><p class="past">${past.map(g => `<span class="type">[${paceClass(g["Pace"]) === "p-done" ? "x" : "&nbsp;"}]</span> ${esc(g["Goal"] || g["Goal Type"])} <span class="type muted">${esc(g["Year"])}${g["Progress"] ? ", " + esc(g["Progress"]) : ""}</span>`).join("<br>")}</p></div>` : ""}
+    ${past.length ? `<div><h2 style="font-size:18px;margin-bottom:8px">Earlier years</h2><p class="past">${past.map(g => { const b = goalBrief(g); return `<span class="type">[${paceClass(g["Pace"]) === "p-done" ? "x" : "&nbsp;"}]</span> ${esc(b.title)} <span class="type muted">${esc(g["Year"])}, ${b.n}/${b.t}</span>`; }).join("<br>")}</p></div>` : ""}
    </aside></div></div>`;
   if (held) { const box = document.querySelector(`[data-countagain="${CSS.escape(held)}"]`); if (box) box.focus({preventScroll: true}); }
   markGoals();
@@ -3355,7 +3356,7 @@ function reviewDialog(e){
    ${pick ? `<label class="f">Title<select id="r-entry">${opts.map(o => `<option value="${esc(o["Entry ID"])}">${esc(titleOf(o)["Title"])}</option>`).join("")}</select></label>` : `<input type="hidden" id="r-entry" value="${esc(e["Entry ID"])}">`}
    ${scoreField(e["Rating"], runsOf(e).length ? "Score out of 10, the first time" : undefined)}
    <div><p class="lab">Do you recommend it?</p>${seg("rec", [["Recommended","Recommended"],["Not Recommended","Not recommended"]], e["Recommended"])}</div>
-   <label class="f">Date filed<input id="r-date" type="date" value="${esc(String(e["Review Date"] || today()).slice(0,10))}"></label>
+   <label class="f">Date filed<input id="r-date" type="date" max="${today()}" value="${esc(String(e["Review Date"] || today()).slice(0,10))}"></label>
    ${reviewField("r-text", e, `style="min-height:140px"`)}
    ${tagsField(list(e["Tags"]), titleOf(e)["Media Type"])}
    <label id="r-finl" style="display:flex;gap:10px;align-items:center;min-height:44px${e["Status"] === "Finished" ? ";display:none" : ""}"${e["Status"] === "Finished" ? " hidden" : ""}><input type="checkbox" id="r-fin" style="width:20px;height:20px"> Mark as finished</label>
@@ -3369,8 +3370,9 @@ async function saveReview(btn){
   const e = S.entries.find(i => i["Entry ID"] === v("r-entry")); if (!e) return;
   const rec = segVal("rec"), rating = scoreVal();
   if (!rec && rating == null && !v("r-text")) return toast("Give a verdict, a score or a few words.");
-  let fields = {"Recommended": rec, "Rating": rating, "Review": v("r-text"), ...spoilVal("Review Spoilers", "r-text"), "Review Date": v("r-date") || today(), "Tags": tagsVal()};
-  const finishing = dlg.querySelector("#r-fin").checked && e["Status"] !== "Finished";
+  const finishing = dlg.querySelector("#r-fin").checked && e["Status"] !== "Finished", had = e["Review Date"] || "", day = v("r-date") || (/^\d{4}$/.test(had) ? had : today());   // the box can't show just a year, so one that's left empty keeps it
+  if (day > today() && (finishing || day !== had)) return toast("Pick a day that isn’t in the future.");
+  let fields = {"Recommended": rec, "Rating": rating, "Review": v("r-text"), ...spoilVal("Review Spoilers", "r-text"), "Review Date": day, "Tags": tagsVal()};
   const waited = finishing && inBacklog(e), kept = LNDraft.key();
   if (finishing) {
     const t = titleOf(e), r = applyRules(e, {...e, "Status": "Finished"}, t);
@@ -4517,6 +4519,7 @@ async function saveList(btn){
   const row = {name, about: v("l-about") || null, titles: listIds(), numbered: $("l-num").checked, is_public: dlg.querySelector("[name=l-vis]:checked").value === "any"}, at = id || rid("l-", 6);
   btn.disabled = true; btn.textContent = "Saving…";
   try {
+    await listSaves;   // titles just added from the other window are saved first, so they can't land on top of this
     const {data, error} = await (id ? SB.from("lists").update(row).eq("id", id) : SB.from("lists").insert({...row, id: at, profile_id: DB.prof.id})).select("id");
     if (error) throw error;
     if (!data.length) throw {code:"tool_error", message:"This list isn’t here anymore. It may have been removed on another device."};
