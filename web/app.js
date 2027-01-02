@@ -279,6 +279,7 @@ async function keepLine(row){
 /* Takes something out of the log and keeps a copy for 30 days. what: title, review, goal or list. Gives back the copy's id, for putBack. */
 async function removeRow(what, id){
   if (!S.uid) throw {code:"tool_error", message:"Log in to save changes."};
+  if (what === "list") await listSaves;   // so the copy has the titles that were just added
   const {data, error} = await SB.rpc("remove_from_log", {what, which: id});
   if (error) throw error.code === "P0002" ? {code:"tool_error", message:"That’s already gone. Try reloading the page."} : error;
   await saved();
@@ -4518,6 +4519,7 @@ async function saveList(btn){
   const row = {name, about: v("l-about") || null, titles: listIds(), numbered: $("l-num").checked, is_public: dlg.querySelector("[name=l-vis]:checked").value === "any"}, at = id || rid("l-", 6);
   btn.disabled = true; btn.textContent = "Saving…";
   try {
+    await listSaves;   // titles just added from the other window are saved first, so they can't land on top of this
     const {data, error} = await (id ? SB.from("lists").update(row).eq("id", id) : SB.from("lists").insert({...row, id: at, profile_id: DB.prof.id})).select("id");
     if (error) throw error;
     if (!data.length) throw {code:"tool_error", message:"This list isn’t here anymore. It may have been removed on another device."};
