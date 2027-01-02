@@ -1747,15 +1747,17 @@ function topHTML(e){
    <div class="dright">${n > 1 && i >= 0 ? `<div class="dnav"><button class="sq" id="dPrev" ${i <= 0 ? "disabled" : ""} aria-label="Previous title">${arrow(-1)}</button><span class="type">${i + 1} of ${n}</span><button class="sq" id="dNext" ${i >= n - 1 ? "disabled" : ""} aria-label="Next title">${arrow(1)}</button></div>` : ""}${canEdit() ? `<button class="sbtn" data-find aria-label="Search" title="Search">${GLASS}</button>` : ""}</div></div>`;
 }
 /* The cover with the medium and genres under it. links: what can be done about them. */
-function posterHTML(t, links){
+/* Right under the cover, so nothing sits on the picture. */
+const coverBtn = e => `<button type="button" class="lnk cv-at" data-pic="${esc(e["Entry ID"])}">Change cover</button>`;
+function posterHTML(t, under = ""){
   const media = t["Media Type"];
-  return `<div class="dposter" style="--m:${mcol(media)}">${coverBox(t, `<span class="strip" style="background:${mcol(media)}"></span>`, 300)}
+  return `<div class="dposter" style="--m:${mcol(media)}">${coverBox(t, `<span class="strip" style="background:${mcol(media)}"></span>`, 300)}${under}
     <div class="tagrow" style="margin-top:14px"><span style="background:${mcol(media)};color:${media === "Movie" ? "#fff" : "#091726"};font-weight:600">${esc(mediaName(media).replace(/s$/, ""))}</span>${list(t["Genres"]).map(g => `<span>${esc(g)}</span>`).join("")}</div>
-    ${links}<button class="lnk wrong" data-wrong="${esc(t["Title ID"])}">Something wrong?</button></div>`;
+    <button class="lnk wrong" data-wrong="${esc(t["Title ID"])}">Something wrong?</button></div>`;
 }
 /* --w is the longest word, so a wide screen can make the letters just small enough for it to fit beside the score. */
 const titleHead = t => `<h1 style="--w:${Math.max(1, ...String(t["Title"] ?? "").split(/[\s-]+/).map(w => w.length))}">${esc(t["Title"])}</h1>`;
-const phoneHead = (t, under) => `<div class="ph-only ph-head">${coverBox(t, "", 191)}<div><p>${esc([t["Creator"], t["Year"]].filter(Boolean).join(", "))}</p><h1>${esc(t["Title"])}</h1>${under}</div></div>`;
+const phoneHead = (t, under, below = "") => `<div class="ph-only ph-head">${coverBox(t, "", 191)}<div><p>${esc([t["Creator"], t["Year"]].filter(Boolean).join(", "))}</p><h1>${esc(t["Title"])}</h1>${under}</div>${below}</div>`;
 const timesFrom = t => t["Length Source"] && t["Media Type"] === "Video Game" && /IGDB/.test(t["Length Source"]) ? `<p class="muted" style="margin:6px 0 0;font-size:13px;line-height:1.5">Play times come from ${esc(t["Length Source"])}.</p>` : "";
 /* A title that isn't in the log yet. On a phone the buttons are right under the description. */
 const notOut = t => t["Release Date"] === "TBA" || daysUntil(t["Release Date"]) > 0;
@@ -1809,8 +1811,8 @@ function detailHTML(e){
   return `<div class="wrap" style="padding-right:28px">
   ${topHTML(e)}
   <div class="dsheet dstep ${S.dir < 0 ? "back" : ""}">
-   ${phoneHead(t, ns ? `<div class="ph-got"><span class="ph-score" aria-label="${esc(ns.score)} out of 10">${esc(ns.score)}/10</span>${pictureBtn(e, "rp-at")}</div>` : `<p>Not scored yet</p>`)}
-   ${posterHTML(t, own ? `<button class="lnk" data-pic="${esc(e["Entry ID"])}" style="margin-top:10px">Change cover</button>` : "")}
+   ${phoneHead(t, ns ? `<div class="ph-got"><span class="ph-score" aria-label="${esc(ns.score)} out of 10">${esc(ns.score)}/10</span>${pictureBtn(e, "rp-at")}</div>` : `<p>Not scored yet</p>`, own ? coverBtn(e) : "")}
+   ${posterHTML(t, own ? coverBtn(e) : "")}
    <div class="dmain">
     <p class="by">${esc(byLine(t))}</p>
     ${titleHead(t)}
